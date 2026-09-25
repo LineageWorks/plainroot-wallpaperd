@@ -111,7 +111,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   text.color[2] = 1.0F;
   text.color[3] = 1.0F;
   text.x = 18.0F;
-  text.y = 18.0F;
+  text.y = 56.0F;
   text.text = test_text;
   text.font_size = 24.0F;
   return context->emit(context, &text);
