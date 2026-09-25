@@ -57,6 +57,7 @@ class PipeWireCapture final {
   lattice::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
   std::atomic<bool> streaming_{false};
+  std::atomic<bool> stopping_{false};
   bool debug_ = false;
   bool pw_initialized_ = false;
   bool initialized_ = false;

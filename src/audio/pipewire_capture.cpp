@@ -30,6 +30,7 @@ PipeWireCapture::~PipeWireCapture() {
 
 bool PipeWireCapture::start(std::string* error) {
   if (initialized_) return true;
+  stopping_.store(false, std::memory_order_release);
   std::string analyzer_error;
   if (!analyzer_.initialize(&analyzer_error)) {
     if (error != nullptr) *error = analyzer_error;
@@ -133,6 +134,7 @@ bool PipeWireCapture::connect_stream(std::string* error) {
 }
 
 void PipeWireCapture::stop() {
+  stopping_.store(true, std::memory_order_release);
   streaming_.store(false, std::memory_order_release);
   if (loop_ != nullptr && core_ != nullptr) {
     pw_thread_loop_lock(loop_);
@@ -185,7 +187,8 @@ void PipeWireCapture::on_stream_state_changed(void* data,
     if (error != nullptr) std::fprintf(stderr, " (%s)", error);
     std::fputc('\n', stderr);
   }
-  if ((state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) &&
+  if (!capture->stopping_.load(std::memory_order_acquire) &&
+      (state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) &&
       capture->reconnect_source_ != nullptr)
     pw_loop_signal_event(pw_thread_loop_get_loop(capture->loop_),
                          capture->reconnect_source_);
@@ -208,6 +211,7 @@ void PipeWireCapture::on_stream_drained(void* data) {
 void PipeWireCapture::on_reconnect_event(void* data, std::uint64_t count) {
   (void)count;
   auto* capture = static_cast<PipeWireCapture*>(data);
+  if (capture->stopping_.load(std::memory_order_acquire)) return;
   if (capture->stream_ != nullptr) {
     pw_stream_disconnect(capture->stream_);
     pw_stream_destroy(capture->stream_);
