@@ -21,7 +21,7 @@ bool CavaAnalyzer::initialize(std::string* error) {
     return false;
   }
   if (plan_ != nullptr) cava_destroy(plan_);
-  plan_ = cava_init(static_cast<int>(bars_), sample_rate_, channels_, 1, 0.77,
+  plan_ = cava_init(static_cast<int>(bars_), sample_rate_, channels_, 1, 0.35,
                     50, 10000);
   if (plan_ == nullptr) {
     if (error != nullptr) *error = "Cava initialization failed";
