@@ -155,6 +155,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   static double bars[512];
   const uint32_t channels = context->frame->spectrum_channels > 1 ?
                                 context->frame->spectrum_channels : 1;
+  double spectrum_peak = 0.0;
   for (uint32_t i = 0; i < state->bar_count; ++i) {
     double value = 0.0;
     uint32_t samples = 0;
@@ -167,6 +168,11 @@ static int render_view(void* plugin_instance, void* view_instance,
       }
     }
     bars[i] = samples != 0 ? value / (double)samples : 0.0;
+    if (bars[i] > spectrum_peak) spectrum_peak = bars[i];
+  }
+  if (spectrum_peak <= 0.0001 && context->frame->audio_level > 0.0001) {
+    for (uint32_t i = 0; i < state->bar_count; ++i)
+      bars[i] = context->frame->audio_level;
   }
   lattice_plugin_render_command_v1 command = {0};
   command.struct_size = sizeof(command);
