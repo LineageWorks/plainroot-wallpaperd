@@ -111,12 +111,14 @@ int create_wallpaper_surfaces() {
 int run_renderer(bool continuous, bool debug,
                  const lattice::config::WallpaperConfig& config) {
   lattice::wayland::OutputManager outputs;
+  outputs.set_debug(debug);
   std::string error;
   if (!outputs.initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  surfaces.set_debug(debug);
   if (!surfaces.create_for_all_outputs(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;

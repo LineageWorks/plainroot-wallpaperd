@@ -5,6 +5,7 @@
 #include <wayland-client-protocol.h>
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 
 namespace lattice::wayland {
@@ -106,6 +107,10 @@ bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
   surfaces_[global_name].output_global_name = global_name;
   states_.emplace(global_name, std::move(state));
   ++revision_;
+  if (debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: wallpaper surface created: %u\n",
+                 global_name);
   return true;
 }
 
@@ -116,6 +121,10 @@ void WallpaperSurfaceManager::destroy_surface(std::uint32_t global_name) {
   if (state->layer_surface != nullptr)
     zwlr_layer_surface_v1_destroy(state->layer_surface);
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
+  if (debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: wallpaper surface destroyed: %u\n",
+                 global_name);
   states_.erase(it);
   surfaces_.erase(global_name);
   ++revision_;
@@ -137,6 +146,10 @@ void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
   auto* state = static_cast<SurfaceState*>(data);
   state->manager->surfaces_[state->output_global_name].closed = true;
   ++state->manager->revision_;
+  if (state->manager->debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: wallpaper surface closed: %u\n",
+                 state->output_global_name);
 }
 
 }  // namespace lattice::wayland

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 
 namespace lattice::wayland {
@@ -124,6 +125,9 @@ void OutputManager::registry_global(void* data, wl_registry* registry,
   manager->states_.emplace(name, std::move(state));
   manager->outputs_[name].global_name = name;
   ++manager->revision_;
+  if (manager->debug_)
+    std::fprintf(stderr, "lattice-wallpaperd: debug: output global added: %u\n",
+                 name);
 }
 
 void OutputManager::registry_global_remove(void* data, wl_registry*,
@@ -133,6 +137,9 @@ void OutputManager::registry_global_remove(void* data, wl_registry*,
 
 void OutputManager::remove_output(std::uint32_t name) {
   if (states_.find(name) == states_.end()) return;
+  if (debug_)
+    std::fprintf(stderr, "lattice-wallpaperd: debug: output global removed: %u\n",
+                 name);
   states_.erase(name);
   outputs_.erase(name);
   ++revision_;

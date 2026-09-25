@@ -39,6 +39,7 @@ class OutputManager final {
 
   bool initialize(std::string* error);
   bool roundtrip(std::string* error);
+  void set_debug(bool enabled) { debug_ = enabled; }
   std::uint64_t revision() const { return revision_; }
 
   const std::map<std::uint32_t, OutputInfo>& outputs() const { return outputs_; }
@@ -79,6 +80,7 @@ class OutputManager final {
   std::map<std::uint32_t, std::unique_ptr<OutputState>> states_;
   std::map<std::uint32_t, OutputInfo> outputs_;
   std::uint64_t revision_ = 0;
+  bool debug_ = false;
 };
 
 }  // namespace lattice::wayland

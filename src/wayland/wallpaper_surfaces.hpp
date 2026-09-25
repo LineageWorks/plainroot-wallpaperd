@@ -29,6 +29,7 @@ class WallpaperSurfaceManager final {
 
   bool create_for_all_outputs(std::string* error);
   bool sync(std::string* error);
+  void set_debug(bool enabled) { debug_ = enabled; }
   std::uint64_t revision() const { return revision_; }
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
     return surfaces_;
@@ -50,6 +51,7 @@ class WallpaperSurfaceManager final {
   std::map<std::uint32_t, std::unique_ptr<SurfaceState>> states_;
   std::map<std::uint32_t, WallpaperSurfaceInfo> surfaces_;
   std::uint64_t revision_ = 0;
+  bool debug_ = false;
 };
 
 }  // namespace lattice::wayland
