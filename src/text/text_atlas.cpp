@@ -132,7 +132,7 @@ bool TextAtlas::layout(const render::RenderCommand& command,
     return false;
   const auto size = static_cast<std::uint32_t>(command.font_size);
   float pen_x = command.x;
-  const float baseline = command.y + command.font_size;
+  const float baseline = command.y - command.font_size;
   struct CodepointRun {
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
@@ -197,7 +197,7 @@ bool TextAtlas::layout(const render::RenderCommand& command,
       if (glyph.width != 0 && glyph.rows != 0) {
         TextQuad quad;
         quad.x = pen_x + glyph.left + positions[index].x_offset / 64.0F;
-        quad.y = baseline - glyph.top - positions[index].y_offset / 64.0F;
+        quad.y = baseline + glyph.top + positions[index].y_offset / 64.0F;
         quad.width = static_cast<float>(glyph.width);
         quad.height = static_cast<float>(glyph.rows);
         quad.uv = {glyph.u0, glyph.v0, glyph.u1, glyph.v1};
