@@ -65,6 +65,7 @@ wallpaperd = executable(
     'src/dsp/cava_analyzer.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/plugins/plugin_loader.cpp',
+    'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',

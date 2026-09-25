@@ -9,6 +9,7 @@
 #include "assets/image.hpp"
 #include "audio/pipewire_capture.hpp"
 #include "scene/audio_reactive_scene.hpp"
+#include "plugins/wayland_plugin_host.hpp"
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -334,6 +335,8 @@ int create_wallpaper_surfaces() {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
+  lattice::plugins::WaylandPluginHost plugin_host(outputs);
+  (void)plugin_host;
 
   lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
   if (!surfaces.create_for_all_outputs(&error)) {
