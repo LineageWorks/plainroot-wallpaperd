@@ -45,10 +45,15 @@ static void update_view(void* plugin_instance, void* view_instance,
 }
 
 static int render_view(void* plugin_instance, void* view_instance,
-                       const lattice_plugin_frame_v1* frame) {
+                       const lattice_plugin_render_context_v1* context) {
   (void)plugin_instance;
   (void)view_instance;
-  return frame != NULL;
+  if (context == NULL || context->frame == NULL || context->emit == NULL)
+    return 0;
+  const lattice_plugin_render_command_v1 command = {
+      sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_CLEAR_COLOR,
+      {0.1F, 0.2F, 0.3F, 1.0F}};
+  return context->emit(context, &command);
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {

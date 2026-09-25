@@ -57,6 +57,27 @@ typedef struct lattice_plugin_frame_v1 {
   double audio_level;
 } lattice_plugin_frame_v1;
 
+enum {
+  LATTICE_PLUGIN_RENDER_CLEAR_COLOR = 1u,
+};
+
+typedef struct lattice_plugin_render_command_v1 {
+  uint32_t struct_size;
+  uint32_t type;
+  float color[4];
+} lattice_plugin_render_command_v1;
+
+typedef struct lattice_plugin_render_context_v1 {
+  uint32_t struct_size;
+  const lattice_plugin_host_v1* host;
+  const lattice_plugin_frame_v1* frame;
+  void* surface_handle;
+  uint32_t output_global;
+  void* user_data;
+  int (*emit)(const struct lattice_plugin_render_context_v1* context,
+              const lattice_plugin_render_command_v1* command);
+} lattice_plugin_render_context_v1;
+
 typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
                                       uint32_t level, const char* message);
 typedef int (*lattice_plugin_create_surface_fn)(
@@ -88,7 +109,7 @@ typedef void (*lattice_plugin_view_update_fn)(
     const lattice_plugin_frame_v1* frame);
 typedef int (*lattice_plugin_view_render_fn)(
     void* plugin_instance, void* view_instance,
-    const lattice_plugin_frame_v1* frame);
+    const lattice_plugin_render_context_v1* context);
 typedef int (*lattice_plugin_configure_fn)(
     void* plugin_instance, const lattice_plugin_setting_v1* settings,
     uint32_t setting_count);

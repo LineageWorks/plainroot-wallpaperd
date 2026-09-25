@@ -44,6 +44,10 @@ int main(int argc, char** argv) {
   assert(instance->view_count() == 1);
   const lattice_plugin_frame_v1 frame = {sizeof(lattice_plugin_frame_v1), 42, 0.5};
   assert(instance->update(frame, &error));
+  lattice::render::RenderCommandList commands;
+  assert(instance->render(frame, &commands, &error));
+  assert(commands.commands().size() == 1);
+  assert(commands.commands()[0].color[2] == 0.3F);
 
   const lattice_plugin_host_v1 empty_host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,

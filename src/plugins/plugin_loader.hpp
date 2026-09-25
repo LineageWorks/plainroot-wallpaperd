@@ -3,6 +3,7 @@
 #include "plugin_api.h"
 
 #include "../config/wallpaper_config.hpp"
+#include "../render/render_commands.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -23,6 +24,8 @@ class PluginInstance final {
   bool configure(const std::map<std::string, std::string>& settings,
                  std::string* error);
   bool update(const lattice_plugin_frame_v1& frame, std::string* error);
+  bool render(const lattice_plugin_frame_v1& frame,
+              render::RenderCommandList* commands, std::string* error);
   std::size_t view_count() const { return views_.size(); }
 
  private:
@@ -31,6 +34,7 @@ class PluginInstance final {
 
   const PluginModule& module_;
   void* instance_ = nullptr;
+  const lattice_plugin_host_v1* host_ = nullptr;
   std::vector<void*> views_;
 };
 
@@ -82,6 +86,8 @@ class PluginRuntime final {
 
   std::size_t size() const { return instances_.size(); }
   bool update(const lattice_plugin_frame_v1& frame, std::string* error);
+  bool render(const lattice_plugin_frame_v1& frame,
+              render::RenderCommandList* commands, std::string* error);
 
  private:
   PluginRegistry registry_;

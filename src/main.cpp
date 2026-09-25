@@ -11,6 +11,7 @@
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
 #include "plugins/plugin_loader.hpp"
+#include "render/render_commands.hpp"
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -489,6 +490,12 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
       if (!plugin_runtime->update(plugin_frame, &error)) {
         std::fprintf(stderr, "lattice-wallpaperd: plugin frame failed: %s\n",
+                     error.c_str());
+        return 1;
+      }
+      lattice::render::RenderCommandList plugin_commands;
+      if (!plugin_runtime->render(plugin_frame, &plugin_commands, &error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: plugin render failed: %s\n",
                      error.c_str());
         return 1;
       }

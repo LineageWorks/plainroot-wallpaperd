@@ -91,6 +91,11 @@ to every view. The view receives an update callback followed by a render
 callback. Rendering failure aborts the frame with a plugin-specific error;
 plugin code does not control the host's Wayland dispatch or frame pacing.
 
+Render callbacks emit backend-neutral commands into a host-owned command list.
+The initial command is `clear_color`; more commands will be added only through
+versioned command types. Plugins do not receive Vulkan handles or command
+buffers.
+
 ## Configuration
 
 Plugin configuration is namespaced by plugin id and validated before publish.

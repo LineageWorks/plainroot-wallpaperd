@@ -66,6 +66,7 @@ wallpaperd = executable(
     'src/graphics/vulkan_renderer.cpp',
     'src/plugins/plugin_loader.cpp',
     'src/plugins/wayland_plugin_host.cpp',
+    'src/render/render_commands.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
@@ -105,7 +106,8 @@ test_plugin = shared_module(
 
 plugin_loader_tests = executable(
   'lattice-wallpaperd-plugin-loader-tests',
-  ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp'],
+  ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp',
+   'src/render/render_commands.cpp'],
   dependencies: [dl_dep],
 )
 

@@ -67,6 +67,21 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
   return true;
 }
 
+int emit_render_command(const lattice_plugin_render_context_v1* context,
+                        const lattice_plugin_render_command_v1* command) {
+  if (context == nullptr || command == nullptr || context->user_data == nullptr ||
+      command->struct_size < sizeof(lattice_plugin_render_command_v1) ||
+      command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR)
+    return 0;
+  lattice::render::RenderCommand translated;
+  translated.type = lattice::render::CommandType::clear_color;
+  for (std::size_t index = 0; index < translated.color.size(); ++index)
+    translated.color[index] = command->color[index];
+  auto* commands = static_cast<lattice::render::RenderCommandList*>(
+      context->user_data);
+  return commands->emit(translated) ? 1 : 0;
+}
+
 }  // namespace
 
 PluginModule::PluginModule(void* handle, std::string path,
@@ -128,9 +143,25 @@ bool PluginInstance::update(const lattice_plugin_frame_v1& frame,
   for (std::size_t index = 0; index < views_.size(); ++index) {
     const auto& view = descriptor.views[index];
     view.update(instance_, views_[index], &frame);
-    if (view.render(instance_, views_[index], &frame) == 0) {
+  }
+  return true;
+}
+
+bool PluginInstance::render(const lattice_plugin_frame_v1& frame,
+                            render::RenderCommandList* commands,
+                            std::string* error) {
+  if (commands == nullptr) {
+    if (error != nullptr) *error = "plugin render command list is null";
+    return false;
+  }
+  const auto& descriptor = module_.descriptor();
+  for (std::size_t index = 0; index < views_.size(); ++index) {
+    const lattice_plugin_render_context_v1 context = {
+        sizeof(lattice_plugin_render_context_v1), host_, &frame, nullptr, 0,
+        commands, emit_render_command};
+    if (descriptor.views[index].render(instance_, views_[index], &context) == 0) {
       if (error != nullptr)
-        *error = "plugin view render failed: " + std::string(view.id);
+        *error = "plugin view render failed: " + std::string(descriptor.views[index].id);
       return false;
     }
   }
@@ -144,6 +175,7 @@ bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
     return false;
   }
   const auto& descriptor = module_.descriptor();
+  host_ = host;
   views_.reserve(descriptor.view_count);
   for (uint32_t index = 0; index < descriptor.view_count; ++index) {
     const lattice_plugin_view_context_v1 context = {
@@ -246,6 +278,15 @@ bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
                            std::string* error) {
   for (const auto& instance : instances_) {
     if (!instance->update(frame, error)) return false;
+  }
+  return true;
+}
+
+bool PluginRuntime::render(const lattice_plugin_frame_v1& frame,
+                           render::RenderCommandList* commands,
+                           std::string* error) {
+  for (const auto& instance : instances_) {
+    if (!instance->render(frame, commands, error)) return false;
   }
   return true;
 }
