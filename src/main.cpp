@@ -35,6 +35,7 @@ extern "C" {
 #include <set>
 #include <sstream>
 #include <thread>
+#include <poll.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -55,6 +56,31 @@ bool install_signal_handler(int signal_number) {
   sigemptyset(&action.sa_mask);
   action.sa_flags = 0;
   return sigaction(signal_number, &action, nullptr) == 0;
+}
+
+bool wait_for_wayland_events(wl_display* display, std::string* error) {
+  if (display == nullptr) {
+    if (error != nullptr) *error = "Wayland display is not available";
+    return false;
+  }
+  const int fd = wl_display_get_fd(display);
+  if (fd < 0) {
+    if (error != nullptr) *error = "unable to get Wayland display file descriptor";
+    return false;
+  }
+  struct pollfd descriptor{fd, POLLIN, 0};
+  const int result = poll(&descriptor, 1, 100);
+  if (result < 0) {
+    if (errno == EINTR) return true;
+    if (error != nullptr) *error = "Wayland event wait failed";
+    return false;
+  }
+  if (result == 0) return true;
+  if (wl_display_dispatch(display) < 0) {
+    if (error != nullptr) *error = "Wayland event dispatch failed";
+    return false;
+  }
+  return true;
 }
 
 bool has_argument(int argc, char** argv, const char* wanted);
@@ -581,8 +607,8 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
     }
     if (!continuous) break;
-    if (wl_display_dispatch(outputs.display()) < 0 && errno != EINTR) {
-      std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
+    if (!wait_for_wayland_events(outputs.display(), &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     if (stop_requested != 0) break;
