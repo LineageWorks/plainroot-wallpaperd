@@ -162,7 +162,6 @@ int run_renderer(bool continuous, bool debug,
       return 1;
     }
     if (!continuous) break;
-    debug_log(debug, "waiting for Wayland events");
     if (wl_display_dispatch(outputs.display()) < 0) {
       std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
       return 1;
