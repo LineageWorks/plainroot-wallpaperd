@@ -130,6 +130,18 @@ Every configured plugin, its configuration callback, and all of its views must
 complete successfully before a configuration is published. A failed startup
 or reload keeps the previous active configuration and plugin runtime.
 
+The development test plugin exercises a real plugin-owned layer-shell surface
+and Vulkan target:
+
+```sh
+./builddir/lattice-wallpaperd --render-frame \
+  --config config.plugin-test.lua.example --debug
+```
+
+The debug output should show the plugin surface being created, configured,
+rendered, and destroyed. This example uses the test module produced in
+`builddir` and is intended for development validation only.
+
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about
 configured connector names that are not present.

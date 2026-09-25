@@ -1,0 +1,11 @@
+-- Development configuration for the built-in test plugin.
+-- Build first with: meson compile -C builddir
+return {
+  plugins = {
+    { path = "builddir/liblattice-test-plugin.so" },
+  },
+  default = {
+    audio_reactive = false,
+    background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
+  },
+}

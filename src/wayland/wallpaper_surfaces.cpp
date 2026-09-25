@@ -82,6 +82,11 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   plugin_surfaces_info_[handle] = {
       handle, output_global_name, plugin_surfaces_.at(handle)->surface, 0, 0,
       false, false};
+  if (debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: plugin surface created: %s/%s "
+                 "on output %u (handle %p)\n",
+                 plugin_id, view_id, output_global_name, handle);
   return handle;
 }
 
@@ -89,6 +94,11 @@ void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
   const auto it = plugin_surfaces_.find(handle);
   if (it == plugin_surfaces_.end()) return;
   auto& state = it->second;
+  if (debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: plugin surface destroyed: "
+                 "%s/%s (handle %p)\n",
+                 state->plugin_id.c_str(), state->view_id.c_str(), handle);
   if (state->layer_surface != nullptr)
     zwlr_layer_surface_v1_destroy(state->layer_surface);
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
@@ -120,6 +130,16 @@ bool WallpaperSurfaceManager::create_for_all_outputs(std::string* error) {
   if (wl_display_roundtrip(outputs_.display()) < 0) {
     if (error != nullptr)
       *error = "layer-shell configure roundtrip failed: " +
+               std::string(std::strerror(errno));
+    return false;
+  }
+  return true;
+}
+
+bool WallpaperSurfaceManager::sync_plugin_surfaces(std::string* error) {
+  if (wl_display_roundtrip(outputs_.display()) < 0) {
+    if (error != nullptr)
+      *error = "plugin surface configure roundtrip failed: " +
                std::string(std::strerror(errno));
     return false;
   }
@@ -283,12 +303,24 @@ void WallpaperSurfaceManager::plugin_surface_configure(
   info.width = width;
   info.height = height;
   info.configured = true;
+  if (state->manager->debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: plugin surface configured: "
+                 "%s/%s at %ux%u (handle %p)\n",
+                 state->plugin_id.c_str(), state->view_id.c_str(), width,
+                 height, static_cast<void*>(state));
   wl_surface_commit(state->surface);
 }
 
 void WallpaperSurfaceManager::plugin_surface_closed(
     void* data, zwlr_layer_surface_v1*) {
   auto* state = static_cast<PluginSurfaceState*>(data);
+  if (state->manager->debug_)
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: debug: plugin surface closed: "
+                 "%s/%s (handle %p)\n",
+                 state->plugin_id.c_str(), state->view_id.c_str(),
+                 static_cast<void*>(state));
   state->manager->plugin_surfaces_info_[state].closed = true;
   state->manager->destroy_plugin_surface(state);
 }

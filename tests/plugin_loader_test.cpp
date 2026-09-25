@@ -8,6 +8,9 @@
 
 namespace {
 
+int created_surfaces = 0;
+int destroyed_surfaces = 0;
+
 std::uint32_t output_count(const lattice_plugin_host_v1*) { return 1; }
 
 std::uint32_t no_outputs(const lattice_plugin_host_v1*) { return 0; }
@@ -24,10 +27,14 @@ int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
 }
 
 int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
-                   std::uint32_t, const lattice_plugin_surface_options_v1*,
+                   std::uint32_t output_global,
+                   const lattice_plugin_surface_options_v1* options,
                    lattice_plugin_surface_v1* surface) {
-  if (surface == nullptr) return 0;
+  if (output_global != 7 || options == nullptr ||
+      options->layer != LATTICE_PLUGIN_LAYER_TOP || surface == nullptr)
+    return 0;
   surface->handle = std::malloc(1);
+  if (surface->handle != nullptr) ++created_surfaces;
   return surface->handle != nullptr;
 }
 
@@ -35,6 +42,7 @@ void destroy_surface(const lattice_plugin_host_v1*, lattice_plugin_surface_v1* s
   if (surface == nullptr) return;
   std::free(surface->handle);
   surface->handle = nullptr;
+  ++destroyed_surfaces;
 }
 
 }  // namespace
@@ -65,6 +73,9 @@ int main(int argc, char** argv) {
   assert(commands.commands()[0].output_global == 0);
   assert(commands.commands()[0].surface_handle != nullptr);
   assert(commands.commands()[0].color[2] == 0.3F);
+  instance.reset();
+  assert(created_surfaces == 1);
+  assert(destroyed_surfaces == 1);
 
   const lattice_plugin_host_v1 empty_host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,

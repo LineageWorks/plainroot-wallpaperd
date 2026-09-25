@@ -34,9 +34,15 @@ static void* create_view(void* plugin_instance,
       context->host->output_count(context->host) == 0)
     return NULL;
   if (context->host->create_surface != NULL) {
+    lattice_plugin_output_v1 output = {sizeof(lattice_plugin_output_v1), 0, NULL,
+                                       0, 0, 0};
+    if (context->host->get_output == NULL ||
+        !context->host->get_output(context->host, 0, &output))
+      return NULL;
     lattice_plugin_surface_v1 surface = {sizeof(lattice_plugin_surface_v1), NULL};
     if (!context->host->create_surface(
-            context->host, context->plugin_id, context->view_id, 7,
+            context->host, context->plugin_id, context->view_id,
+            output.global_name,
             context->surface_options, &surface))
       return NULL;
     test_surface_handle = surface.handle;
@@ -79,7 +85,9 @@ static int render_view(void* plugin_instance, void* view_instance,
 
 static const lattice_plugin_surface_options_v1 view_options = {
     sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_TOP,
-    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_LEFT, 0, 0};
+    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
+        LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
+    0, 0};
 
 static const lattice_plugin_view_v1 views[] = {
     {sizeof(lattice_plugin_view_v1), "test-view", 0, view_options, create_view,

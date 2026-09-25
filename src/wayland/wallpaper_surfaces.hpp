@@ -41,6 +41,7 @@ class WallpaperSurfaceManager final {
   ~WallpaperSurfaceManager();
 
   bool create_for_all_outputs(std::string* error);
+  bool sync_plugin_surfaces(std::string* error);
   bool sync(std::string* error);
   bool request_frame_callbacks();
   bool ready_for_frame() const;

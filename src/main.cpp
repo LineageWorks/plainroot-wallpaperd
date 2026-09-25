@@ -398,6 +398,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
                  plugin_error.c_str());
     return 1;
   }
+  if (!surfaces.sync_plugin_surfaces(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
   debug_log(debug, "prepared %zu plugin(s)", plugin_runtime->size());
   for (const auto& [name, settings] : config.outputs) {
     (void)settings;
@@ -533,6 +537,12 @@ int run_renderer(bool continuous, bool debug, bool headless,
       if (replacement_plugins == nullptr) {
         std::fprintf(stderr,
                      "lattice-wallpaperd: plugin configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
+      if (!surfaces.sync_plugin_surfaces(&reload_error)) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: plugin surface reload failed: %s\n",
                      reload_error.c_str());
         continue;
       }
