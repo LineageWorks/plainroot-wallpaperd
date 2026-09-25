@@ -3,6 +3,7 @@
 #include <array>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace lattice::config {
 
@@ -16,6 +17,7 @@ struct WallpaperSettings {
 struct WallpaperConfig {
   WallpaperSettings defaults;
   std::map<std::string, WallpaperSettings> outputs;
+  std::vector<std::string> plugin_paths;
 
   const WallpaperSettings& for_output(const std::string& name) const;
 };

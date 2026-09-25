@@ -61,9 +61,25 @@ class PluginRegistry final {
   bool load(const std::string& path, std::string* error);
   std::size_t size() const { return modules_.size(); }
   const PluginModule* find(const std::string& id) const;
+  const std::vector<std::unique_ptr<PluginModule>>& modules() const {
+    return modules_;
+  }
 
  private:
   std::vector<std::unique_ptr<PluginModule>> modules_;
+};
+
+class PluginRuntime final {
+ public:
+  static std::unique_ptr<PluginRuntime> prepare(
+      const std::vector<std::string>& paths,
+      const lattice_plugin_host_v1* host, std::string* error);
+
+  std::size_t size() const { return instances_.size(); }
+
+ private:
+  PluginRegistry registry_;
+  std::vector<std::unique_ptr<PluginInstance>> instances_;
 };
 
 }  // namespace lattice::plugins

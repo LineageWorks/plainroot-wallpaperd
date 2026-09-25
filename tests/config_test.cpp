@@ -26,6 +26,7 @@ void test_defaults_and_output_inheritance() {
       "return {\n"
       "  default = { background = { r = 0.2, g = 0.3, b = 0.4, a = 1 }, "
       "audio_reactive = true, audio_gain = 2 },\n"
+      "  plugins = { 'effects/ambient.so' },\n"
       "  outputs = { ['HDMI-A-1'] = { image = 'wallpaper.png', "
       "audio_gain = 4 } }\n"
       "}\n");
@@ -38,6 +39,9 @@ void test_defaults_and_output_inheritance() {
   assert(std::abs(config.defaults.clear_color[0] - 0.2F) < 0.001F);
   assert(config.defaults.audio_reactive);
   assert(std::abs(config.defaults.audio_gain - 2.0F) < 0.001F);
+  assert(config.plugin_paths.size() == 1);
+  assert(config.plugin_paths[0] ==
+         (path.parent_path() / "effects/ambient.so").string());
 
   const auto& output = config.for_output("HDMI-A-1");
   assert(output.image_path == (path.parent_path() / "wallpaper.png").string());

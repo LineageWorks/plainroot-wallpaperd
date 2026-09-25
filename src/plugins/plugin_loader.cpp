@@ -185,4 +185,20 @@ const PluginModule* PluginRegistry::find(const std::string& id) const {
   return nullptr;
 }
 
+std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
+    const std::vector<std::string>& paths, const lattice_plugin_host_v1* host,
+    std::string* error) {
+  auto runtime = std::unique_ptr<PluginRuntime>(new PluginRuntime());
+  for (const auto& path : paths) {
+    if (!runtime->registry_.load(path, error)) return nullptr;
+  }
+  runtime->instances_.reserve(runtime->registry_.modules().size());
+  for (const auto& module : runtime->registry_.modules()) {
+    auto instance = module->create(host, error);
+    if (instance == nullptr) return nullptr;
+    runtime->instances_.push_back(std::move(instance));
+  }
+  return runtime;
+}
+
 }  // namespace lattice::plugins

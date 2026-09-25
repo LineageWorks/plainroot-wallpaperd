@@ -197,6 +197,40 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
     }
   }
   lua_pop(lua, 1);
+
+  config->plugin_paths.clear();
+  lua_getfield(lua, root, "plugins");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_istable(lua, -1)) {
+      if (error != nullptr) *error = "plugins must be an array of paths";
+      lua_close(lua);
+      return false;
+    }
+    const int plugins_table = lua_absindex(lua, -1);
+    const std::size_t plugin_count = lua_rawlen(lua, plugins_table);
+    for (std::size_t index = 1; index <= plugin_count; ++index) {
+      lua_rawgeti(lua, plugins_table, static_cast<lua_Integer>(index));
+      if (!lua_isstring(lua, -1)) {
+        if (error != nullptr)
+          *error = "plugins must contain only path strings";
+        lua_close(lua);
+        return false;
+      }
+      const char* plugin_path = lua_tostring(lua, -1);
+      if (plugin_path == nullptr || plugin_path[0] == '\0') {
+        if (error != nullptr) *error = "plugin path must not be empty";
+        lua_close(lua);
+        return false;
+      }
+      std::filesystem::path resolved(plugin_path);
+      if (resolved.is_relative())
+        resolved = std::filesystem::path(path).parent_path() / resolved;
+      config->plugin_paths.push_back(
+          std::filesystem::weakly_canonical(resolved).string());
+      lua_pop(lua, 1);
+    }
+  }
+  lua_pop(lua, 1);
   lua_close(lua);
   return true;
 }

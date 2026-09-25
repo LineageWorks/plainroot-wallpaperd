@@ -10,6 +10,7 @@
 #include "audio/pipewire_capture.hpp"
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
+#include "plugins/plugin_loader.hpp"
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -335,9 +336,6 @@ int create_wallpaper_surfaces() {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  lattice::plugins::WaylandPluginHost plugin_host(outputs);
-  (void)plugin_host;
-
   lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
   if (!surfaces.create_for_all_outputs(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
@@ -375,6 +373,16 @@ int run_renderer(bool continuous, bool debug, bool headless,
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
+  lattice::plugins::WaylandPluginHost plugin_host(outputs);
+  std::string plugin_error;
+  auto plugin_runtime = lattice::plugins::PluginRuntime::prepare(
+      config.plugin_paths, plugin_host.api(), &plugin_error);
+  if (plugin_runtime == nullptr) {
+    std::fprintf(stderr, "lattice-wallpaperd: plugin startup failed: %s\n",
+                 plugin_error.c_str());
+    return 1;
+  }
+  debug_log(debug, "prepared %zu plugin(s)", plugin_runtime->size());
   lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
   surfaces.set_debug(debug);
   if (!surfaces.create_for_all_outputs(&error)) {
@@ -490,8 +498,17 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      reload_error.c_str());
         continue;
       }
+      auto replacement_plugins = lattice::plugins::PluginRuntime::prepare(
+          replacement.plugin_paths, plugin_host.api(), &reload_error);
+      if (replacement_plugins == nullptr) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: plugin configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
       debug_log(debug, "reloading configuration from %s", config_path.c_str());
       config = std::move(replacement);
+      plugin_runtime = std::move(replacement_plugins);
       renderer.update_configuration(config);
       renderer.shutdown();
       if (!load_images() || !renderer.initialize(&error)) {
