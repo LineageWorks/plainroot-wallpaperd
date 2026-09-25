@@ -356,7 +356,9 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   return result == VK_SUCCESS;
 }
 
-bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
+bool VulkanRenderer::render_output(OutputFrame& output,
+                                   const std::array<float, 4>& clear_color,
+                                   std::string* error) {
   VkResult result = vkWaitForFences(device_, 1, &output.in_flight, VK_TRUE,
                                     std::numeric_limits<std::uint64_t>::max());
   if (result != VK_SUCCESS) {
@@ -403,7 +405,8 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
   vkCmdPipelineBarrier(output.command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
                        nullptr, 1, &to_transfer);
-  const VkClearColorValue color = {{0.025F, 0.035F, 0.06F, 1.0F}};
+  const VkClearColorValue color = {{clear_color[0], clear_color[1],
+                                    clear_color[2], clear_color[3]}};
   const VkImageSubresourceRange range = {
       VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
   vkCmdClearColorImage(output.command_buffer, output.images[image_index],
@@ -451,9 +454,10 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
   return true;
 }
 
-bool VulkanRenderer::render_frame(std::string* error) {
+bool VulkanRenderer::render_frame(const std::array<float, 4>& clear_color,
+                                  std::string* error) {
   for (auto& output : outputs_)
-    if (!render_output(*output, error)) return false;
+    if (!render_output(*output, clear_color, error)) return false;
   return true;
 }
 

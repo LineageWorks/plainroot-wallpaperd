@@ -6,6 +6,7 @@
 #include "wayland/wayland_outputs.hpp"
 #include "wayland/wallpaper_surfaces.hpp"
 #include "graphics/vulkan_renderer.hpp"
+#include "config/wallpaper_config.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -96,7 +97,7 @@ int create_wallpaper_surfaces() {
   return 0;
 }
 
-int run_renderer(bool continuous) {
+int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config) {
   lattice::wayland::OutputManager outputs;
   std::string error;
   if (!outputs.initialize(&error)) {
@@ -114,7 +115,7 @@ int run_renderer(bool continuous) {
     return 1;
   }
   do {
-    if (!renderer.render_frame(&error)) {
+    if (!renderer.render_frame(config.clear_color, &error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
@@ -127,6 +128,30 @@ int run_renderer(bool continuous) {
     std::this_thread::sleep_for(std::chrono::milliseconds(16));
   } while (continuous);
   return 0;
+}
+
+bool load_config_argument(int argc, char** argv,
+                          lattice::config::WallpaperConfig* config,
+                          bool require_path, std::string* error) {
+  std::string path;
+  for (int i = 1; i < argc; ++i) {
+    if (std::strcmp(argv[i], "--config") != 0) continue;
+    if (i + 1 >= argc) {
+      if (error != nullptr) *error = "--config requires a path";
+      return false;
+    }
+    path = argv[++i];
+  }
+  if (path.empty() && require_path && argc > 2 && argv[2][0] != '-')
+    path = argv[2];
+  if (path.empty()) {
+    if (require_path) {
+      if (error != nullptr) *error = "a configuration path is required";
+      return false;
+    }
+    return true;
+  }
+  return lattice::config::WallpaperConfigLoader::load_file(path, config, error);
 }
 
 }  // namespace
@@ -149,12 +174,38 @@ int main(int argc, char** argv) {
     return create_wallpaper_surfaces();
   }
 
-  if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
-    return run_renderer(false);
+  if (argc > 1 && std::strcmp(argv[1], "--run") == 0) {
+    lattice::config::WallpaperConfig config;
+    std::string error;
+    if (!load_config_argument(argc, argv, &config, false, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+    return run_renderer(true, config);
   }
 
-  if (argc > 1 && std::strcmp(argv[1], "--run") == 0) {
-    return run_renderer(true);
+  if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
+    lattice::config::WallpaperConfig config;
+    std::string error;
+    if (!load_config_argument(argc, argv, &config, false, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+    return run_renderer(false, config);
+  }
+
+  if (argc > 1 && std::strcmp(argv[1], "--check-config") == 0) {
+    lattice::config::WallpaperConfig config;
+    std::string error;
+    if (!load_config_argument(argc, argv, &config, true, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+                   error.c_str());
+      return 1;
+    }
+    std::printf("configuration valid; background %.3f %.3f %.3f %.3f\n",
+                config.clear_color[0], config.clear_color[1],
+                config.clear_color[2], config.clear_color[3]);
+    return 0;
   }
 
   std::puts("lattice-wallpaperd: implementation not started");

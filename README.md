@@ -51,3 +51,12 @@ Vulkan presentation can be tested with one frame:
 
 Use `--run` to keep the wallpaper surfaces alive and continuously present the
 initial background color until the process is interrupted.
+
+The background color can be configured with a Lua file:
+
+```sh
+./builddir/lattice-wallpaperd --check-config config.lua
+./builddir/lattice-wallpaperd --run --config config.lua
+```
+
+See [config.lua.example](config.lua.example) for the initial schema.

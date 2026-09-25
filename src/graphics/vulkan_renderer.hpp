@@ -5,6 +5,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,7 +20,8 @@ class VulkanRenderer final {
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
-  bool render_frame(std::string* error);
+  bool render_frame(const std::array<float, 4>& clear_color,
+                    std::string* error);
 
  private:
   struct OutputFrame;
@@ -32,7 +34,8 @@ class VulkanRenderer final {
   bool create_output_frames(std::string* error);
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
-  bool render_output(OutputFrame& output, std::string* error);
+  bool render_output(OutputFrame& output, const std::array<float, 4>& clear_color,
+                     std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;
 
