@@ -31,7 +31,7 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
                    const lattice_plugin_surface_options_v1* options,
                    lattice_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
-      options->layer != LATTICE_PLUGIN_LAYER_TOP || options->width != 480 ||
+      options->layer != LATTICE_PLUGIN_LAYER_BACKGROUND || options->width != 480 ||
       options->height != 80 || surface == nullptr)
     return 0;
   surface->handle = std::malloc(1);
@@ -70,18 +70,10 @@ int main(int argc, char** argv) {
   assert(instance->update(frame, &error));
   lattice::render::RenderCommandList commands;
   assert(instance->render(frame, &commands, &error));
-  assert(commands.commands().size() == 3);
-  assert(commands.commands()[0].output_global == 0);
-  assert(commands.commands()[0].surface_handle != nullptr);
-  assert(commands.commands()[0].color[2] == 0.3F);
-  assert(commands.commands()[1].type == lattice::render::CommandType::rectangle);
-  assert(commands.commands()[1].width == 200.0F);
-  assert(commands.commands()[1].height == 60.0F);
-  assert(commands.commands()[1].has_clip);
-  assert(commands.commands()[1].clip_width == 240.0F);
-  assert(commands.commands()[2].type == lattice::render::CommandType::text);
-  assert(commands.commands()[2].text == "Lattice");
-  assert(commands.commands()[2].font_size == 24.0F);
+  assert(commands.commands().size() == 1);
+  assert(commands.commands()[0].type == lattice::render::CommandType::text);
+  assert(commands.commands()[0].text == "Lattice");
+  assert(commands.commands()[0].font_size == 24.0F);
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);

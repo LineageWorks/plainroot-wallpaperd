@@ -1776,7 +1776,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                          0, sizeof(base_rect), base_rect);
-      vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+      vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       draw_target_commands(true);
     }
     vkCmdEndRenderPass(output.command_buffer);

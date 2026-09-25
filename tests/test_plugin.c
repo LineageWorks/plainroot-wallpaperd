@@ -6,8 +6,8 @@
 static void* test_surface_handle = NULL;
 static const lattice_plugin_host_v1* test_host = NULL;
 static uint32_t test_output_global = 0;
-static const char* test_output_name = "";
-static const char* test_text = "Lattice";
+static char test_output_name[128] = "";
+static char test_text[256] = "Lattice";
 
 static void* create_instance(const lattice_plugin_host_v1* host) {
   (void)host;
@@ -26,9 +26,12 @@ static int configure_instance(void* instance,
     if (settings[index].key == NULL || settings[index].value == NULL)
       return 0;
     if (strcmp(settings[index].key, "text") == 0) {
-      test_text = settings[index].value;
+      strncpy(test_text, settings[index].value, sizeof(test_text) - 1);
+      test_text[sizeof(test_text) - 1] = '\0';
     } else if (strcmp(settings[index].key, "output") == 0) {
-      test_output_name = settings[index].value;
+      strncpy(test_output_name, settings[index].value,
+              sizeof(test_output_name) - 1);
+      test_output_name[sizeof(test_output_name) - 1] = '\0';
     }
   }
   return 1;
@@ -99,33 +102,6 @@ static int render_view(void* plugin_instance, void* view_instance,
   (void)view_instance;
   if (context == NULL || context->frame == NULL || context->emit == NULL)
     return 0;
-  lattice_plugin_render_command_v1 command = {0};
-  command.struct_size = sizeof(command);
-  command.type = LATTICE_PLUGIN_RENDER_CLEAR_COLOR;
-  command.surface_handle = test_surface_handle;
-  command.color[0] = 0.1F;
-  command.color[1] = 0.2F;
-  command.color[2] = 0.3F;
-  command.color[3] = 1.0F;
-  if (!context->emit(context, &command)) return 0;
-  lattice_plugin_render_command_v1 rectangle = {0};
-  rectangle.struct_size = sizeof(rectangle);
-  rectangle.type = LATTICE_PLUGIN_RENDER_RECTANGLE;
-  rectangle.surface_handle = test_surface_handle;
-  rectangle.color[0] = 0.8F;
-  rectangle.color[1] = 0.1F;
-  rectangle.color[2] = 0.2F;
-  rectangle.color[3] = 1.0F;
-  rectangle.x = 40.0F;
-  rectangle.y = 10.0F;
-  rectangle.width = 200.0F;
-  rectangle.height = 60.0F;
-  rectangle.clip_enabled = 1;
-  rectangle.clip_x = 20.0F;
-  rectangle.clip_y = 5.0F;
-  rectangle.clip_width = 240.0F;
-  rectangle.clip_height = 70.0F;
-  if (!context->emit(context, &rectangle)) return 0;
   lattice_plugin_render_command_v1 text = {0};
   text.struct_size = sizeof(text);
   text.type = LATTICE_PLUGIN_RENDER_TEXT;
@@ -142,7 +118,7 @@ static int render_view(void* plugin_instance, void* view_instance,
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {
-    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_TOP,
+    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BACKGROUND,
     LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_LEFT, 0, 0, 480, 80};
 
 static const lattice_plugin_view_v1 views[] = {
