@@ -71,7 +71,17 @@ file:
 
 ```lua
 return {
+default = {
   image = "/usr/share/backgrounds/wallpaper.png",
   background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
+},
+outputs = {
+  ["eDP-1"] = { image = "/usr/share/backgrounds/laptop.png" },
+  ["HDMI-A-1"] = { image = "/usr/share/backgrounds/external.png" },
+},
 }
 ```
+
+Output names are the compositor-provided connector names. Unconfigured
+outputs inherit `default`; geometry, scale, and transform remain controlled by
+Wayland.

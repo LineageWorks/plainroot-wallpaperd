@@ -2,6 +2,7 @@
 
 #include "../wayland/wallpaper_surfaces.hpp"
 #include "../assets/image.hpp"
+#include "../config/wallpaper_config.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -10,20 +11,21 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <map>
 
 namespace lattice::graphics {
 
 class VulkanRenderer final {
  public:
   VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
-                 const assets::LoadedImage* image);
+                 const config::WallpaperConfig& config,
+                 const std::map<std::uint32_t, assets::LoadedImage>& images);
   VulkanRenderer(const VulkanRenderer&) = delete;
   VulkanRenderer& operator=(const VulkanRenderer&) = delete;
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
-  bool render_frame(const std::array<float, 4>& clear_color,
-                    std::string* error);
+  bool render_frame(std::string* error);
 
  private:
   struct OutputFrame;
@@ -37,13 +39,13 @@ class VulkanRenderer final {
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
   bool create_staging_buffer(OutputFrame& output, std::string* error);
-  bool render_output(OutputFrame& output, const std::array<float, 4>& clear_color,
-                     std::string* error);
+  bool render_output(OutputFrame& output, std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;
 
   wayland::WallpaperSurfaceManager& surfaces_;
-  const assets::LoadedImage* image_ = nullptr;
+  const config::WallpaperConfig& config_;
+  const std::map<std::uint32_t, assets::LoadedImage>& images_;
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
   VkDevice device_ = VK_NULL_HANDLE;

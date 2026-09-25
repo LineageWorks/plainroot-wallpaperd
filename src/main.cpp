@@ -17,6 +17,7 @@ extern "C" {
 #include <cstdio>
 #include <cstring>
 #include <chrono>
+#include <map>
 #include <thread>
 
 namespace {
@@ -99,14 +100,6 @@ int create_wallpaper_surfaces() {
 }
 
 int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config) {
-  lattice::assets::LoadedImage image;
-  if (!config.image_path.empty()) {
-    std::string image_error;
-    if (!lattice::assets::load_image(config.image_path, &image, &image_error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", image_error.c_str());
-      return 1;
-    }
-  }
   lattice::wayland::OutputManager outputs;
   std::string error;
   if (!outputs.initialize(&error)) {
@@ -118,14 +111,27 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
+  std::map<std::uint32_t, lattice::assets::LoadedImage> images;
+  for (const auto& [global_name, output] : outputs.outputs()) {
+    const auto& settings = config.for_output(output.name);
+    if (settings.image_path.empty()) continue;
+    lattice::assets::LoadedImage image;
+    std::string image_error;
+    if (!lattice::assets::load_image(settings.image_path, &image, &image_error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: output %s: %s\n",
+                   output.name.c_str(), image_error.c_str());
+      return 1;
+    }
+    images.emplace(global_name, std::move(image));
+  }
   lattice::graphics::VulkanRenderer renderer(
-      surfaces, config.image_path.empty() ? nullptr : &image);
+      surfaces, config, images);
   if (!renderer.initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   do {
-    if (!renderer.render_frame(config.clear_color, &error)) {
+    if (!renderer.render_frame(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
@@ -212,10 +218,9 @@ int main(int argc, char** argv) {
                    error.c_str());
       return 1;
     }
-    std::printf("configuration valid; background %.3f %.3f %.3f %.3f%s\n",
-                config.clear_color[0], config.clear_color[1],
-                config.clear_color[2], config.clear_color[3],
-                config.image_path.empty() ? "" : " with image");
+    std::printf("configuration valid; %zu output override(s), default %s\n",
+                config.outputs.size(),
+                config.defaults.image_path.empty() ? "color" : "image");
     return 0;
   }
 

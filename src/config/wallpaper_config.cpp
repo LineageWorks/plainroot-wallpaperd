@@ -37,7 +37,58 @@ bool read_color_component(lua_State* lua, const char* name, float* value,
   return true;
 }
 
+bool read_settings(lua_State* lua, int table_index,
+                   WallpaperSettings* settings, const std::string& context,
+                   const std::string& config_path, std::string* error) {
+  table_index = lua_absindex(lua, table_index);
+  lua_getfield(lua, table_index, "background");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_istable(lua, -1)) {
+      if (error != nullptr) *error = context + ".background must be a table";
+      lua_pop(lua, 1);
+      return false;
+    }
+    const bool valid =
+        read_color_component(lua, "r", &settings->clear_color[0], error) &&
+        read_color_component(lua, "g", &settings->clear_color[1], error) &&
+        read_color_component(lua, "b", &settings->clear_color[2], error) &&
+        read_color_component(lua, "a", &settings->clear_color[3], error);
+    if (!valid) {
+      lua_pop(lua, 1);
+      return false;
+    }
+  }
+  lua_pop(lua, 1);
+
+  lua_getfield(lua, table_index, "image");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_isstring(lua, -1)) {
+      if (error != nullptr) *error = context + ".image must be a string";
+      lua_pop(lua, 1);
+      return false;
+    }
+    const char* image_path = lua_tostring(lua, -1);
+    if (image_path == nullptr || image_path[0] == '\0') {
+      if (error != nullptr) *error = context + ".image must not be empty";
+      lua_pop(lua, 1);
+      return false;
+    }
+    std::filesystem::path resolved(image_path);
+    if (resolved.is_relative())
+      resolved = std::filesystem::path(config_path).parent_path() / resolved;
+    settings->image_path = std::filesystem::weakly_canonical(resolved).string();
+  }
+  lua_pop(lua, 1);
+  return true;
+}
+
 }  // namespace
+
+const WallpaperSettings& WallpaperConfig::for_output(
+    const std::string& name) const {
+  const auto it = outputs.find(name);
+  return it == outputs.end() ? defaults : it->second;
+}
 
 bool WallpaperConfigLoader::load_file(const std::string& path,
                                        WallpaperConfig* config,
@@ -68,41 +119,52 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
     return false;
   }
 
-  lua_getfield(lua, -1, "background");
+  const int root = lua_absindex(lua, -1);
+  lua_getfield(lua, root, "default");
+  if (lua_isnil(lua, -1)) {
+    lua_pop(lua, 1);
+    if (!read_settings(lua, root, &config->defaults, "default", path, error)) {
+      lua_close(lua);
+      return false;
+    }
+  } else {
+    if (!lua_istable(lua, -1)) {
+      if (error != nullptr) *error = "default must be a table";
+      lua_close(lua);
+      return false;
+    }
+    if (!read_settings(lua, -1, &config->defaults, "default", path, error)) {
+      lua_close(lua);
+      return false;
+    }
+    lua_pop(lua, 1);
+  }
+
+  lua_getfield(lua, root, "outputs");
   if (!lua_isnil(lua, -1)) {
     if (!lua_istable(lua, -1)) {
-      if (error != nullptr) *error = "background must be a table";
+      if (error != nullptr) *error = "outputs must be a table";
       lua_close(lua);
       return false;
     }
-    const bool valid =
-        read_color_component(lua, "r", &config->clear_color[0], error) &&
-        read_color_component(lua, "g", &config->clear_color[1], error) &&
-        read_color_component(lua, "b", &config->clear_color[2], error) &&
-        read_color_component(lua, "a", &config->clear_color[3], error);
-    if (!valid) {
-      lua_close(lua);
-      return false;
+    const int outputs_table = lua_absindex(lua, -1);
+    lua_pushnil(lua);
+    while (lua_next(lua, outputs_table) != 0) {
+      if (!lua_isstring(lua, -2) || !lua_istable(lua, -1)) {
+        if (error != nullptr)
+          *error = "outputs must map connector names to tables";
+        lua_close(lua);
+        return false;
+      }
+      const std::string name = lua_tostring(lua, -2);
+      WallpaperSettings settings = config->defaults;
+      if (!read_settings(lua, -1, &settings, "outputs." + name, path, error)) {
+        lua_close(lua);
+        return false;
+      }
+      config->outputs[name] = std::move(settings);
+      lua_pop(lua, 1);
     }
-  }
-  lua_pop(lua, 1);
-  lua_getfield(lua, -1, "image");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_isstring(lua, -1)) {
-      if (error != nullptr) *error = "image must be a string";
-      lua_close(lua);
-      return false;
-    }
-    const char* image_path = lua_tostring(lua, -1);
-    if (image_path == nullptr || image_path[0] == '\0') {
-      if (error != nullptr) *error = "image must not be empty";
-      lua_close(lua);
-      return false;
-    }
-    std::filesystem::path resolved(image_path);
-    if (resolved.is_relative())
-      resolved = std::filesystem::path(path).parent_path() / resolved;
-    config->image_path = std::filesystem::weakly_canonical(resolved).string();
   }
   lua_pop(lua, 1);
   lua_close(lua);

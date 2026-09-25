@@ -24,6 +24,8 @@ struct VulkanRenderer::OutputFrame {
   VkFence in_flight = VK_NULL_HANDLE;
   VkBuffer staging_buffer = VK_NULL_HANDLE;
   VkDeviceMemory staging_memory = VK_NULL_HANDLE;
+  std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
+  const assets::LoadedImage* image = nullptr;
 };
 
 namespace {
@@ -94,9 +96,11 @@ VkCompositeAlphaFlagBitsKHR choose_composite_alpha(VkCompositeAlphaFlagsKHR supp
 
 }  // namespace
 
-VulkanRenderer::VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
-                               const assets::LoadedImage* image)
-    : surfaces_(surfaces), image_(image) {}
+VulkanRenderer::VulkanRenderer(
+    wayland::WallpaperSurfaceManager& surfaces,
+    const config::WallpaperConfig& config,
+    const std::map<std::uint32_t, assets::LoadedImage>& images)
+    : surfaces_(surfaces), config_(config), images_(images) {}
 
 VulkanRenderer::~VulkanRenderer() {
   if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
@@ -264,6 +268,11 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   for (auto& candidate : outputs_)
     if (candidate->global_name == global_name) output = candidate.get();
   if (output == nullptr) return false;
+  const auto& output_info = surfaces_.outputs().outputs().at(global_name);
+  const auto& settings = config_.for_output(output_info.name);
+  output->clear_color = settings.clear_color;
+  const auto image = images_.find(global_name);
+  output->image = image == images_.end() ? nullptr : &image->second;
 
   VkSurfaceCapabilitiesKHR capabilities{};
   VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
@@ -373,7 +382,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
     fail(error, "vkCreateFence", result);
     return false;
   }
-  if (image_ && !create_staging_buffer(*output, error)) return false;
+  if (output->image && !create_staging_buffer(*output, error)) return false;
   return result == VK_SUCCESS;
 }
 
@@ -382,18 +391,18 @@ bool VulkanRenderer::create_staging_buffer(OutputFrame& output,
   const std::size_t size = static_cast<std::size_t>(output.extent.width) *
                            output.extent.height * 4;
   std::vector<std::uint8_t> pixels(size);
-  const double source_aspect = static_cast<double>(image_->width) /
-                               static_cast<double>(image_->height);
+  const double source_aspect = static_cast<double>(output.image->width) /
+                               static_cast<double>(output.image->height);
   const double target_aspect = static_cast<double>(output.extent.width) /
                                static_cast<double>(output.extent.height);
-  std::uint32_t crop_x = 0, crop_y = 0, crop_width = image_->width,
-                crop_height = image_->height;
+  std::uint32_t crop_x = 0, crop_y = 0, crop_width = output.image->width,
+                crop_height = output.image->height;
   if (source_aspect > target_aspect) {
-    crop_width = static_cast<std::uint32_t>(image_->height * target_aspect);
-    crop_x = (image_->width - crop_width) / 2;
+    crop_width = static_cast<std::uint32_t>(output.image->height * target_aspect);
+    crop_x = (output.image->width - crop_width) / 2;
   } else if (source_aspect < target_aspect) {
-    crop_height = static_cast<std::uint32_t>(image_->width / target_aspect);
-    crop_y = (image_->height - crop_height) / 2;
+    crop_height = static_cast<std::uint32_t>(output.image->width / target_aspect);
+    crop_y = (output.image->height - crop_height) / 2;
   }
   const bool blue_first = output.format == VK_FORMAT_B8G8R8A8_UNORM;
   for (std::uint32_t y = 0; y < output.extent.height; ++y) {
@@ -402,8 +411,8 @@ bool VulkanRenderer::create_staging_buffer(OutputFrame& output,
     for (std::uint32_t x = 0; x < output.extent.width; ++x) {
       const std::uint32_t source_x = crop_x +
           static_cast<std::uint64_t>(x) * crop_width / output.extent.width;
-      const auto* source = image_->rgba.data() +
-          (static_cast<std::size_t>(source_y) * image_->width + source_x) * 4;
+      const auto* source = output.image->rgba.data() +
+          (static_cast<std::size_t>(source_y) * output.image->width + source_x) * 4;
       auto* destination = pixels.data() +
           (static_cast<std::size_t>(y) * output.extent.width + x) * 4;
       destination[0] = source[blue_first ? 2 : 0];
@@ -457,9 +466,7 @@ bool VulkanRenderer::create_staging_buffer(OutputFrame& output,
   return true;
 }
 
-bool VulkanRenderer::render_output(OutputFrame& output,
-                                   const std::array<float, 4>& clear_color,
-                                   std::string* error) {
+bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
   VkResult result = vkWaitForFences(device_, 1, &output.in_flight, VK_TRUE,
                                     std::numeric_limits<std::uint64_t>::max());
   if (result != VK_SUCCESS) {
@@ -515,8 +522,8 @@ bool VulkanRenderer::render_output(OutputFrame& output,
                            output.images[image_index],
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
   } else {
-    const VkClearColorValue color = {{clear_color[0], clear_color[1],
-                                      clear_color[2], clear_color[3]}};
+    const VkClearColorValue color = {{output.clear_color[0], output.clear_color[1],
+                                      output.clear_color[2], output.clear_color[3]}};
     const VkImageSubresourceRange range = {
         VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdClearColorImage(output.command_buffer, output.images[image_index],
@@ -565,10 +572,9 @@ bool VulkanRenderer::render_output(OutputFrame& output,
   return true;
 }
 
-bool VulkanRenderer::render_frame(const std::array<float, 4>& clear_color,
-                                  std::string* error) {
+bool VulkanRenderer::render_frame(std::string* error) {
   for (auto& output : outputs_)
-    if (!render_output(*output, clear_color, error)) return false;
+    if (!render_output(*output, error)) return false;
   return true;
 }
 
