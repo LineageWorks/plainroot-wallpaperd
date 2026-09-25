@@ -1,6 +1,6 @@
 return {
-  -- Paths are resolved relative to this configuration file.
-  -- image = "wallpaper.png",
+  -- System wallpapers are stored under /usr/share/backgrounds.
+  -- image = "/usr/share/backgrounds/wallpaper.png",
   background = {
     r = 0.025,
     g = 0.035,

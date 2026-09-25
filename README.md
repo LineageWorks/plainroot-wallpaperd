@@ -62,13 +62,15 @@ The background color can be configured with a Lua file:
 
 See [config.lua.example](config.lua.example) for the initial schema.
 
-The first image format is PNG. Add an `image` path to the Lua table to
-center-crop and present it on every output; relative paths are resolved from
-the configuration file:
+The first image format is PNG. System wallpapers are stored under
+`/usr/share/backgrounds`. Add an `image` path to the Lua table to center-crop
+and present it on every output. Absolute paths can point directly into the
+system wallpaper directory; relative paths are resolved from the configuration
+file:
 
 ```lua
 return {
-  image = "wallpaper.png",
+  image = "/usr/share/backgrounds/wallpaper.png",
   background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
 }
 ```
