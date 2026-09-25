@@ -12,7 +12,10 @@ namespace lattice::dsp {
 
 class CavaAnalyzer final {
  public:
-  CavaAnalyzer(std::size_t bars = 32, unsigned int sample_rate = 48000,
+  // Keep analyzer resolution higher than any individual view. Views can
+  // resample this spectrum to their own bar count without losing frequency
+  // detail at the capture boundary.
+  CavaAnalyzer(std::size_t bars = 256, unsigned int sample_rate = 48000,
                int channels = 2);
   CavaAnalyzer(const CavaAnalyzer&) = delete;
   CavaAnalyzer& operator=(const CavaAnalyzer&) = delete;
