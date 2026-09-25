@@ -13,6 +13,7 @@ extracted for later applications.
 - Vulkan development files
 - PipeWire 0.3 development files
 - Cava development files
+- libpng development files
 - Wayland protocols development files
 
 Cava is a required dependency, not an optional feature.
@@ -40,8 +41,8 @@ Layer-shell surface creation can be checked with:
 ./builddir/lattice-wallpaperd --create-surfaces
 ```
 
-The surfaces are configured on the background layer and initially present a
-solid dark color. Image loading and scene rendering will build on this path.
+The surfaces are configured on the background layer and extend beneath other
+layer-shell surfaces. Without an image they present a solid dark color.
 
 Vulkan presentation can be tested with one frame:
 
@@ -60,3 +61,14 @@ The background color can be configured with a Lua file:
 ```
 
 See [config.lua.example](config.lua.example) for the initial schema.
+
+The first image format is PNG. Add an `image` path to the Lua table to
+center-crop and present it on every output; relative paths are resolved from
+the configuration file:
+
+```lua
+return {
+  image = "wallpaper.png",
+  background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
+}
+```

@@ -7,6 +7,7 @@ extern "C" {
 }
 
 #include <cmath>
+#include <filesystem>
 
 namespace lattice::config {
 
@@ -84,6 +85,26 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
       return false;
     }
   }
+  lua_pop(lua, 1);
+  lua_getfield(lua, -1, "image");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_isstring(lua, -1)) {
+      if (error != nullptr) *error = "image must be a string";
+      lua_close(lua);
+      return false;
+    }
+    const char* image_path = lua_tostring(lua, -1);
+    if (image_path == nullptr || image_path[0] == '\0') {
+      if (error != nullptr) *error = "image must not be empty";
+      lua_close(lua);
+      return false;
+    }
+    std::filesystem::path resolved(image_path);
+    if (resolved.is_relative())
+      resolved = std::filesystem::path(path).parent_path() / resolved;
+    config->image_path = std::filesystem::weakly_canonical(resolved).string();
+  }
+  lua_pop(lua, 1);
   lua_close(lua);
   return true;
 }

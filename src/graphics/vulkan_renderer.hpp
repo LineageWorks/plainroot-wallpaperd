@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../wayland/wallpaper_surfaces.hpp"
+#include "../assets/image.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -14,7 +15,8 @@ namespace lattice::graphics {
 
 class VulkanRenderer final {
  public:
-  explicit VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces);
+  VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
+                 const assets::LoadedImage* image);
   VulkanRenderer(const VulkanRenderer&) = delete;
   VulkanRenderer& operator=(const VulkanRenderer&) = delete;
   ~VulkanRenderer();
@@ -34,12 +36,14 @@ class VulkanRenderer final {
   bool create_output_frames(std::string* error);
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
+  bool create_staging_buffer(OutputFrame& output, std::string* error);
   bool render_output(OutputFrame& output, const std::array<float, 4>& clear_color,
                      std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;
 
   wayland::WallpaperSurfaceManager& surfaces_;
+  const assets::LoadedImage* image_ = nullptr;
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
   VkDevice device_ = VK_NULL_HANDLE;

@@ -22,6 +22,8 @@ struct VulkanRenderer::OutputFrame {
   VkSemaphore image_available = VK_NULL_HANDLE;
   VkSemaphore render_finished = VK_NULL_HANDLE;
   VkFence in_flight = VK_NULL_HANDLE;
+  VkBuffer staging_buffer = VK_NULL_HANDLE;
+  VkDeviceMemory staging_memory = VK_NULL_HANDLE;
 };
 
 namespace {
@@ -64,6 +66,20 @@ VkSurfaceFormatKHR choose_format(const std::vector<VkSurfaceFormatKHR>& formats)
   return formats.front();
 }
 
+std::uint32_t find_memory_type(VkPhysicalDevice physical_device,
+                               std::uint32_t type_bits,
+                               VkMemoryPropertyFlags properties) {
+  VkPhysicalDeviceMemoryProperties memory_properties{};
+  vkGetPhysicalDeviceMemoryProperties(physical_device, &memory_properties);
+  for (std::uint32_t i = 0; i < memory_properties.memoryTypeCount; ++i) {
+    if ((type_bits & (1u << i)) != 0 &&
+        (memory_properties.memoryTypes[i].propertyFlags & properties) ==
+            properties)
+      return i;
+  }
+  return std::numeric_limits<std::uint32_t>::max();
+}
+
 VkCompositeAlphaFlagBitsKHR choose_composite_alpha(VkCompositeAlphaFlagsKHR supported) {
   constexpr std::array<VkCompositeAlphaFlagBitsKHR, 4> choices = {
       VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
@@ -78,8 +94,9 @@ VkCompositeAlphaFlagBitsKHR choose_composite_alpha(VkCompositeAlphaFlagsKHR supp
 
 }  // namespace
 
-VulkanRenderer::VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces)
-    : surfaces_(surfaces) {}
+VulkanRenderer::VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
+                               const assets::LoadedImage* image)
+    : surfaces_(surfaces), image_(image) {}
 
 VulkanRenderer::~VulkanRenderer() {
   if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
@@ -352,8 +369,92 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   VkFenceCreateInfo fence_info{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
   fence_info.flags = VK_FENCE_CREATE_SIGNALED_BIT;
   result = vkCreateFence(device_, &fence_info, nullptr, &output->in_flight);
-  if (result != VK_SUCCESS) fail(error, "vkCreateFence", result);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateFence", result);
+    return false;
+  }
+  if (image_ && !create_staging_buffer(*output, error)) return false;
   return result == VK_SUCCESS;
+}
+
+bool VulkanRenderer::create_staging_buffer(OutputFrame& output,
+                                           std::string* error) {
+  const std::size_t size = static_cast<std::size_t>(output.extent.width) *
+                           output.extent.height * 4;
+  std::vector<std::uint8_t> pixels(size);
+  const double source_aspect = static_cast<double>(image_->width) /
+                               static_cast<double>(image_->height);
+  const double target_aspect = static_cast<double>(output.extent.width) /
+                               static_cast<double>(output.extent.height);
+  std::uint32_t crop_x = 0, crop_y = 0, crop_width = image_->width,
+                crop_height = image_->height;
+  if (source_aspect > target_aspect) {
+    crop_width = static_cast<std::uint32_t>(image_->height * target_aspect);
+    crop_x = (image_->width - crop_width) / 2;
+  } else if (source_aspect < target_aspect) {
+    crop_height = static_cast<std::uint32_t>(image_->width / target_aspect);
+    crop_y = (image_->height - crop_height) / 2;
+  }
+  const bool blue_first = output.format == VK_FORMAT_B8G8R8A8_UNORM;
+  for (std::uint32_t y = 0; y < output.extent.height; ++y) {
+    const std::uint32_t source_y = crop_y +
+        static_cast<std::uint64_t>(y) * crop_height / output.extent.height;
+    for (std::uint32_t x = 0; x < output.extent.width; ++x) {
+      const std::uint32_t source_x = crop_x +
+          static_cast<std::uint64_t>(x) * crop_width / output.extent.width;
+      const auto* source = image_->rgba.data() +
+          (static_cast<std::size_t>(source_y) * image_->width + source_x) * 4;
+      auto* destination = pixels.data() +
+          (static_cast<std::size_t>(y) * output.extent.width + x) * 4;
+      destination[0] = source[blue_first ? 2 : 0];
+      destination[1] = source[1];
+      destination[2] = source[blue_first ? 0 : 2];
+      destination[3] = source[3];
+    }
+  }
+
+  VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+  buffer_info.size = size;
+  buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+  buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  VkResult result = vkCreateBuffer(device_, &buffer_info, nullptr,
+                                   &output.staging_buffer);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateBuffer", result);
+    return false;
+  }
+  VkMemoryRequirements requirements{};
+  vkGetBufferMemoryRequirements(device_, output.staging_buffer, &requirements);
+  const std::uint32_t memory_type = find_memory_type(
+      physical_device_, requirements.memoryTypeBits,
+      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+  if (memory_type == std::numeric_limits<std::uint32_t>::max()) {
+    if (error != nullptr) *error = "no host-visible Vulkan memory for image upload";
+    return false;
+  }
+  VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  allocation.allocationSize = requirements.size;
+  allocation.memoryTypeIndex = memory_type;
+  result = vkAllocateMemory(device_, &allocation, nullptr, &output.staging_memory);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkAllocateMemory", result);
+    return false;
+  }
+  result = vkBindBufferMemory(device_, output.staging_buffer,
+                              output.staging_memory, 0);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkBindBufferMemory", result);
+    return false;
+  }
+  void* mapped = nullptr;
+  result = vkMapMemory(device_, output.staging_memory, 0, size, 0, &mapped);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkMapMemory", result);
+    return false;
+  }
+  std::memcpy(mapped, pixels.data(), size);
+  vkUnmapMemory(device_, output.staging_memory);
+  return true;
 }
 
 bool VulkanRenderer::render_output(OutputFrame& output,
@@ -405,12 +506,22 @@ bool VulkanRenderer::render_output(OutputFrame& output,
   vkCmdPipelineBarrier(output.command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
                        nullptr, 1, &to_transfer);
-  const VkClearColorValue color = {{clear_color[0], clear_color[1],
-                                    clear_color[2], clear_color[3]}};
-  const VkImageSubresourceRange range = {
-      VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-  vkCmdClearColorImage(output.command_buffer, output.images[image_index],
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1, &range);
+  if (output.staging_buffer != VK_NULL_HANDLE) {
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {output.extent.width, output.extent.height, 1};
+    vkCmdCopyBufferToImage(output.command_buffer, output.staging_buffer,
+                           output.images[image_index],
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+  } else {
+    const VkClearColorValue color = {{clear_color[0], clear_color[1],
+                                      clear_color[2], clear_color[3]}};
+    const VkImageSubresourceRange range = {
+        VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vkCmdClearColorImage(output.command_buffer, output.images[image_index],
+                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1, &range);
+  }
   VkImageMemoryBarrier to_present = to_transfer;
   to_present.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
   to_present.dstAccessMask = 0;
@@ -473,6 +584,10 @@ void VulkanRenderer::destroy_output_frame(OutputFrame& output) {
     vkFreeCommandBuffers(device_, command_pool_, 1, &output.command_buffer);
   if (output.swapchain != VK_NULL_HANDLE)
     vkDestroySwapchainKHR(device_, output.swapchain, nullptr);
+  if (output.staging_buffer != VK_NULL_HANDLE)
+    vkDestroyBuffer(device_, output.staging_buffer, nullptr);
+  if (output.staging_memory != VK_NULL_HANDLE)
+    vkFreeMemory(device_, output.staging_memory, nullptr);
   if (output.surface != VK_NULL_HANDLE)
     vkDestroySurfaceKHR(instance_, output.surface, nullptr);
   output = {};

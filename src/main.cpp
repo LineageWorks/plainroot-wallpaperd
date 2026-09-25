@@ -7,6 +7,7 @@
 #include "wayland/wallpaper_surfaces.hpp"
 #include "graphics/vulkan_renderer.hpp"
 #include "config/wallpaper_config.hpp"
+#include "assets/image.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -98,6 +99,14 @@ int create_wallpaper_surfaces() {
 }
 
 int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config) {
+  lattice::assets::LoadedImage image;
+  if (!config.image_path.empty()) {
+    std::string image_error;
+    if (!lattice::assets::load_png(config.image_path, &image, &image_error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", image_error.c_str());
+      return 1;
+    }
+  }
   lattice::wayland::OutputManager outputs;
   std::string error;
   if (!outputs.initialize(&error)) {
@@ -109,7 +118,8 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  lattice::graphics::VulkanRenderer renderer(surfaces);
+  lattice::graphics::VulkanRenderer renderer(
+      surfaces, config.image_path.empty() ? nullptr : &image);
   if (!renderer.initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
@@ -202,9 +212,10 @@ int main(int argc, char** argv) {
                    error.c_str());
       return 1;
     }
-    std::printf("configuration valid; background %.3f %.3f %.3f %.3f\n",
+    std::printf("configuration valid; background %.3f %.3f %.3f %.3f%s\n",
                 config.clear_color[0], config.clear_color[1],
-                config.clear_color[2], config.clear_color[3]);
+                config.clear_color[2], config.clear_color[3],
+                config.image_path.empty() ? "" : " with image");
     return 0;
   }
 

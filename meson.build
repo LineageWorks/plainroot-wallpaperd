@@ -23,6 +23,7 @@ lua_dep = dependency(
   version: '>= 5.4',
   not_found_message: 'Lua 5.4 development files are required for lattice-wallpaperd',
 )
+png_dep = dependency('libpng', version: '>= 1.6')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -53,6 +54,7 @@ wallpaperd = executable(
   'lattice-wallpaperd',
   [
     'src/main.cpp',
+    'src/assets/image.cpp',
     'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/wayland/wayland_outputs.cpp',
@@ -61,7 +63,7 @@ wallpaperd = executable(
     layer_shell_header,
     layer_shell_code,
   ],
-  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep],
+  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep, png_dep],
   install: true,
 )
 

@@ -1,4 +1,6 @@
 return {
+  -- Paths are resolved relative to this configuration file.
+  -- image = "wallpaper.png",
   background = {
     r = 0.025,
     g = 0.035,
