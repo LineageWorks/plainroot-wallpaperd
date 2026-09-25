@@ -46,7 +46,7 @@ bool OutputManager::initialize(std::string* error) {
   }
 
   registry_ = wl_display_get_registry(display_);
-  const wl_registry_listener registry_listener = {
+  static const wl_registry_listener registry_listener = {
       registry_global,
       registry_global_remove,
   };
@@ -55,6 +55,11 @@ bool OutputManager::initialize(std::string* error) {
     if (error != nullptr) *error = "unable to register the Wayland registry listener";
     return false;
   }
+
+  // The first roundtrip receives the registry globals. Output objects are
+  // bound from those callbacks, so a second roundtrip is required to receive
+  // their initial geometry, mode, scale, and name events.
+  if (!roundtrip(error)) return false;
   return roundtrip(error);
 }
 
@@ -75,7 +80,7 @@ void OutputManager::registry_global(void* data, wl_registry* registry,
   auto* manager = static_cast<OutputManager*>(data);
   if (std::strcmp(interface, wl_output_interface.name) != 0) return;
 
-  const wl_output_listener output_listener = {
+  static const wl_output_listener output_listener = {
       output_geometry,
       output_mode,
       output_done,
