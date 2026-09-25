@@ -13,8 +13,8 @@ void main() {
       vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
       vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
   const vec2 coordinates[6] = vec2[](
-      vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0),
-      vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
+      vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
+      vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
   vec2 position = text.rectangle.xy + positions[gl_VertexIndex] *
                   text.rectangle.zw;
   texture_coordinate = text.uv.xy + coordinates[gl_VertexIndex] *
