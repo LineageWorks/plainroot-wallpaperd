@@ -102,19 +102,6 @@ static int render_view(void* plugin_instance, void* view_instance,
   (void)view_instance;
   if (context == NULL || context->frame == NULL || context->emit == NULL)
     return 0;
-  lattice_plugin_render_command_v1 bounds = {0};
-  bounds.struct_size = sizeof(bounds);
-  bounds.type = LATTICE_PLUGIN_RENDER_RECTANGLE;
-  bounds.surface_handle = test_surface_handle;
-  bounds.color[0] = 0.0F;
-  bounds.color[1] = 0.8F;
-  bounds.color[2] = 0.2F;
-  bounds.color[3] = 1.0F;
-  bounds.x = 10.0F;
-  bounds.y = 0.0F;
-  bounds.width = 240.0F;
-  bounds.height = 24.0F;
-  if (!context->emit(context, &bounds)) return 0;
   lattice_plugin_render_command_v1 text = {0};
   text.struct_size = sizeof(text);
   text.type = LATTICE_PLUGIN_RENDER_TEXT;
