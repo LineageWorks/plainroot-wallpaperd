@@ -176,12 +176,12 @@ int run_renderer(bool continuous, bool debug,
     if (!output_changed && !surface_changed) continue;
     for (const auto& [global_name, name] : known_outputs) {
       if (outputs.outputs().find(global_name) == outputs.outputs().end())
-        debug_log(debug, "output disconnected: %s (global %u)",
+        debug_log(debug, "monitor disconnected: %s (global %u)",
                   name.empty() ? "unnamed output" : name.c_str(), global_name);
     }
     for (const auto& [global_name, output] : outputs.outputs()) {
       if (known_outputs.find(global_name) == known_outputs.end())
-        debug_log(debug, "output connected: %s (global %u)",
+        debug_log(debug, "monitor connected: %s (global %u)",
                   output.name.empty() ? "unnamed output" : output.name.c_str(),
                   global_name);
     }
