@@ -1,0 +1,87 @@
+# Lattice plugin ABI
+
+This document defines the first plugin boundary for future wallpaper and
+desktop components. It is a design contract, not an implementation. The
+playerctl integration is intentionally out of scope.
+
+## Ownership
+
+A plugin owns its complete feature, including its views. A host loads one
+plugin module and receives the plugin's metadata, lifecycle, configuration
+schema, and view descriptors from the same entry point. The host does not load
+one module and then search for a separate view module.
+
+Each view is identified by a stable plugin-local name and may expose a
+Wayland surface role, preferred layer, input policy, and render/update hooks.
+The host owns compositor connections and scheduling; the plugin owns view
+state and its feature-specific behavior.
+
+## Boundary rules
+
+- The ABI is C-compatible and uses fixed-width integer types.
+- Every exported structure begins with an ABI version and structure size.
+- Strings and arrays are borrowed for the duration of the callback unless an
+  explicit copy function is provided.
+- The host allocates host-owned objects; plugins release only objects returned
+  through plugin-owned destroy functions.
+- Plugin callbacks must not block the Wayland dispatch thread.
+- High-rate audio and render data use typed host interfaces, not serialized
+  configuration or ad-hoc globals.
+- A plugin must tolerate a failed optional service and report a precise error
+  to the host.
+
+## Module entry point
+
+The first ABI should expose one symbol:
+
+```c
+const lattice_plugin_descriptor_v1 *lattice_plugin_query_v1(void);
+```
+
+The descriptor contains the plugin id, human-readable metadata, supported ABI
+versions, configuration schema version, view descriptors, and callbacks for
+create, configure, update, and destroy. The descriptor is immutable after the
+query call. A later ABI version gets a new symbol or an explicit versioned
+query function; existing hosts must not reinterpret a newer structure.
+
+## Lifecycle
+
+The host lifecycle is:
+
+1. Load the module and validate the descriptor.
+2. Validate the plugin configuration without mutating the active instance.
+3. Create the plugin instance and all declared views transactionally.
+4. Attach views to the host's Wayland and graphics services.
+5. Deliver scene, audio, and settings updates through typed callbacks.
+6. Replace the instance only after the new configuration is fully prepared.
+7. Destroy the old instance and unload the module after all views are detached.
+
+If preparation fails, the active instance remains unchanged. This mirrors the
+daemon's configuration reload guarantee.
+
+## View model
+
+Views should be descriptors plus instance state, not independent modules. A
+descriptor declares stable identity and capabilities; the instance receives
+the host surface/context when created. This supports panel, lock, settings,
+terminal, and wallpaper views while keeping compositor resource ownership in
+one place.
+
+The initial ABI should avoid exposing Vulkan or private compositor structs.
+Use opaque handles and small typed command/data interfaces so the ABI can
+remain stable while the graphics implementation evolves.
+
+## Configuration
+
+Plugin configuration is namespaced by plugin id and validated before publish.
+The common configuration layer should own Lua loading, schema validation,
+path resolution, and transactional replacement. A plugin supplies schema and
+typed decode callbacks; it should not independently implement file watching
+or reload signal handling.
+
+## Compatibility and safety
+
+The loader must reject duplicate plugin ids, unsupported ABI versions,
+malformed descriptors, missing required callbacks, and view-name collisions
+within a plugin. Plugin failures should disable only the affected plugin and
+leave unrelated desktop components running when policy permits.
