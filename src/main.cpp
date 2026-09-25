@@ -572,6 +572,49 @@ int run_renderer(bool continuous, bool debug, bool headless,
           0.0, nullptr, 0, 0};
       if (audio_capture) {
         const auto snapshot = audio_capture->latest_snapshot();
+        static auto last_spectrum_debug = std::chrono::steady_clock::time_point{};
+        const auto now = std::chrono::steady_clock::now();
+        if (debug && now - last_spectrum_debug >= std::chrono::seconds(1)) {
+          last_spectrum_debug = now;
+          std::size_t active = 0;
+          std::size_t peak_index = 0;
+          double peak_value = 0.0;
+          for (std::size_t index = 0; index < snapshot.spectrum.size(); ++index) {
+            const double value = snapshot.spectrum[index];
+            if (std::isfinite(value) && value > 0.001) ++active;
+            if (std::isfinite(value) && value > peak_value) {
+              peak_value = value;
+              peak_index = index;
+            }
+          }
+          std::ostringstream values;
+          values << "[";
+          const std::size_t channels = snapshot.spectrum_channels > 0
+                                           ? snapshot.spectrum_channels : 1;
+          const std::size_t bins = snapshot.spectrum.size() / channels;
+          for (std::size_t index = 0; index < 24; ++index) {
+            if (index != 0) values << ",";
+            const std::size_t source = bins <= 1
+                                           ? 0
+                                           : (index * (bins - 1)) / 23;
+            double value = 0.0;
+            std::size_t samples = 0;
+            for (std::size_t channel = 0; channel < channels; ++channel) {
+              const std::size_t source_index = channel * bins + source;
+              if (source_index < snapshot.spectrum.size() &&
+                  std::isfinite(snapshot.spectrum[source_index])) {
+                value += snapshot.spectrum[source_index];
+                ++samples;
+              }
+            }
+            values << (samples > 0 ? value / static_cast<double>(samples) : 0.0);
+          }
+          values << "]";
+          debug_log(debug, "audio spectrum: count=%zu channels=%u active=%zu peak=%0.3f "
+                          "index=%zu bars=%s",
+                    snapshot.spectrum.size(), snapshot.spectrum_channels, active,
+                    peak_value, peak_index, values.str().c_str());
+        }
         lattice::scene::SceneInput input;
         input.timestamp_ns = snapshot.timestamp_ns;
         input.silent = snapshot.silent;
