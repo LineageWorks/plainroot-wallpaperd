@@ -571,7 +571,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       return fallback;
     };
     spectrum_samples = static_cast<std::size_t>(std::clamp(
-        setting_number("sample_count", 256.0), 1.0, 512.0));
+        setting_number("sample_count", 2048.0), 1.0, 2048.0));
     spectrum_autosens = setting_number("spectrum_autosens", 1.0) >= 0.5 ? 1 : 0;
     spectrum_noise_reduction = std::clamp(
         setting_number("spectrum_noise_reduction", 0.35), 0.0, 1.0);

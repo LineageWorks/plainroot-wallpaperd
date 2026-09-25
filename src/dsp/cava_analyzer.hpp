@@ -15,7 +15,7 @@ class CavaAnalyzer final {
   // Keep analyzer resolution higher than any individual view. Views can
   // resample this spectrum to their own bar count without losing frequency
   // detail at the capture boundary.
-  CavaAnalyzer(std::size_t bars = 256, unsigned int sample_rate = 48000,
+  CavaAnalyzer(std::size_t bars = 2048, unsigned int sample_rate = 48000,
                int channels = 2);
   CavaAnalyzer(const CavaAnalyzer&) = delete;
   CavaAnalyzer& operator=(const CavaAnalyzer&) = delete;
@@ -36,7 +36,7 @@ class CavaAnalyzer final {
  private:
   // Cava's temporal filters respond much more naturally to short updates.
   // This also matches the working legacy integration's processing granularity.
-  static constexpr std::size_t max_samples_per_call = 512;
+  static constexpr std::size_t max_samples_per_call = 4096;
 
   std::size_t bars_;
   unsigned int sample_rate_;

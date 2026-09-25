@@ -17,7 +17,7 @@ CavaAnalyzer::~CavaAnalyzer() {
 
 bool CavaAnalyzer::initialize(std::string* error) {
   const int nyquist = static_cast<int>(sample_rate_ / 2);
-  if (bars_ == 0 || bars_ > 512 || sample_rate_ == 0 ||
+  if (bars_ == 0 || bars_ > 2048 || sample_rate_ == 0 ||
       autosens_ < 0 || autosens_ > 1 || !std::isfinite(noise_reduction_) ||
       noise_reduction_ < 0.0 || noise_reduction_ > 1.0 || low_cutoff_ < 1 ||
       high_cutoff_ <= low_cutoff_ || high_cutoff_ > nyquist ||
