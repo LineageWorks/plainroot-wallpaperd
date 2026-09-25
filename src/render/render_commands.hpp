@@ -12,6 +12,7 @@ enum class CommandType : std::uint32_t {
 
 struct RenderCommand {
   CommandType type = CommandType::clear_color;
+  std::uint32_t output_global = 0;
   std::array<float, 4> color{0.0F, 0.0F, 0.0F, 1.0F};
 };
 

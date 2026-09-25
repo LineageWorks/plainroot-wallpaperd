@@ -96,7 +96,8 @@ The initial command is `clear_color`; more commands will be added only through
 versioned command types. Plugins do not receive Vulkan handles or command
 buffers. The initial Vulkan bridge consumes `clear_color` for solid-color
 wallpaper outputs; targeted plugin surfaces and image/geometry commands will be
-added through later command versions.
+added through later command versions. Commands target an output global ID;
+`0` means all outputs, while a nonzero ID limits the command to one output.
 
 ## Configuration
 

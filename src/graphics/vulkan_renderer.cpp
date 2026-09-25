@@ -154,10 +154,15 @@ VulkanRenderer::~VulkanRenderer() {
 void VulkanRenderer::update_plugin_commands(
     const render::RenderCommandList& commands) {
   plugin_clear_color_valid_ = false;
+  plugin_output_colors_.clear();
   for (const auto& command : commands.commands()) {
     if (command.type != render::CommandType::clear_color) continue;
-    plugin_clear_color_ = command.color;
-    plugin_clear_color_valid_ = true;
+    if (command.output_global == 0) {
+      plugin_clear_color_ = command.color;
+      plugin_clear_color_valid_ = true;
+    } else {
+      plugin_output_colors_[command.output_global] = command.color;
+    }
   }
 }
 
@@ -987,9 +992,11 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                              ? std::clamp(audio_level_ * output.audio_gain, 0.0, 1.0)
                              : 0.0;
     const float brightness = static_cast<float>(1.0 + level);
-    const auto& base_color = plugin_clear_color_valid_
-                                 ? plugin_clear_color_
-                                 : output.clear_color;
+    const auto output_color = plugin_output_colors_.find(output.global_name);
+    const auto& base_color = output_color != plugin_output_colors_.end()
+                                 ? output_color->second
+                                 : plugin_clear_color_valid_ ? plugin_clear_color_
+                                                              : output.clear_color;
     const VkClearColorValue color = {{
         std::min(base_color[0] * brightness, 1.0F),
         std::min(base_color[1] * brightness, 1.0F),

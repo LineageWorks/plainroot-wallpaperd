@@ -68,6 +68,7 @@ class VulkanRenderer final {
   double audio_level_ = 0.0;
   bool plugin_clear_color_valid_ = false;
   std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
+  std::map<std::uint32_t, std::array<float, 4>> plugin_output_colors_;
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

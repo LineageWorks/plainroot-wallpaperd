@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
   lattice::render::RenderCommandList commands;
   assert(instance->render(frame, &commands, &error));
   assert(commands.commands().size() == 1);
+  assert(commands.commands()[0].output_global == 0);
   assert(commands.commands()[0].color[2] == 0.3F);
 
   const lattice_plugin_host_v1 empty_host = {

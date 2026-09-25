@@ -75,6 +75,7 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
     return 0;
   lattice::render::RenderCommand translated;
   translated.type = lattice::render::CommandType::clear_color;
+  translated.output_global = command->output_global;
   for (std::size_t index = 0; index < translated.color.size(); ++index)
     translated.color[index] = command->color[index];
   auto* commands = static_cast<lattice::render::RenderCommandList*>(

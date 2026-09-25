@@ -52,6 +52,7 @@ static int render_view(void* plugin_instance, void* view_instance,
     return 0;
   const lattice_plugin_render_command_v1 command = {
       sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_CLEAR_COLOR,
+      0,
       {0.1F, 0.2F, 0.3F, 1.0F}};
   return context->emit(context, &command);
 }
