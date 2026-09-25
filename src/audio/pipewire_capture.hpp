@@ -20,6 +20,15 @@ struct spa_pod;
 
 namespace lattice::audio {
 
+struct AudioSnapshot {
+  std::vector<float> waveform;
+  std::vector<double> spectrum;
+  std::uint64_t sequence = 0;
+  std::uint64_t timestamp_ns = 0;
+  bool silent = true;
+  bool underrun = false;
+};
+
 class PipeWireCapture final {
  public:
   PipeWireCapture() = default;
@@ -31,7 +40,7 @@ class PipeWireCapture final {
   void stop();
   void set_debug(bool enabled) { debug_ = enabled; }
   bool streaming() const { return streaming_.load(std::memory_order_acquire); }
-  std::vector<double> latest_spectrum() const { return analyzer_.latest(); }
+  AudioSnapshot latest_snapshot() const;
 
  private:
   static void on_stream_destroy(void* data);
@@ -46,6 +55,8 @@ class PipeWireCapture final {
   bool connect_stream(std::string* error);
   void handle_format(const struct spa_pod* param);
   void process();
+  void publish_snapshot(const float* samples, std::size_t frames,
+                        std::uint64_t timestamp_ns);
   void log_state(const char* message) const;
 
   pw_thread_loop* loop_ = nullptr;
@@ -56,7 +67,12 @@ class PipeWireCapture final {
   spa_hook* stream_listener_ = nullptr;
   lattice::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
+  static constexpr std::size_t waveform_samples = 512;
+  AudioSnapshot snapshots_[2];
+  std::atomic<unsigned int> published_snapshot_{0};
+  std::uint64_t sequence_ = 0;
   std::atomic<bool> streaming_{false};
+  std::atomic<bool> underrun_{false};
   std::atomic<bool> stopping_{false};
   bool debug_ = false;
   bool pw_initialized_ = false;

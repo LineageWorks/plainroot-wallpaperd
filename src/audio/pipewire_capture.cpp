@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -36,6 +37,13 @@ bool PipeWireCapture::start(std::string* error) {
     if (error != nullptr) *error = analyzer_error;
     return false;
   }
+  for (auto& snapshot : snapshots_) {
+    snapshot.waveform.assign(waveform_samples, 0.0F);
+    snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
+  }
+  published_snapshot_.store(0, std::memory_order_release);
+  sequence_ = 0;
+  underrun_.store(false, std::memory_order_release);
   pw_init(nullptr, nullptr);
   pw_initialized_ = true;
   loop_ = pw_thread_loop_new("lattice-audio", nullptr);
@@ -181,6 +189,8 @@ void PipeWireCapture::on_stream_state_changed(void* data,
   (void)old_state;
   capture->streaming_.store(state == PW_STREAM_STATE_STREAMING,
                             std::memory_order_release);
+  if (state != PW_STREAM_STATE_STREAMING)
+    capture->underrun_.store(true, std::memory_order_release);
   if (capture->debug_) {
     std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire capture state: %s",
                  pw_stream_state_as_string(state));
@@ -251,6 +261,8 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
   }
   negotiated_rate_ = format.rate;
   negotiated_channels_ = format.channels;
+  for (auto& snapshot : snapshots_)
+    snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
   if (debug_)
     std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
                  negotiated_rate_, negotiated_channels_);
@@ -273,6 +285,13 @@ void PipeWireCapture::process() {
                                  : sizeof(float) * channels;
   const std::size_t available = data.chunk->size / stride;
   const auto* source = static_cast<const std::byte*>(data.data) + data.chunk->offset;
+  if (available == 0) {
+    underrun_.store(true, std::memory_order_release);
+    publish_snapshot(nullptr, 0, buffer->time);
+    pw_stream_queue_buffer(stream_, buffer);
+    return;
+  }
+  underrun_.store(false, std::memory_order_release);
   std::size_t offset = 0;
   while (offset < available) {
     const std::size_t count = std::min<std::size_t>(
@@ -286,9 +305,39 @@ void PipeWireCapture::process() {
     }
     analyzer_.process(std::span<const float>(conversion_buffer_.data(),
                                              count * negotiated_channels_));
+    publish_snapshot(conversion_buffer_.data(), count, buffer->time);
     offset += count;
   }
   pw_stream_queue_buffer(stream_, buffer);
+}
+
+void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
+                                       std::uint64_t timestamp_ns) {
+  const unsigned int current = published_snapshot_.load(std::memory_order_relaxed);
+  const unsigned int next = 1u - current;
+  auto& snapshot = snapshots_[next];
+  std::fill(snapshot.waveform.begin(), snapshot.waveform.end(), 0.0F);
+  const std::size_t count = std::min(frames, waveform_samples);
+  float peak = 0.0F;
+  for (std::size_t frame = 0; frame < count; ++frame) {
+    float value = 0.0F;
+    for (unsigned int channel = 0; channel < negotiated_channels_; ++channel)
+      value += samples[frame * negotiated_channels_ + channel];
+    value /= static_cast<float>(negotiated_channels_);
+    snapshot.waveform[frame] = value;
+    peak = std::max(peak, std::abs(value));
+  }
+  analyzer_.copy_latest(snapshot.spectrum);
+  snapshot.sequence = ++sequence_;
+  snapshot.timestamp_ns = timestamp_ns;
+  snapshot.silent = peak < 0.0001F;
+  snapshot.underrun = underrun_.load(std::memory_order_acquire);
+  published_snapshot_.store(next, std::memory_order_release);
+}
+
+AudioSnapshot PipeWireCapture::latest_snapshot() const {
+  const unsigned int current = published_snapshot_.load(std::memory_order_acquire);
+  return snapshots_[current];
 }
 
 void PipeWireCapture::log_state(const char* message) const {

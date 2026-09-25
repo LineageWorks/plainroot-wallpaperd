@@ -21,6 +21,7 @@ class CavaAnalyzer final {
   bool initialize(std::string* error);
   bool reconfigure(unsigned int sample_rate, int channels, std::string* error);
   void process(std::span<const float> interleaved_samples);
+  void copy_latest(std::span<double> destination) const;
   std::vector<double> latest() const;
 
   std::size_t bars() const { return bars_; }

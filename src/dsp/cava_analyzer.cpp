@@ -61,8 +61,15 @@ void CavaAnalyzer::process(std::span<const float> interleaved_samples) {
 }
 
 std::vector<double> CavaAnalyzer::latest() const {
+  std::vector<double> result(bars_ * static_cast<std::size_t>(channels_));
+  copy_latest(result);
+  return result;
+}
+
+void CavaAnalyzer::copy_latest(std::span<double> destination) const {
   const unsigned int current = published_.load(std::memory_order_acquire);
-  return output_[current];
+  const std::size_t count = std::min(destination.size(), output_[current].size());
+  std::copy_n(output_[current].begin(), count, destination.begin());
 }
 
 }  // namespace lattice::dsp
