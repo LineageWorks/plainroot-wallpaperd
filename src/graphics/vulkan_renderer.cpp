@@ -24,6 +24,7 @@ struct VulkanRenderer::OutputFrame {
   VkFence in_flight = VK_NULL_HANDLE;
   VkBuffer staging_buffer = VK_NULL_HANDLE;
   VkDeviceMemory staging_memory = VK_NULL_HANDLE;
+  std::uint64_t surface_generation = 0;
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   const assets::LoadedImage* image = nullptr;
 };
@@ -136,6 +137,49 @@ bool VulkanRenderer::initialize(std::string* error) {
   return true;
 }
 
+bool VulkanRenderer::reconcile(std::string* error) {
+  if (device_ == VK_NULL_HANDLE) {
+    if (error != nullptr) *error = "cannot reconcile an uninitialized renderer";
+    return false;
+  }
+  if (vkDeviceWaitIdle(device_) != VK_SUCCESS) {
+    if (error != nullptr) *error = "unable to idle Vulkan before output update";
+    return false;
+  }
+
+  for (auto it = outputs_.begin(); it != outputs_.end();) {
+    const auto output = surfaces_.outputs().outputs().find((*it)->global_name);
+    const auto surface = surfaces_.surfaces().find((*it)->global_name);
+    const bool stale = output == surfaces_.outputs().outputs().end() ||
+                       surface == surfaces_.surfaces().end() ||
+                       surface->second.closed ||
+                       (*it)->surface_generation != surface->second.generation;
+    if (!stale) {
+      ++it;
+      continue;
+    }
+    destroy_output_frame(*(*it));
+    it = outputs_.erase(it);
+  }
+
+  for (const auto& [global_name, info] : surfaces_.surfaces()) {
+    (void)info;
+    if (surfaces_.outputs().outputs().find(global_name) ==
+        surfaces_.outputs().outputs().end())
+      continue;
+    const auto existing = std::find_if(
+        outputs_.begin(), outputs_.end(),
+        [global_name](const auto& output) {
+          return output->global_name == global_name;
+        });
+    if (existing != outputs_.end()) continue;
+    if (!create_surface(global_name, error)) return false;
+    if (!create_output_frame(global_name, outputs_.back()->surface, error))
+      return false;
+  }
+  return true;
+}
+
 bool VulkanRenderer::create_instance(std::string* error) {
   const char* extensions[] = {
       VK_KHR_SURFACE_EXTENSION_NAME,
@@ -160,6 +204,13 @@ bool VulkanRenderer::create_instance(std::string* error) {
 bool VulkanRenderer::create_surfaces(std::string* error) {
   for (const auto& [global_name, info] : surfaces_.surfaces()) {
     (void)info;
+    if (!create_surface(global_name, error)) return false;
+  }
+  return !outputs_.empty();
+}
+
+bool VulkanRenderer::create_surface(std::uint32_t global_name,
+                                    std::string* error) {
     wl_surface* wl_surface = surfaces_.surface_object(global_name);
     if (wl_surface == nullptr) {
       if (error != nullptr) *error = "missing Wayland surface for output";
@@ -182,8 +233,7 @@ bool VulkanRenderer::create_surfaces(std::string* error) {
     frame->global_name = global_name;
     frame->surface = surface;
     outputs_.push_back(std::move(frame));
-  }
-  return !outputs_.empty();
+  return true;
 }
 
 bool VulkanRenderer::select_device(std::string* error) {
@@ -277,6 +327,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   for (auto& candidate : outputs_)
     if (candidate->global_name == global_name) output = candidate.get();
   if (output == nullptr) return false;
+  output->surface_generation = surfaces_.surfaces().at(global_name).generation;
   const auto& output_info = surfaces_.outputs().outputs().at(global_name);
   const auto& settings = config_.for_output(output_info.name);
   output->clear_color = settings.clear_color;

@@ -55,9 +55,22 @@ bool WallpaperSurfaceManager::create_for_all_outputs(std::string* error) {
 }
 
 bool WallpaperSurfaceManager::sync(std::string* error) {
-  while (!states_.empty()) destroy_surface(states_.begin()->first);
+  for (auto it = states_.begin(); it != states_.end();) {
+    const auto global_name = it->first;
+    const auto output = outputs_.outputs().find(global_name);
+    const auto surface = surfaces_.find(global_name);
+    if (output == outputs_.outputs().end() || surface == surfaces_.end() ||
+        surface->second.closed) {
+      ++it;
+      destroy_surface(global_name);
+      it = states_.lower_bound(global_name);
+      continue;
+    }
+    ++it;
+  }
   for (const auto& [global_name, output] : outputs_.outputs()) {
     (void)output;
+    if (states_.find(global_name) != states_.end()) continue;
     if (outputs_.output_object(global_name) == nullptr) continue;
     if (!create_for_output(global_name, error)) return false;
   }
@@ -105,8 +118,8 @@ bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
       state->layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
   wl_surface_commit(state->surface);
   surfaces_[global_name].output_global_name = global_name;
+  surfaces_[global_name].generation = ++revision_;
   states_.emplace(global_name, std::move(state));
-  ++revision_;
   if (debug_)
     std::fprintf(stderr,
                  "lattice-wallpaperd: debug: wallpaper surface created: %u\n",

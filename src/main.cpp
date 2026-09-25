@@ -174,16 +174,17 @@ int run_renderer(bool continuous, bool debug,
     debug_log(debug, "Wayland lifecycle change: output revision %llu, surface revision %llu",
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
-    debug_log(debug, "rebuilding wallpaper resources after lifecycle change");
-    renderer.shutdown();
-    if (!surfaces.sync(&error) || !load_images() ||
-        !renderer.initialize(&error)) {
+    debug_log(debug, "reconciling wallpaper resources after lifecycle change");
+    // Remove Vulkan objects for outputs that are already gone/closed before
+    // the corresponding Wayland surfaces are destroyed by sync().
+    if (!renderer.reconcile(&error) || !surfaces.sync(&error) ||
+        !load_images() || !renderer.reconcile(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     output_revision = outputs.revision();
     surface_revision = surfaces.revision();
-    debug_log(debug, "wallpaper resources rebuilt for %zu output(s)",
+    debug_log(debug, "wallpaper resources reconciled for %zu output(s)",
               outputs.outputs().size());
   } while (continuous);
   return 0;

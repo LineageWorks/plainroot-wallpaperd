@@ -16,6 +16,7 @@ struct WallpaperSurfaceInfo {
   std::uint32_t output_global_name = 0;
   std::uint32_t width = 0;
   std::uint32_t height = 0;
+  std::uint64_t generation = 0;
   bool configured = false;
   bool closed = false;
 };

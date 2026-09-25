@@ -25,6 +25,7 @@ class VulkanRenderer final {
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
+  bool reconcile(std::string* error);
   void shutdown();
   bool render_frame(std::string* error);
 
@@ -33,6 +34,7 @@ class VulkanRenderer final {
 
   bool create_instance(std::string* error);
   bool create_surfaces(std::string* error);
+  bool create_surface(std::uint32_t global_name, std::string* error);
   bool select_device(std::string* error);
   bool create_device(std::string* error);
   bool create_command_pool(std::string* error);
