@@ -451,7 +451,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!continuous || surfaces.ready_for_frame()) {
       if (audio_capture) {
         const auto snapshot = audio_capture->latest_snapshot();
-        renderer.update_scene(scene.update(snapshot));
+        lattice::scene::SceneInput input;
+        input.timestamp_ns = snapshot.timestamp_ns;
+        input.silent = snapshot.silent;
+        input.underrun = snapshot.underrun;
+        for (const double value : snapshot.spectrum)
+          input.audio_level = std::max(input.audio_level, value);
+        renderer.update_scene(scene.update(input));
       }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer.render_frame(&error)) {

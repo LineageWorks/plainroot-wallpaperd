@@ -1,20 +1,12 @@
 #pragma once
 
-#include <cstdint>
-
-namespace lattice::audio {
-struct AudioSnapshot;
-}
+#include "scene.hpp"
 
 namespace lattice::scene {
 
-struct SceneFrame {
-  double audio_level = 0.0;
-};
-
-class AudioReactiveScene final {
+class AudioReactiveScene final : public SceneEffect {
  public:
-  SceneFrame update(const audio::AudioSnapshot& snapshot);
+  SceneFrame update(const SceneInput& input) override;
   void reset();
 
  private:
