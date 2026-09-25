@@ -31,6 +31,8 @@ class WallpaperSurfaceManager final {
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
     return surfaces_;
   }
+  wl_surface* surface_object(std::uint32_t output_global_name) const;
+  OutputManager& outputs() const { return outputs_; }
 
  private:
   struct SurfaceState;

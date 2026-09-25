@@ -25,8 +25,8 @@ meson compile -C builddir
 meson test -C builddir --print-errorlogs
 ```
 
-The initial executable is a dependency smoke test. The daemon runtime will be
-implemented as the first vertical slice in the next phase.
+The executable currently provides dependency checking, output discovery,
+layer-shell surface creation, and the first Vulkan presentation path.
 
 When a Wayland session is available, output discovery can be inspected with:
 
@@ -40,5 +40,14 @@ Layer-shell surface creation can be checked with:
 ./builddir/lattice-wallpaperd --create-surfaces
 ```
 
-The initial surfaces are configured on the background layer but do not yet
-contain Vulkan content. Rendering content is the next implementation phase.
+The surfaces are configured on the background layer and initially present a
+solid dark color. Image loading and scene rendering will build on this path.
+
+Vulkan presentation can be tested with one frame:
+
+```sh
+./builddir/lattice-wallpaperd --render-frame
+```
+
+Use `--run` to keep the wallpaper surfaces alive and continuously present the
+initial background color until the process is interrupted.

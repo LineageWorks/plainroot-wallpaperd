@@ -28,6 +28,12 @@ WallpaperSurfaceManager::~WallpaperSurfaceManager() {
   }
 }
 
+wl_surface* WallpaperSurfaceManager::surface_object(
+    std::uint32_t output_global_name) const {
+  const auto it = states_.find(output_global_name);
+  return it == states_.end() ? nullptr : it->second->surface;
+}
+
 bool WallpaperSurfaceManager::create_for_all_outputs(std::string* error) {
   if (outputs_.compositor() == nullptr || outputs_.layer_shell() == nullptr) {
     if (error != nullptr)
@@ -71,7 +77,8 @@ bool WallpaperSurfaceManager::create_for_all_outputs(std::string* error) {
             ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
             ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
             ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-    zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, 0);
+    // A wallpaper must extend under panels and other exclusive surfaces.
+    zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(
         state->layer_surface,
         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);

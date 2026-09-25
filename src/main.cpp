@@ -5,6 +5,7 @@
 
 #include "wayland/wayland_outputs.hpp"
 #include "wayland/wallpaper_surfaces.hpp"
+#include "graphics/vulkan_renderer.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -13,6 +14,8 @@ extern "C" {
 
 #include <cstdio>
 #include <cstring>
+#include <chrono>
+#include <thread>
 
 namespace {
 
@@ -93,6 +96,39 @@ int create_wallpaper_surfaces() {
   return 0;
 }
 
+int run_renderer(bool continuous) {
+  lattice::wayland::OutputManager outputs;
+  std::string error;
+  if (!outputs.initialize(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  if (!surfaces.create_for_all_outputs(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+  lattice::graphics::VulkanRenderer renderer(surfaces);
+  if (!renderer.initialize(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+  do {
+    if (!renderer.render_frame(&error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+    if (!continuous) break;
+    if (wl_display_dispatch_pending(outputs.display()) < 0 ||
+        wl_display_flush(outputs.display()) < 0) {
+      std::fprintf(stderr, "lattice-wallpaperd: Wayland dispatch failed\n");
+      return 1;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+  } while (continuous);
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -113,7 +149,16 @@ int main(int argc, char** argv) {
     return create_wallpaper_surfaces();
   }
 
+  if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
+    return run_renderer(false);
+  }
+
+  if (argc > 1 && std::strcmp(argv[1], "--run") == 0) {
+    return run_renderer(true);
+  }
+
   std::puts("lattice-wallpaperd: implementation not started");
-  std::puts("use --check-dependencies, --list-outputs, or --create-surfaces");
+  std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
+  std::puts("--render-frame, or --run");
   return 0;
 }

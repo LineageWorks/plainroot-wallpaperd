@@ -53,6 +53,7 @@ wallpaperd = executable(
   'lattice-wallpaperd',
   [
     'src/main.cpp',
+    'src/graphics/vulkan_renderer.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     xdg_shell_code,

@@ -1,0 +1,49 @@
+#pragma once
+
+#include "../wayland/wallpaper_surfaces.hpp"
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace lattice::graphics {
+
+class VulkanRenderer final {
+ public:
+  explicit VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces);
+  VulkanRenderer(const VulkanRenderer&) = delete;
+  VulkanRenderer& operator=(const VulkanRenderer&) = delete;
+  ~VulkanRenderer();
+
+  bool initialize(std::string* error);
+  bool render_frame(std::string* error);
+
+ private:
+  struct OutputFrame;
+
+  bool create_instance(std::string* error);
+  bool create_surfaces(std::string* error);
+  bool select_device(std::string* error);
+  bool create_device(std::string* error);
+  bool create_command_pool(std::string* error);
+  bool create_output_frames(std::string* error);
+  bool create_output_frame(std::uint32_t global_name,
+                           VkSurfaceKHR surface, std::string* error);
+  bool render_output(OutputFrame& output, std::string* error);
+  void destroy_output_frame(OutputFrame& output);
+  void fail(std::string* error, const char* operation, VkResult result) const;
+
+  wayland::WallpaperSurfaceManager& surfaces_;
+  VkInstance instance_ = VK_NULL_HANDLE;
+  VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
+  VkDevice device_ = VK_NULL_HANDLE;
+  VkQueue queue_ = VK_NULL_HANDLE;
+  std::uint32_t queue_family_ = 0;
+  VkCommandPool command_pool_ = VK_NULL_HANDLE;
+  std::vector<std::unique_ptr<OutputFrame>> outputs_;
+};
+
+}  // namespace lattice::graphics
