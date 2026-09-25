@@ -256,9 +256,7 @@ std::unique_ptr<PluginInstance> PluginModule::create(
   if (instance == nullptr && error != nullptr)
     *error = std::string("plugin instance creation failed for ") + descriptor_->id;
   if (instance == nullptr) return nullptr;
-  auto result = std::unique_ptr<PluginInstance>(new PluginInstance(*this, instance));
-  if (!result->create_views(host, error)) return nullptr;
-  return result;
+  return std::unique_ptr<PluginInstance>(new PluginInstance(*this, instance));
 }
 
 bool PluginRegistry::load(const std::string& path, std::string* error) {
@@ -294,6 +292,7 @@ std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
     auto instance = module->create(host, error);
     if (instance == nullptr) return nullptr;
     if (!instance->configure(plugins[index].settings, error)) return nullptr;
+    if (!instance->create_views(host, error)) return nullptr;
     runtime->instances_.push_back(std::move(instance));
   }
   return runtime;

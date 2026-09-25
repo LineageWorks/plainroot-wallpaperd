@@ -65,6 +65,8 @@ int main(int argc, char** argv) {
       nullptr, output_count, get_output, create_surface, destroy_surface};
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
+  assert(instance->configure({}, &error));
+  assert(instance->create_views(&host, &error));
   assert(instance->view_count() == 1);
   const lattice_plugin_frame_v1 frame = {sizeof(lattice_plugin_frame_v1), 42, 0.5};
   assert(instance->update(frame, &error));
