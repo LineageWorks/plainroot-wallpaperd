@@ -158,6 +158,9 @@ int run_renderer(bool continuous, bool debug,
             outputs.outputs().size());
   std::uint64_t output_revision = outputs.revision();
   std::uint64_t surface_revision = surfaces.revision();
+  std::map<std::uint32_t, std::string> known_outputs;
+  for (const auto& [global_name, output] : outputs.outputs())
+    known_outputs.emplace(global_name, output.name);
   do {
     if (!renderer.render_frame(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
@@ -171,6 +174,20 @@ int run_renderer(bool continuous, bool debug,
     const bool output_changed = outputs.revision() != output_revision;
     const bool surface_changed = surfaces.revision() != surface_revision;
     if (!output_changed && !surface_changed) continue;
+    for (const auto& [global_name, name] : known_outputs) {
+      if (outputs.outputs().find(global_name) == outputs.outputs().end())
+        debug_log(debug, "output disconnected: %s (global %u)",
+                  name.empty() ? "unnamed output" : name.c_str(), global_name);
+    }
+    for (const auto& [global_name, output] : outputs.outputs()) {
+      if (known_outputs.find(global_name) == known_outputs.end())
+        debug_log(debug, "output connected: %s (global %u)",
+                  output.name.empty() ? "unnamed output" : output.name.c_str(),
+                  global_name);
+    }
+    known_outputs.clear();
+    for (const auto& [global_name, output] : outputs.outputs())
+      known_outputs.emplace(global_name, output.name);
     debug_log(debug, "Wayland lifecycle change: output revision %llu, surface revision %llu",
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
