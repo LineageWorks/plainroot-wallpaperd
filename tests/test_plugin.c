@@ -12,9 +12,12 @@ static void destroy_instance(void* instance) {
 }
 
 static void* create_view(void* plugin_instance,
-                         const lattice_plugin_host_v1* host) {
+                         const lattice_plugin_view_context_v1* context) {
   (void)plugin_instance;
-  (void)host;
+  if (context == NULL || context->host == NULL ||
+      context->host->output_count == NULL ||
+      context->host->output_count(context->host) == 0)
+    return NULL;
   return malloc(1);
 }
 

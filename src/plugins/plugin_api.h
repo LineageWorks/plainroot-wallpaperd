@@ -7,6 +7,16 @@
 #define LATTICE_PLUGIN_ABI_VERSION 1u
 
 typedef struct lattice_plugin_host_v1 lattice_plugin_host_v1;
+typedef struct lattice_plugin_view_context_v1 lattice_plugin_view_context_v1;
+
+typedef struct lattice_plugin_output_v1 {
+  uint32_t struct_size;
+  uint32_t global_name;
+  const char* name;
+  uint32_t width;
+  uint32_t height;
+  int32_t scale;
+} lattice_plugin_output_v1;
 
 typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
                                       uint32_t level, const char* message);
@@ -16,12 +26,22 @@ struct lattice_plugin_host_v1 {
   uint32_t struct_size;
   void* user_data;
   lattice_plugin_log_fn log;
+  uint32_t (*output_count)(const lattice_plugin_host_v1* host);
+  int (*get_output)(const lattice_plugin_host_v1* host, uint32_t index,
+                    lattice_plugin_output_v1* output);
 };
 
 typedef void* (*lattice_plugin_view_create_fn)(void* plugin_instance,
-                                               const lattice_plugin_host_v1* host);
+                                               const struct lattice_plugin_view_context_v1* context);
 typedef void (*lattice_plugin_view_destroy_fn)(void* plugin_instance,
                                                void* view_instance);
+
+struct lattice_plugin_view_context_v1 {
+  uint32_t struct_size;
+  const lattice_plugin_host_v1* host;
+  const char* plugin_id;
+  const char* view_id;
+};
 
 typedef struct lattice_plugin_view_v1 {
   uint32_t struct_size;

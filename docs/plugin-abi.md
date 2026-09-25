@@ -53,7 +53,8 @@ The host lifecycle is:
 1. Load the module and validate the descriptor.
 2. Validate the plugin configuration without mutating the active instance.
 3. Create the plugin instance and all declared views transactionally, passing
-   a typed host context to the plugin.
+   a typed host context to the plugin. Each view receives its plugin id, view
+   id, and host context through a view context structure.
 4. Attach views to the host's Wayland and graphics services.
 5. Deliver scene, audio, settings, and host logging services through typed
    callbacks.
@@ -71,9 +72,11 @@ the host surface/context when created. This supports panel, lock, settings,
 terminal, and wallpaper views while keeping compositor resource ownership in
 one place.
 
-The initial ABI should avoid exposing Vulkan or private compositor structs.
-Use opaque handles and small typed command/data interfaces so the ABI can
-remain stable while the graphics implementation evolves.
+The host context exposes stable output metadata through a bounded query
+callback. It must not expose Vulkan or private compositor structs. Future
+surface and render services should use opaque handles and small typed command
+interfaces so the ABI can remain stable while the graphics implementation
+evolves.
 
 ## Configuration
 

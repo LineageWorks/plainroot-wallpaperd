@@ -1,7 +1,25 @@
 #include "../src/plugins/plugin_loader.hpp"
 
 #include <cassert>
+#include <cstdint>
 #include <string>
+
+namespace {
+
+std::uint32_t output_count(const lattice_plugin_host_v1*) { return 1; }
+
+int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
+               lattice_plugin_output_v1* output) {
+  if (index != 0 || output == nullptr) return 0;
+  output->global_name = 7;
+  output->name = "test-output";
+  output->width = 1920;
+  output->height = 1080;
+  output->scale = 1;
+  return 1;
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   assert(argc == 2);
@@ -15,7 +33,10 @@ int main(int argc, char** argv) {
   assert(module->descriptor().view_count == 1);
   assert(std::string(module->descriptor().views[0].id) == "test-view");
 
-  auto instance = module->create(nullptr, &error);
+  const lattice_plugin_host_v1 host = {
+      sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
+      nullptr, output_count, get_output};
+  auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->view_count() == 1);
 

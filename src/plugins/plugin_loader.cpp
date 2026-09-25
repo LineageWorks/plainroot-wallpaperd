@@ -108,7 +108,10 @@ bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
   const auto& descriptor = module_.descriptor();
   views_.reserve(descriptor.view_count);
   for (uint32_t index = 0; index < descriptor.view_count; ++index) {
-    void* view = descriptor.views[index].create(instance_, host);
+    const lattice_plugin_view_context_v1 context = {
+        sizeof(lattice_plugin_view_context_v1), host, descriptor.id,
+        descriptor.views[index].id};
+    void* view = descriptor.views[index].create(instance_, &context);
     if (view == nullptr) {
       if (error != nullptr)
         *error = "plugin view creation failed: " +
