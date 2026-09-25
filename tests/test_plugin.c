@@ -11,8 +11,20 @@ static void destroy_instance(void* instance) {
   free(instance);
 }
 
+static void* create_view(void* plugin_instance,
+                         const lattice_plugin_host_v1* host) {
+  (void)plugin_instance;
+  (void)host;
+  return malloc(1);
+}
+
+static void destroy_view(void* plugin_instance, void* view_instance) {
+  (void)plugin_instance;
+  free(view_instance);
+}
+
 static const lattice_plugin_view_v1 views[] = {
-    {sizeof(lattice_plugin_view_v1), "test-view", 0},
+    {sizeof(lattice_plugin_view_v1), "test-view", 0, create_view, destroy_view},
 };
 
 static const lattice_plugin_descriptor_v1 descriptor = {

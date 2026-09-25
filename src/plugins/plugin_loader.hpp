@@ -9,6 +9,26 @@
 
 namespace lattice::plugins {
 
+class PluginModule;
+
+class PluginInstance final {
+ public:
+  PluginInstance(const PluginInstance&) = delete;
+  PluginInstance& operator=(const PluginInstance&) = delete;
+  ~PluginInstance();
+
+  bool create_views(const lattice_plugin_host_v1* host, std::string* error);
+  std::size_t view_count() const { return views_.size(); }
+
+ private:
+  friend class PluginModule;
+  PluginInstance(const PluginModule& module, void* instance);
+
+  const PluginModule& module_;
+  void* instance_ = nullptr;
+  std::vector<void*> views_;
+};
+
 class PluginModule final {
  public:
   PluginModule() = default;
@@ -23,7 +43,8 @@ class PluginModule final {
 
   const std::string& path() const { return path_; }
   const lattice_plugin_descriptor_v1& descriptor() const { return *descriptor_; }
-  void* create(std::string* error) const;
+  std::unique_ptr<PluginInstance> create(const lattice_plugin_host_v1* host,
+                                         std::string* error) const;
 
  private:
   PluginModule(void* handle, std::string path,

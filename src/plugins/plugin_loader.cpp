@@ -14,7 +14,7 @@ namespace {
 constexpr std::size_t descriptor_required_size =
     offsetof(lattice_plugin_descriptor_v1, destroy) + sizeof(void*);
 constexpr std::size_t view_required_size =
-    offsetof(lattice_plugin_view_v1, capabilities) + sizeof(uint32_t);
+    offsetof(lattice_plugin_view_v1, destroy) + sizeof(void*);
 
 bool nonempty(const char* value) {
   return value != nullptr && value[0] != '\0';
@@ -48,7 +48,8 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
   }
   for (uint32_t index = 0; index < descriptor->view_count; ++index) {
     const auto& view = descriptor->views[index];
-    if (view.struct_size < view_required_size || !nonempty(view.id)) {
+    if (view.struct_size < view_required_size || !nonempty(view.id) ||
+        view.create == nullptr || view.destroy == nullptr) {
       if (error != nullptr) *error = "plugin view descriptor is invalid";
       return false;
     }
@@ -88,6 +89,37 @@ PluginModule& PluginModule::operator=(PluginModule&& other) noexcept {
 
 PluginModule::~PluginModule() { close(); }
 
+PluginInstance::PluginInstance(const PluginModule& module, void* instance)
+    : module_(module), instance_(instance) {}
+
+PluginInstance::~PluginInstance() {
+  const auto& views = module_.descriptor().views;
+  for (std::size_t index = views_.size(); index > 0; --index)
+    views[index - 1].destroy(instance_, views_[index - 1]);
+  module_.descriptor().destroy(instance_);
+}
+
+bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
+                                  std::string* error) {
+  if (!views_.empty()) {
+    if (error != nullptr) *error = "plugin views have already been created";
+    return false;
+  }
+  const auto& descriptor = module_.descriptor();
+  views_.reserve(descriptor.view_count);
+  for (uint32_t index = 0; index < descriptor.view_count; ++index) {
+    void* view = descriptor.views[index].create(instance_, host);
+    if (view == nullptr) {
+      if (error != nullptr)
+        *error = "plugin view creation failed: " +
+                 std::string(descriptor.views[index].id);
+      return false;
+    }
+    views_.push_back(view);
+  }
+  return true;
+}
+
 void PluginModule::close() {
   if (handle_ != nullptr) dlclose(handle_);
   handle_ = nullptr;
@@ -120,11 +152,15 @@ std::unique_ptr<PluginModule> PluginModule::load(const std::string& path,
       new PluginModule(handle, path, descriptor));
 }
 
-void* PluginModule::create(std::string* error) const {
-  void* instance = descriptor_->create(nullptr);
+std::unique_ptr<PluginInstance> PluginModule::create(
+    const lattice_plugin_host_v1* host, std::string* error) const {
+  void* instance = descriptor_->create(host);
   if (instance == nullptr && error != nullptr)
     *error = std::string("plugin instance creation failed for ") + descriptor_->id;
-  return instance;
+  if (instance == nullptr) return nullptr;
+  auto result = std::unique_ptr<PluginInstance>(new PluginInstance(*this, instance));
+  if (!result->create_views(host, error)) return nullptr;
+  return result;
 }
 
 bool PluginRegistry::load(const std::string& path, std::string* error) {

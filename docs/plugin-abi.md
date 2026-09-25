@@ -39,10 +39,12 @@ const lattice_plugin_descriptor_v1 *lattice_plugin_query_v1(void);
 ```
 
 The descriptor contains the plugin id, human-readable metadata, supported ABI
-versions, configuration schema version, view descriptors, and callbacks for
-create, configure, update, and destroy. The descriptor is immutable after the
-query call. A later ABI version gets a new symbol or an explicit versioned
-query function; existing hosts must not reinterpret a newer structure.
+versions, view descriptors, and callbacks for instance creation and
+destruction. Each view descriptor includes its own create and destroy
+callbacks, so the loader can create all plugin-owned views transactionally.
+The descriptor is immutable after the query call. A later ABI version gets a
+new symbol or an explicit versioned query function; existing hosts must not
+reinterpret a newer structure.
 
 ## Lifecycle
 
@@ -50,9 +52,11 @@ The host lifecycle is:
 
 1. Load the module and validate the descriptor.
 2. Validate the plugin configuration without mutating the active instance.
-3. Create the plugin instance and all declared views transactionally.
+3. Create the plugin instance and all declared views transactionally, passing
+   a typed host context to the plugin.
 4. Attach views to the host's Wayland and graphics services.
-5. Deliver scene, audio, and settings updates through typed callbacks.
+5. Deliver scene, audio, settings, and host logging services through typed
+   callbacks.
 6. Replace the instance only after the new configuration is fully prepared.
 7. Destroy the old instance and unload the module after all views are detached.
 

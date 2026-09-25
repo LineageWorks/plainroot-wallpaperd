@@ -15,9 +15,9 @@ int main(int argc, char** argv) {
   assert(module->descriptor().view_count == 1);
   assert(std::string(module->descriptor().views[0].id) == "test-view");
 
-  void* instance = module->create(&error);
+  auto instance = module->create(nullptr, &error);
   assert(instance != nullptr);
-  module->descriptor().destroy(instance);
+  assert(instance->view_count() == 1);
 
   assert(!registry.load(argv[1], &error));
   assert(error == "duplicate plugin id: test-plugin");

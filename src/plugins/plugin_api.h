@@ -8,10 +8,27 @@
 
 typedef struct lattice_plugin_host_v1 lattice_plugin_host_v1;
 
+typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
+                                      uint32_t level, const char* message);
+
+struct lattice_plugin_host_v1 {
+  uint32_t abi_version;
+  uint32_t struct_size;
+  void* user_data;
+  lattice_plugin_log_fn log;
+};
+
+typedef void* (*lattice_plugin_view_create_fn)(void* plugin_instance,
+                                               const lattice_plugin_host_v1* host);
+typedef void (*lattice_plugin_view_destroy_fn)(void* plugin_instance,
+                                               void* view_instance);
+
 typedef struct lattice_plugin_view_v1 {
   uint32_t struct_size;
   const char* id;
   uint32_t capabilities;
+  lattice_plugin_view_create_fn create;
+  lattice_plugin_view_destroy_fn destroy;
 } lattice_plugin_view_v1;
 
 typedef struct lattice_plugin_descriptor_v1 {
