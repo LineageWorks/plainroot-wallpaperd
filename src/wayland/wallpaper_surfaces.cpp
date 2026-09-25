@@ -79,6 +79,9 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   wl_surface_commit(state->surface);
   void* handle = state.get();
   plugin_surfaces_.emplace(handle, std::move(state));
+  plugin_surfaces_info_[handle] = {
+      handle, output_global_name, plugin_surfaces_.at(handle)->surface, 0, 0,
+      false, false};
   return handle;
 }
 
@@ -89,6 +92,7 @@ void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
   if (state->layer_surface != nullptr)
     zwlr_layer_surface_v1_destroy(state->layer_surface);
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
+  plugin_surfaces_info_.erase(handle);
   plugin_surfaces_.erase(it);
 }
 
@@ -272,15 +276,20 @@ void WallpaperSurfaceManager::frame_done(void* data, wl_callback* callback,
 
 void WallpaperSurfaceManager::plugin_surface_configure(
     void* data, zwlr_layer_surface_v1* surface, std::uint32_t serial,
-    std::uint32_t, std::uint32_t) {
+    std::uint32_t width, std::uint32_t height) {
   auto* state = static_cast<PluginSurfaceState*>(data);
   zwlr_layer_surface_v1_ack_configure(surface, serial);
+  auto& info = state->manager->plugin_surfaces_info_[state];
+  info.width = width;
+  info.height = height;
+  info.configured = true;
   wl_surface_commit(state->surface);
 }
 
 void WallpaperSurfaceManager::plugin_surface_closed(
     void* data, zwlr_layer_surface_v1*) {
   auto* state = static_cast<PluginSurfaceState*>(data);
+  state->manager->plugin_surfaces_info_[state].closed = true;
   state->manager->destroy_plugin_surface(state);
 }
 

@@ -14,6 +14,8 @@ namespace lattice::graphics {
 
 struct VulkanRenderer::OutputFrame {
   std::uint32_t global_name = 0;
+  void* plugin_handle = nullptr;
+  bool plugin_surface = false;
   VkSurfaceKHR surface = VK_NULL_HANDLE;
   VkSwapchainKHR swapchain = VK_NULL_HANDLE;
   VkFormat format = VK_FORMAT_UNDEFINED;
@@ -265,6 +267,11 @@ bool VulkanRenderer::create_surfaces(std::string* error) {
     (void)info;
     if (!create_surface(global_name, error)) return false;
   }
+  for (const auto& [handle, info] : surfaces_.plugin_surfaces()) {
+    if (!create_plugin_surface(handle, info.output_global_name, info.surface,
+                               error))
+      return false;
+  }
   return !outputs_.empty();
 }
 
@@ -291,7 +298,35 @@ bool VulkanRenderer::create_surface(std::uint32_t global_name,
     auto frame = std::make_unique<OutputFrame>();
     frame->global_name = global_name;
     frame->surface = surface;
-    outputs_.push_back(std::move(frame));
+  outputs_.push_back(std::move(frame));
+  return true;
+}
+
+bool VulkanRenderer::create_plugin_surface(void* handle,
+                                           std::uint32_t global_name,
+                                           wl_surface* wl_surface,
+                                           std::string* error) {
+  if (wl_surface == nullptr) {
+    if (error != nullptr) *error = "missing plugin Wayland surface";
+    return false;
+  }
+  VkWaylandSurfaceCreateInfoKHR create_info{
+      VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR};
+  create_info.display = surfaces_.outputs().display();
+  create_info.surface = wl_surface;
+  VkSurfaceKHR surface = VK_NULL_HANDLE;
+  const VkResult result =
+      vkCreateWaylandSurfaceKHR(instance_, &create_info, nullptr, &surface);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateWaylandSurfaceKHR", result);
+    return false;
+  }
+  auto frame = std::make_unique<OutputFrame>();
+  frame->global_name = global_name;
+  frame->plugin_handle = handle;
+  frame->plugin_surface = true;
+  frame->surface = surface;
+  outputs_.push_back(std::move(frame));
   return true;
 }
 
@@ -373,10 +408,30 @@ bool VulkanRenderer::create_command_pool(std::string* error) {
 }
 
 bool VulkanRenderer::create_output_frames(std::string* error) {
-  for (auto& output : outputs_)
-    if (!create_output_frame(output->global_name, output->surface, error))
-      return false;
+  for (auto& output : outputs_) {
+    const bool created = output->plugin_surface
+                             ? create_plugin_output_frame(
+                                   output->plugin_handle, output->global_name,
+                                   output->surface, error)
+                             : create_output_frame(output->global_name,
+                                                   output->surface, error);
+    if (!created) return false;
+  }
   return true;
+}
+
+bool VulkanRenderer::create_plugin_output_frame(void* handle,
+                                                std::uint32_t global_name,
+                                                VkSurfaceKHR surface,
+                                                std::string* error) {
+  OutputFrame* output = nullptr;
+  for (auto& candidate : outputs_)
+    if (candidate->plugin_handle == handle) output = candidate.get();
+  if (output == nullptr) return false;
+  output->global_name = global_name;
+  output->plugin_handle = handle;
+  output->plugin_surface = true;
+  return create_output_frame(global_name, surface, error);
 }
 
 bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
@@ -384,16 +439,18 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
                                          std::string* error) {
   OutputFrame* output = nullptr;
   for (auto& candidate : outputs_)
-    if (candidate->global_name == global_name) output = candidate.get();
+    if (candidate->surface == surface) output = candidate.get();
   if (output == nullptr) return false;
-  output->surface_generation = surfaces_.surfaces().at(global_name).generation;
-  const auto& output_info = surfaces_.outputs().outputs().at(global_name);
-  const auto& settings = config_->for_output(output_info.name);
-  output->clear_color = settings.clear_color;
-  output->audio_reactive = settings.audio_reactive;
-  output->audio_gain = settings.audio_gain;
-  const auto image = images_.find(global_name);
-  output->image = image == images_.end() ? nullptr : &image->second;
+  if (!output->plugin_surface) {
+    output->surface_generation = surfaces_.surfaces().at(global_name).generation;
+    const auto& output_info = surfaces_.outputs().outputs().at(global_name);
+    const auto& settings = config_->for_output(output_info.name);
+    output->clear_color = settings.clear_color;
+    output->audio_reactive = settings.audio_reactive;
+    output->audio_gain = settings.audio_gain;
+    const auto image = images_.find(global_name);
+    output->image = image == images_.end() ? nullptr : &image->second;
+  }
 
   VkSurfaceCapabilitiesKHR capabilities{};
   VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
@@ -429,10 +486,15 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   output->format = format.format;
   output->extent = capabilities.currentExtent;
   if (output->extent.width == std::numeric_limits<std::uint32_t>::max()) {
-    const auto& info = surfaces_.surfaces().at(global_name);
-    output->extent.width = std::clamp(info.width, capabilities.minImageExtent.width,
+    const auto width = output->plugin_surface
+                           ? surfaces_.plugin_surfaces().at(output->plugin_handle).width
+                           : surfaces_.surfaces().at(global_name).width;
+    const auto height = output->plugin_surface
+                            ? surfaces_.plugin_surfaces().at(output->plugin_handle).height
+                            : surfaces_.surfaces().at(global_name).height;
+    output->extent.width = std::clamp(width, capabilities.minImageExtent.width,
                                       capabilities.maxImageExtent.width);
-    output->extent.height = std::clamp(info.height, capabilities.minImageExtent.height,
+    output->extent.height = std::clamp(height, capabilities.minImageExtent.height,
                                        capabilities.maxImageExtent.height);
   }
   if (output->image != nullptr) {

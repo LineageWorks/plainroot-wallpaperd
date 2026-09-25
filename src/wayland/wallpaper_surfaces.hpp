@@ -23,6 +23,16 @@ struct WallpaperSurfaceInfo {
   bool frame_ready = true;
 };
 
+struct PluginSurfaceInfo {
+  void* handle = nullptr;
+  std::uint32_t output_global_name = 0;
+  wl_surface* surface = nullptr;
+  std::uint32_t width = 0;
+  std::uint32_t height = 0;
+  bool configured = false;
+  bool closed = false;
+};
+
 class WallpaperSurfaceManager final {
  public:
   explicit WallpaperSurfaceManager(OutputManager& outputs);
@@ -44,6 +54,9 @@ class WallpaperSurfaceManager final {
   std::uint64_t revision() const { return revision_; }
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
     return surfaces_;
+  }
+  const std::map<void*, PluginSurfaceInfo>& plugin_surfaces() const {
+    return plugin_surfaces_info_;
   }
   wl_surface* surface_object(std::uint32_t output_global_name) const;
   OutputManager& outputs() const { return outputs_; }
@@ -70,6 +83,7 @@ class WallpaperSurfaceManager final {
   OutputManager& outputs_;
   std::map<std::uint32_t, std::unique_ptr<SurfaceState>> states_;
   std::map<void*, std::unique_ptr<PluginSurfaceState>> plugin_surfaces_;
+  std::map<void*, PluginSurfaceInfo> plugin_surfaces_info_;
   std::map<std::uint32_t, WallpaperSurfaceInfo> surfaces_;
   std::uint64_t revision_ = 0;
   bool debug_ = false;

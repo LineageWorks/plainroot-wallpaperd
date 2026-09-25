@@ -44,12 +44,16 @@ class VulkanRenderer final {
   bool create_instance(std::string* error);
   bool create_surfaces(std::string* error);
   bool create_surface(std::uint32_t global_name, std::string* error);
+  bool create_plugin_surface(void* handle, std::uint32_t global_name,
+                             wl_surface* surface, std::string* error);
   bool select_device(std::string* error);
   bool create_device(std::string* error);
   bool create_command_pool(std::string* error);
   bool create_output_frames(std::string* error);
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
+  bool create_plugin_output_frame(void* handle, std::uint32_t global_name,
+                                  VkSurfaceKHR surface, std::string* error);
   bool create_staging_buffer(OutputFrame& output, std::string* error);
   bool create_image_resources(OutputFrame& output, std::string* error);
   bool render_output(OutputFrame& output, std::string* error);

@@ -22,6 +22,11 @@ interactivity. A view receives an opaque surface handle through the host when
 it requests a surface for an output. The handle cannot be used to access
 private Wayland objects directly.
 
+Configured plugin surfaces are registered as independent Vulkan presentation
+targets. The initial renderer path presents output-targeted clear commands to
+those surfaces; richer geometry and per-surface command targeting remain
+future command versions.
+
 ## Boundary rules
 
 - The ABI is C-compatible and uses fixed-width integer types.
