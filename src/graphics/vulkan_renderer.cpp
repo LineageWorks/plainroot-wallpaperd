@@ -270,46 +270,29 @@ void VulkanRenderer::update_plugin_commands(
   plugin_clear_color_valid_ = false;
   plugin_output_colors_.clear();
   plugin_surface_colors_.clear();
-  plugin_rectangles_.clear();
-  plugin_output_rectangles_.clear();
-  plugin_surface_rectangles_.clear();
-  plugin_text_quads_.clear();
-  plugin_output_text_quads_.clear();
-  plugin_surface_text_quads_.clear();
+  plugin_commands_.clear();
   for (const auto& command : commands.commands()) {
+    PreparedPluginCommand prepared;
+    prepared.command = command;
     if (command.type == render::CommandType::text) {
-      std::vector<text::TextQuad> quads;
-      if (!text_atlas_.layout(command, &quads)) continue;
-      if (command.surface_handle != nullptr)
-        plugin_surface_text_quads_[command.surface_handle].insert(
-            plugin_surface_text_quads_[command.surface_handle].end(),
-            quads.begin(), quads.end());
-      else if (command.output_global == 0)
-        plugin_text_quads_.insert(plugin_text_quads_.end(), quads.begin(), quads.end());
-      else
-        plugin_output_text_quads_[command.output_global].insert(
-            plugin_output_text_quads_[command.output_global].end(),
-            quads.begin(), quads.end());
+      if (!text_atlas_.layout(command, &prepared.text_quads)) continue;
+    }
+    if (command.type == render::CommandType::clear_color) {
+      if (command.surface_handle != nullptr) {
+        plugin_surface_colors_[command.surface_handle] = command.color;
+      } else if (command.output_global == 0) {
+        plugin_clear_color_ = command.color;
+        plugin_clear_color_valid_ = true;
+      } else {
+        plugin_output_colors_[command.output_global] = command.color;
+      }
+      plugin_commands_.push_back(std::move(prepared));
       continue;
     }
-    if (command.type == render::CommandType::rectangle) {
-      if (command.surface_handle != nullptr)
-        plugin_surface_rectangles_[command.surface_handle].push_back(command);
-      else if (command.output_global == 0)
-        plugin_rectangles_.push_back(command);
-      else
-        plugin_output_rectangles_[command.output_global].push_back(command);
+    if (command.type != render::CommandType::rectangle &&
+        command.type != render::CommandType::text)
       continue;
-    }
-    if (command.type != render::CommandType::clear_color) continue;
-    if (command.surface_handle != nullptr) {
-      plugin_surface_colors_[command.surface_handle] = command.color;
-    } else if (command.output_global == 0) {
-      plugin_clear_color_ = command.color;
-      plugin_clear_color_valid_ = true;
-    } else {
-      plugin_output_colors_[command.output_global] = command.color;
-    }
+    plugin_commands_.push_back(std::move(prepared));
   }
 }
 
@@ -1725,14 +1708,38 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       }
       vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     };
-    const auto draw_target_text = [&]() {
-      if (output.plugin_handle != nullptr) {
-        const auto it = plugin_surface_text_quads_.find(output.plugin_handle);
-        if (it != plugin_surface_text_quads_.end()) draw_text_quads(it->second);
-      } else {
-        draw_text_quads(plugin_text_quads_);
-        const auto it = plugin_output_text_quads_.find(output.global_name);
-        if (it != plugin_output_text_quads_.end()) draw_text_quads(it->second);
+    const auto draw_rectangle = [&](const render::RenderCommand& command) {
+      if (set_draw_scissor(command.has_clip, command.clip_x, command.clip_y,
+                           command.clip_width, command.clip_height))
+        return;
+      const float x = 2.0F * command.x / static_cast<float>(output.extent.width) - 1.0F;
+      const float y = 1.0F -
+                      2.0F * (command.y + command.height) /
+                          static_cast<float>(output.extent.height);
+      const float width = 2.0F * command.width /
+                          static_cast<float>(output.extent.width);
+      const float height = 2.0F * command.height /
+                           static_cast<float>(output.extent.height);
+      const float rectangle[8] = {x, y, width, height, command.color[0],
+                                  command.color[1], command.color[2],
+                                  command.color[3]};
+      vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
+                         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                         0, sizeof(rectangle), rectangle);
+      vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+      vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
+    };
+    const auto draw_target_commands = [&](bool draw_rectangles) {
+      for (const auto& prepared : plugin_commands_) {
+        const auto& command = prepared.command;
+        if (!command_targets_output(command, output) ||
+            command.type == render::CommandType::clear_color)
+          continue;
+        if (command.type == render::CommandType::rectangle) {
+          if (draw_rectangles) draw_rectangle(command);
+        } else if (command.type == render::CommandType::text) {
+          draw_text_quads(prepared.text_quads);
+        }
       }
     };
     if (output.image != nullptr) {
@@ -1751,7 +1758,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                          sizeof(output.scene_parameters),
                          output.scene_parameters.data());
       vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
-      draw_target_text();
+      draw_target_commands(false);
     } else {
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                         output.solid_pipeline);
@@ -1770,38 +1777,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                          0, sizeof(base_rect), base_rect);
       vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
-      const auto draw_rectangle = [&](const render::RenderCommand& command) {
-        if (set_draw_scissor(command.has_clip, command.clip_x, command.clip_y,
-                             command.clip_width, command.clip_height))
-          return;
-        const float x = 2.0F * command.x / static_cast<float>(output.extent.width) - 1.0F;
-        const float y = 1.0F -
-                        2.0F * (command.y + command.height) /
-                            static_cast<float>(output.extent.height);
-        const float width = 2.0F * command.width /
-                            static_cast<float>(output.extent.width);
-        const float height = 2.0F * command.height /
-                             static_cast<float>(output.extent.height);
-        const float rectangle[8] = {x, y, width, height, command.color[0],
-                                    command.color[1], command.color[2],
-                                    command.color[3]};
-        vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                           0, sizeof(rectangle), rectangle);
-        vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
-        vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
-      };
-      if (output.plugin_handle != nullptr) {
-        const auto it = plugin_surface_rectangles_.find(output.plugin_handle);
-        if (it != plugin_surface_rectangles_.end())
-          for (const auto& command : it->second) draw_rectangle(command);
-      } else {
-        for (const auto& command : plugin_rectangles_) draw_rectangle(command);
-        const auto it = plugin_output_rectangles_.find(output.global_name);
-        if (it != plugin_output_rectangles_.end())
-          for (const auto& command : it->second) draw_rectangle(command);
-      }
-      draw_target_text();
+      draw_target_commands(true);
     }
     vkCmdEndRenderPass(output.command_buffer);
     result = vkEndCommandBuffer(output.command_buffer);

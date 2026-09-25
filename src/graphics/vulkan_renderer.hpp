@@ -74,13 +74,11 @@ class VulkanRenderer final {
   std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
   std::map<std::uint32_t, std::array<float, 4>> plugin_output_colors_;
   std::map<void*, std::array<float, 4>> plugin_surface_colors_;
-  std::vector<render::RenderCommand> plugin_rectangles_;
-  std::map<std::uint32_t, std::vector<render::RenderCommand>>
-      plugin_output_rectangles_;
-  std::map<void*, std::vector<render::RenderCommand>> plugin_surface_rectangles_;
-  std::vector<text::TextQuad> plugin_text_quads_;
-  std::map<std::uint32_t, std::vector<text::TextQuad>> plugin_output_text_quads_;
-  std::map<void*, std::vector<text::TextQuad>> plugin_surface_text_quads_;
+  struct PreparedPluginCommand {
+    render::RenderCommand command;
+    std::vector<text::TextQuad> text_quads;
+  };
+  std::vector<PreparedPluginCommand> plugin_commands_;
   std::vector<render::RenderCommand> plugin_command_snapshot_;
   text::TextAtlas text_atlas_;
   VkImage text_atlas_image_ = VK_NULL_HANDLE;

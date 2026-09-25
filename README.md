@@ -148,6 +148,8 @@ Text is shaped with HarfBuzz, rasterized through a configured font chain, and
 kept in a persistent glyph cache before being emitted as alpha-covered
 rectangles backed by a shared GPU glyph atlas. Missing glyphs fall back to the
 next configured font. New glyphs are uploaded only when they first appear.
+Rectangle and text commands retain plugin emission order for predictable
+layering.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about

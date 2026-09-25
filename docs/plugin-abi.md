@@ -105,10 +105,12 @@ buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
 outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
 rectangles, and `text` for UTF-8 text positioned in pixel space. The initial
 text implementation uses a host-side FreeType rasterizer with HarfBuzz shaping
-and a persistent glyph cache; it is intentionally limited to the configured
-font selection and fallback are host-managed through the root-level
-configuration `fonts` array. Commands target an output global ID or an opaque
-surface handle;
+and a persistent glyph cache. Font selection and fallback are host-managed
+through the root-level configuration `fonts` array. Commands target an output
+global ID or an opaque surface handle. After the target background is
+established, rectangle and text commands execute in the order emitted, so
+later commands appear above earlier ones. `clear_color` establishes the target
+background and is not a draw-order primitive;
 an output ID of `0` with no surface handle means all outputs, while a nonzero
 ID limits the command to one output. A surface handle takes precedence over
 output targeting. Further image and geometry commands will be added through
