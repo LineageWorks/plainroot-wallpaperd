@@ -126,8 +126,8 @@ text_tests = executable(
 
 test('text atlas', text_tests)
 
-test_plugin = shared_module(
-  'lattice-test-plugin',
+example_plugin = shared_module(
+  'lattice-example-plugin',
   'tests/test_plugin.c',
   include_directories: include_directories('src'),
   install: false,
@@ -140,4 +140,7 @@ plugin_loader_tests = executable(
   dependencies: [dl_dep],
 )
 
-test('plugin loader', plugin_loader_tests, args: [test_plugin.full_path()])
+test('plugin loader', plugin_loader_tests, args: [example_plugin.full_path()])
+
+test('example configuration validation', wallpaperd,
+     args: ['--check-config', files('config.plugin-test.lua.example')])

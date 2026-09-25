@@ -1,8 +1,8 @@
--- Development configuration for the built-in test plugin.
+-- Example configuration for the example plugin fixture.
 -- Build first with: meson compile -C builddir
 return {
   plugins = {
-    { path = "builddir/liblattice-test-plugin.so" },
+    { path = "builddir/liblattice-example-plugin.so" },
   },
   default = {
     audio_reactive = false,

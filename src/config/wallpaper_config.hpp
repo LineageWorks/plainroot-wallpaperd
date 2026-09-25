@@ -10,6 +10,7 @@ namespace lattice::config {
 struct WallpaperSettings {
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   std::string image_path;
+  bool image_enabled = true;
   bool audio_reactive = false;
   float audio_gain = 1.0F;
 };

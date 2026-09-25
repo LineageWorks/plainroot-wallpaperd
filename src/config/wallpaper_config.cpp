@@ -92,6 +92,18 @@ bool read_settings(lua_State* lua, int table_index,
 
   lua_getfield(lua, table_index, "image");
   if (!lua_isnil(lua, -1)) {
+    if (lua_isboolean(lua, -1)) {
+      if (lua_toboolean(lua, -1) != 0) {
+        if (error != nullptr)
+          *error = context + ".image must be a string or false";
+        lua_pop(lua, 1);
+        return false;
+      }
+      settings->image_path.clear();
+      settings->image_enabled = false;
+      lua_pop(lua, 1);
+      return true;
+    }
     if (!lua_isstring(lua, -1)) {
       if (error != nullptr) *error = context + ".image must be a string";
       lua_pop(lua, 1);
@@ -107,6 +119,7 @@ bool read_settings(lua_State* lua, int table_index,
     if (resolved.is_relative())
       resolved = std::filesystem::path(config_path).parent_path() / resolved;
     settings->image_path = std::filesystem::weakly_canonical(resolved).string();
+    settings->image_enabled = true;
   }
   lua_pop(lua, 1);
   return true;

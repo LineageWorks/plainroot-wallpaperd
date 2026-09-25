@@ -70,6 +70,20 @@ void test_invalid_value_is_rejected() {
   assert(error.find("audio_gain") != std::string::npos);
 }
 
+void test_output_can_disable_inherited_image() {
+  const auto path = write_config(
+      "disable-image.lua",
+      "return { default = { image = 'wallpaper.png' }, outputs = "
+      "{ ['HDMI-A-1'] = { image = false } } }\n");
+  lattice::config::WallpaperConfig config;
+  std::string error;
+  assert(lattice::config::WallpaperConfigLoader::load_file(
+      path.string(), &config, &error));
+  const auto& output = config.for_output("HDMI-A-1");
+  assert(!output.image_enabled);
+  assert(output.image_path.empty());
+}
+
 void test_non_table_is_rejected() {
   const auto path = write_config("not-a-table.lua", "return true\n");
 
@@ -85,6 +99,7 @@ void test_non_table_is_rejected() {
 int main() {
   test_defaults_and_output_inheritance();
   test_invalid_value_is_rejected();
+  test_output_can_disable_inherited_image();
   test_non_table_is_rejected();
   return 0;
 }

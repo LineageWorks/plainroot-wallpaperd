@@ -22,5 +22,12 @@ int main() {
   assert(atlas.layout(command, &second));
   assert(second.size() == first.size());
   assert(atlas.generation() == populated_generation);
+  command.text = "Agyp";
+  command.y = 24.0F;
+  std::vector<lattice::text::TextQuad> descender_quads;
+  assert(atlas.layout(command, &descender_quads));
+  assert(!descender_quads.empty());
+  for (const auto& quad : descender_quads)
+    assert(quad.y >= command.y - 1.0F);
   return 0;
 }

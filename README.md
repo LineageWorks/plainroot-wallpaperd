@@ -131,7 +131,7 @@ Every configured plugin, its configuration callback, and all of its views must
 complete successfully before a configuration is published. A failed startup
 or reload keeps the previous active configuration and plugin runtime.
 
-The development test plugin exercises a real plugin-owned layer-shell surface
+The example plugin fixture exercises a real plugin-owned layer-shell surface
 and Vulkan target:
 
 ```sh
@@ -140,7 +140,7 @@ and Vulkan target:
 ```
 
 The debug output should show the plugin surface being created, configured,
-rendered, and destroyed. This example uses the test module produced in
+rendered, and destroyed. This example uses the example module produced in
 `builddir` and is intended for development validation only.
 
 The plugin render ABI currently supports solid colors, rectangles, and text.
@@ -151,6 +151,9 @@ next configured font. New glyphs are uploaded only when they first appear.
 Rectangle and text commands retain plugin emission order for predictable
 layering.
 
+Text command coordinates use output pixel space with a bottom-origin `y`: `x`
+is the left edge and `y` is the bottom of the line box.
+
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about
 configured connector names that are not present.
@@ -160,6 +163,9 @@ PNG and JPEG images are supported. System wallpapers are stored under
 and present it on every output. Absolute paths can point directly into the
 system wallpaper directory; relative paths are resolved from the configuration
 file:
+
+Use `image = false` on an output to disable an inherited image and render its
+solid background instead.
 
 Backgrounds can react to the Cava spectrum by enabling `audio_reactive`;
 `audio_gain` controls the brightness response from 0 to 10. The current effect

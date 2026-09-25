@@ -18,7 +18,8 @@ return {
       image = "/usr/share/backgrounds/laptop.png",
     },
     ["HDMI-A-1"] = {
-      image = "/usr/share/backgrounds/external.png",
+      image = false,
+      background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
     },
   },
 }
