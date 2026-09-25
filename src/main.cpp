@@ -469,6 +469,11 @@ int run_renderer(bool continuous, bool debug, bool headless,
     known_outputs.emplace(global_name, output.name);
   do {
     if (!continuous || surfaces.ready_for_frame()) {
+      lattice_plugin_frame_v1 plugin_frame{
+          sizeof(lattice_plugin_frame_v1),
+          static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now().time_since_epoch()).count()),
+          0.0};
       if (audio_capture) {
         const auto snapshot = audio_capture->latest_snapshot();
         lattice::scene::SceneInput input;
@@ -477,7 +482,15 @@ int run_renderer(bool continuous, bool debug, bool headless,
         input.underrun = snapshot.underrun;
         for (const double value : snapshot.spectrum)
           input.audio_level = std::max(input.audio_level, value);
-        renderer.update_scene(scene.update(input));
+        const auto scene_frame = scene.update(input);
+        renderer.update_scene(scene_frame);
+        plugin_frame.timestamp_ns = snapshot.timestamp_ns;
+        plugin_frame.audio_level = scene_frame.audio_level;
+      }
+      if (!plugin_runtime->update(plugin_frame, &error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: plugin frame failed: %s\n",
+                     error.c_str());
+        return 1;
       }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer.render_frame(&error)) {

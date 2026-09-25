@@ -42,6 +42,8 @@ int main(int argc, char** argv) {
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->view_count() == 1);
+  const lattice_plugin_frame_v1 frame = {sizeof(lattice_plugin_frame_v1), 42, 0.5};
+  assert(instance->update(frame, &error));
 
   const lattice_plugin_host_v1 empty_host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,

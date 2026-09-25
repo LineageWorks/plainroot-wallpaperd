@@ -86,6 +86,11 @@ surface and render services should use opaque handles and small typed command
 interfaces so the ABI can remain stable while the graphics implementation
 evolves.
 
+On each scheduled frame, the host sends a timestamp and normalized audio level
+to every view. The view receives an update callback followed by a render
+callback. Rendering failure aborts the frame with a plugin-specific error;
+plugin code does not control the host's Wayland dispatch or frame pacing.
+
 ## Configuration
 
 Plugin configuration is namespaced by plugin id and validated before publish.

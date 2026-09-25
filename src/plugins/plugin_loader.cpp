@@ -50,6 +50,7 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
     const auto& view = descriptor->views[index];
     if (view.struct_size < view_required_size || !nonempty(view.id) ||
         view.create == nullptr || view.destroy == nullptr ||
+        view.update == nullptr || view.render == nullptr ||
         view.surface_options.struct_size < sizeof(lattice_plugin_surface_options_v1) ||
         view.surface_options.layer > LATTICE_PLUGIN_LAYER_OVERLAY ||
         view.surface_options.keyboard_interactivity > 2) {
@@ -117,6 +118,21 @@ bool PluginInstance::configure(
           instance_, values.data(), static_cast<uint32_t>(values.size())) == 0) {
     if (error != nullptr) *error = "plugin configuration was rejected";
     return false;
+  }
+  return true;
+}
+
+bool PluginInstance::update(const lattice_plugin_frame_v1& frame,
+                            std::string* error) {
+  const auto& descriptor = module_.descriptor();
+  for (std::size_t index = 0; index < views_.size(); ++index) {
+    const auto& view = descriptor.views[index];
+    view.update(instance_, views_[index], &frame);
+    if (view.render(instance_, views_[index], &frame) == 0) {
+      if (error != nullptr)
+        *error = "plugin view render failed: " + std::string(view.id);
+      return false;
+    }
   }
   return true;
 }
@@ -224,6 +240,14 @@ std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
     runtime->instances_.push_back(std::move(instance));
   }
   return runtime;
+}
+
+bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
+                           std::string* error) {
+  for (const auto& instance : instances_) {
+    if (!instance->update(frame, error)) return false;
+  }
+  return true;
 }
 
 }  // namespace lattice::plugins

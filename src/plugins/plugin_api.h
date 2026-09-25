@@ -51,6 +51,12 @@ typedef struct lattice_plugin_surface_options_v1 {
   uint32_t keyboard_interactivity;
 } lattice_plugin_surface_options_v1;
 
+typedef struct lattice_plugin_frame_v1 {
+  uint32_t struct_size;
+  uint64_t timestamp_ns;
+  double audio_level;
+} lattice_plugin_frame_v1;
+
 typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
                                       uint32_t level, const char* message);
 typedef int (*lattice_plugin_create_surface_fn)(
@@ -77,6 +83,12 @@ typedef void* (*lattice_plugin_view_create_fn)(void* plugin_instance,
                                                const struct lattice_plugin_view_context_v1* context);
 typedef void (*lattice_plugin_view_destroy_fn)(void* plugin_instance,
                                                void* view_instance);
+typedef void (*lattice_plugin_view_update_fn)(
+    void* plugin_instance, void* view_instance,
+    const lattice_plugin_frame_v1* frame);
+typedef int (*lattice_plugin_view_render_fn)(
+    void* plugin_instance, void* view_instance,
+    const lattice_plugin_frame_v1* frame);
 typedef int (*lattice_plugin_configure_fn)(
     void* plugin_instance, const lattice_plugin_setting_v1* settings,
     uint32_t setting_count);
@@ -95,6 +107,8 @@ typedef struct lattice_plugin_view_v1 {
   lattice_plugin_surface_options_v1 surface_options;
   lattice_plugin_view_create_fn create;
   lattice_plugin_view_destroy_fn destroy;
+  lattice_plugin_view_update_fn update;
+  lattice_plugin_view_render_fn render;
 } lattice_plugin_view_v1;
 
 typedef struct lattice_plugin_descriptor_v1 {

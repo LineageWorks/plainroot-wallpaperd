@@ -22,6 +22,7 @@ class PluginInstance final {
   bool create_views(const lattice_plugin_host_v1* host, std::string* error);
   bool configure(const std::map<std::string, std::string>& settings,
                  std::string* error);
+  bool update(const lattice_plugin_frame_v1& frame, std::string* error);
   std::size_t view_count() const { return views_.size(); }
 
  private:
@@ -80,6 +81,7 @@ class PluginRuntime final {
       const lattice_plugin_host_v1* host, std::string* error);
 
   std::size_t size() const { return instances_.size(); }
+  bool update(const lattice_plugin_frame_v1& frame, std::string* error);
 
  private:
   PluginRegistry registry_;
