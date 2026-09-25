@@ -2,6 +2,9 @@
 
 #include <stdlib.h>
 
+static void* test_surface_handle = NULL;
+static const lattice_plugin_host_v1* test_host = NULL;
+
 static void* create_instance(const lattice_plugin_host_v1* host) {
   (void)host;
   return malloc(1);
@@ -25,15 +28,32 @@ static int configure_instance(void* instance,
 static void* create_view(void* plugin_instance,
                          const lattice_plugin_view_context_v1* context) {
   (void)plugin_instance;
+  test_host = context != NULL ? context->host : NULL;
   if (context == NULL || context->host == NULL ||
       context->host->output_count == NULL ||
       context->host->output_count(context->host) == 0)
     return NULL;
+  if (context->host->create_surface != NULL) {
+    lattice_plugin_surface_v1 surface = {sizeof(lattice_plugin_surface_v1), NULL};
+    if (!context->host->create_surface(
+            context->host, context->plugin_id, context->view_id, 7,
+            context->surface_options, &surface))
+      return NULL;
+    test_surface_handle = surface.handle;
+  }
   return malloc(1);
 }
 
 static void destroy_view(void* plugin_instance, void* view_instance) {
   (void)plugin_instance;
+  if (test_surface_handle != NULL && test_host != NULL &&
+      test_host->destroy_surface != NULL) {
+    lattice_plugin_surface_v1 surface = {sizeof(lattice_plugin_surface_v1),
+                                         test_surface_handle};
+    test_host->destroy_surface(test_host, &surface);
+    test_surface_handle = NULL;
+  }
+  test_host = NULL;
   free(view_instance);
 }
 
@@ -52,7 +72,7 @@ static int render_view(void* plugin_instance, void* view_instance,
     return 0;
   const lattice_plugin_render_command_v1 command = {
       sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_CLEAR_COLOR,
-      0,
+      0, test_surface_handle,
       {0.1F, 0.2F, 0.3F, 1.0F}};
   return context->emit(context, &command);
 }

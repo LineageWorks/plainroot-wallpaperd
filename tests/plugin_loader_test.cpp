@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,20 @@ int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
   return 1;
 }
 
+int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
+                   std::uint32_t, const lattice_plugin_surface_options_v1*,
+                   lattice_plugin_surface_v1* surface) {
+  if (surface == nullptr) return 0;
+  surface->handle = std::malloc(1);
+  return surface->handle != nullptr;
+}
+
+void destroy_surface(const lattice_plugin_host_v1*, lattice_plugin_surface_v1* surface) {
+  if (surface == nullptr) return;
+  std::free(surface->handle);
+  surface->handle = nullptr;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -38,7 +53,7 @@ int main(int argc, char** argv) {
 
   const lattice_plugin_host_v1 host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
-      nullptr, output_count, get_output, nullptr, nullptr};
+      nullptr, output_count, get_output, create_surface, destroy_surface};
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->view_count() == 1);
@@ -48,6 +63,7 @@ int main(int argc, char** argv) {
   assert(instance->render(frame, &commands, &error));
   assert(commands.commands().size() == 1);
   assert(commands.commands()[0].output_global == 0);
+  assert(commands.commands()[0].surface_handle != nullptr);
   assert(commands.commands()[0].color[2] == 0.3F);
 
   const lattice_plugin_host_v1 empty_host = {

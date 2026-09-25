@@ -65,6 +65,7 @@ typedef struct lattice_plugin_render_command_v1 {
   uint32_t struct_size;
   uint32_t type;
   uint32_t output_global;
+  void* surface_handle;
   float color[4];
 } lattice_plugin_render_command_v1;
 

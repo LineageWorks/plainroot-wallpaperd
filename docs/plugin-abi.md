@@ -23,9 +23,9 @@ it requests a surface for an output. The handle cannot be used to access
 private Wayland objects directly.
 
 Configured plugin surfaces are registered as independent Vulkan presentation
-targets. The initial renderer path presents output-targeted clear commands to
-those surfaces; richer geometry and per-surface command targeting remain
-future command versions.
+targets. Render commands may target every output, one output by global ID, or a
+specific plugin surface through its opaque surface handle. The renderer keeps
+surface ownership and presentation separate from plugin command generation.
 
 ## Boundary rules
 
@@ -86,8 +86,8 @@ terminal, and wallpaper views while keeping compositor resource ownership in
 one place.
 
 The host context exposes stable output metadata through a bounded query
-callback. It must not expose Vulkan or private compositor structs. Future
-surface and render services should use opaque handles and small typed command
+callback. It must not expose Vulkan or private compositor structs. Surface
+creation returns an opaque handle, and render services use small typed command
 interfaces so the ABI can remain stable while the graphics implementation
 evolves.
 
@@ -99,10 +99,12 @@ plugin code does not control the host's Wayland dispatch or frame pacing.
 Render callbacks emit backend-neutral commands into a host-owned command list.
 The initial command is `clear_color`; more commands will be added only through
 versioned command types. Plugins do not receive Vulkan handles or command
-buffers. The initial Vulkan bridge consumes `clear_color` for solid-color
-wallpaper outputs; targeted plugin surfaces and image/geometry commands will be
-added through later command versions. Commands target an output global ID;
-`0` means all outputs, while a nonzero ID limits the command to one output.
+buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
+outputs and plugin surfaces. Commands target an output global ID or an opaque
+surface handle; an output ID of `0` with no surface handle means all outputs,
+while a nonzero ID limits the command to one output. A surface handle takes
+precedence over output targeting. Image and geometry commands will be added
+through later versioned command types.
 
 ## Configuration
 
