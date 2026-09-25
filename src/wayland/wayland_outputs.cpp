@@ -123,6 +123,7 @@ void OutputManager::registry_global(void* data, wl_registry* registry,
   wl_output_add_listener(state->object, &output_listener, state.get());
   manager->states_.emplace(name, std::move(state));
   manager->outputs_[name].global_name = name;
+  ++manager->revision_;
 }
 
 void OutputManager::registry_global_remove(void* data, wl_registry*,
@@ -131,8 +132,10 @@ void OutputManager::registry_global_remove(void* data, wl_registry*,
 }
 
 void OutputManager::remove_output(std::uint32_t name) {
+  if (states_.find(name) == states_.end()) return;
   states_.erase(name);
   outputs_.erase(name);
+  ++revision_;
 }
 
 void OutputManager::output_geometry(void* data, wl_output*, std::int32_t x,
@@ -142,11 +145,15 @@ void OutputManager::output_geometry(void* data, wl_output*, std::int32_t x,
                                     std::int32_t transform) {
   auto* state = static_cast<OutputState*>(data);
   auto& info = state->manager->outputs_[state->global_name];
+  const bool changed = info.x != x || info.y != y || info.make != (make != nullptr ? make : "") ||
+                       info.model != (model != nullptr ? model : "") ||
+                       info.transform != transform;
   info.x = x;
   info.y = y;
   info.make = make != nullptr ? make : "";
   info.model = model != nullptr ? model : "";
   info.transform = transform;
+  if (changed) ++state->manager->revision_;
 }
 
 void OutputManager::output_mode(void* data, wl_output*, std::uint32_t flags,
@@ -154,10 +161,15 @@ void OutputManager::output_mode(void* data, wl_output*, std::uint32_t flags,
                                 std::int32_t refresh) {
   auto* state = static_cast<OutputState*>(data);
   auto& info = state->manager->outputs_[state->global_name];
+  const bool current = (flags & WL_OUTPUT_MODE_CURRENT) != 0;
+  const bool changed = info.width != width || info.height != height ||
+                       info.refresh_millihertz != refresh ||
+                       info.current_mode != current;
   info.width = width;
   info.height = height;
   info.refresh_millihertz = refresh;
-  info.current_mode = (flags & WL_OUTPUT_MODE_CURRENT) != 0;
+  info.current_mode = current;
+  if (changed) ++state->manager->revision_;
 }
 
 void OutputManager::output_done(void* data, wl_output*) {
@@ -167,19 +179,27 @@ void OutputManager::output_done(void* data, wl_output*) {
 
 void OutputManager::output_scale(void* data, wl_output*, std::int32_t factor) {
   auto* state = static_cast<OutputState*>(data);
-  state->manager->outputs_[state->global_name].scale = factor > 0 ? factor : 1;
+  auto& info = state->manager->outputs_[state->global_name];
+  const auto scale = factor > 0 ? factor : 1;
+  if (info.scale != scale) ++state->manager->revision_;
+  info.scale = scale;
 }
 
 void OutputManager::output_name(void* data, wl_output*, const char* name) {
   auto* state = static_cast<OutputState*>(data);
-  state->manager->outputs_[state->global_name].name = name != nullptr ? name : "";
+  auto& info = state->manager->outputs_[state->global_name];
+  const std::string value = name != nullptr ? name : "";
+  if (info.name != value) ++state->manager->revision_;
+  info.name = value;
 }
 
 void OutputManager::output_description(void* data, wl_output*,
                                        const char* description) {
   auto* state = static_cast<OutputState*>(data);
-  state->manager->outputs_[state->global_name].description =
-      description != nullptr ? description : "";
+  auto& info = state->manager->outputs_[state->global_name];
+  const std::string value = description != nullptr ? description : "";
+  if (info.description != value) ++state->manager->revision_;
+  info.description = value;
 }
 
 }  // namespace lattice::wayland

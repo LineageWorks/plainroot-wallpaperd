@@ -103,6 +103,10 @@ VulkanRenderer::VulkanRenderer(
     : surfaces_(surfaces), config_(config), images_(images) {}
 
 VulkanRenderer::~VulkanRenderer() {
+  shutdown();
+}
+
+void VulkanRenderer::shutdown() {
   if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
   for (auto& output : outputs_) destroy_output_frame(*output);
   outputs_.clear();
@@ -110,6 +114,11 @@ VulkanRenderer::~VulkanRenderer() {
     vkDestroyCommandPool(device_, command_pool_, nullptr);
   if (device_ != VK_NULL_HANDLE) vkDestroyDevice(device_, nullptr);
   if (instance_ != VK_NULL_HANDLE) vkDestroyInstance(instance_, nullptr);
+  command_pool_ = VK_NULL_HANDLE;
+  device_ = VK_NULL_HANDLE;
+  instance_ = VK_NULL_HANDLE;
+  physical_device_ = VK_NULL_HANDLE;
+  queue_ = VK_NULL_HANDLE;
 }
 
 void VulkanRenderer::fail(std::string* error, const char* operation,

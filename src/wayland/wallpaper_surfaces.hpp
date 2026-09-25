@@ -28,6 +28,7 @@ class WallpaperSurfaceManager final {
   ~WallpaperSurfaceManager();
 
   bool create_for_all_outputs(std::string* error);
+  bool sync(std::string* error);
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
     return surfaces_;
   }
@@ -41,6 +42,8 @@ class WallpaperSurfaceManager final {
                         std::uint32_t serial, std::uint32_t width,
                         std::uint32_t height);
   static void closed(void* data, zwlr_layer_surface_v1* surface);
+  bool create_for_output(std::uint32_t global_name, std::string* error);
+  void destroy_surface(std::uint32_t global_name);
 
   OutputManager& outputs_;
   std::map<std::uint32_t, std::unique_ptr<SurfaceState>> states_;

@@ -39,6 +39,7 @@ class OutputManager final {
 
   bool initialize(std::string* error);
   bool roundtrip(std::string* error);
+  std::uint64_t revision() const { return revision_; }
 
   const std::map<std::uint32_t, OutputInfo>& outputs() const { return outputs_; }
   wl_display* display() const { return display_; }
@@ -77,6 +78,7 @@ class OutputManager final {
   zwlr_layer_shell_v1* layer_shell_ = nullptr;
   std::map<std::uint32_t, std::unique_ptr<OutputState>> states_;
   std::map<std::uint32_t, OutputInfo> outputs_;
+  std::uint64_t revision_ = 0;
 };
 
 }  // namespace lattice::wayland

@@ -16,9 +16,7 @@ extern "C" {
 
 #include <cstdio>
 #include <cstring>
-#include <chrono>
 #include <map>
-#include <thread>
 
 namespace {
 
@@ -112,36 +110,48 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
     return 1;
   }
   std::map<std::uint32_t, lattice::assets::LoadedImage> images;
-  for (const auto& [global_name, output] : outputs.outputs()) {
-    const auto& settings = config.for_output(output.name);
-    if (settings.image_path.empty()) continue;
-    lattice::assets::LoadedImage image;
-    std::string image_error;
-    if (!lattice::assets::load_image(settings.image_path, &image, &image_error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: output %s: %s\n",
-                   output.name.c_str(), image_error.c_str());
-      return 1;
+  const auto load_images = [&]() -> bool {
+    images.clear();
+    for (const auto& [global_name, output] : outputs.outputs()) {
+      const auto& settings = config.for_output(output.name);
+      if (settings.image_path.empty()) continue;
+      lattice::assets::LoadedImage image;
+      std::string image_error;
+      if (!lattice::assets::load_image(settings.image_path, &image, &image_error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: output %s: %s\n",
+                     output.name.c_str(), image_error.c_str());
+        return false;
+      }
+      images.emplace(global_name, std::move(image));
     }
-    images.emplace(global_name, std::move(image));
-  }
+    return true;
+  };
+  if (!load_images()) return 1;
   lattice::graphics::VulkanRenderer renderer(
       surfaces, config, images);
   if (!renderer.initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
+  std::uint64_t output_revision = outputs.revision();
   do {
     if (!renderer.render_frame(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     if (!continuous) break;
-    if (wl_display_dispatch_pending(outputs.display()) < 0 ||
-        wl_display_flush(outputs.display()) < 0) {
-      std::fprintf(stderr, "lattice-wallpaperd: Wayland dispatch failed\n");
+    if (wl_display_dispatch(outputs.display()) < 0) {
+      std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
       return 1;
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    if (outputs.revision() == output_revision) continue;
+    renderer.shutdown();
+    if (!surfaces.sync(&error) || !load_images() ||
+        !renderer.initialize(&error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+    output_revision = outputs.revision();
   } while (continuous);
   return 0;
 }

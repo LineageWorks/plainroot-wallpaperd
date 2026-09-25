@@ -51,8 +51,9 @@ Vulkan presentation can be tested with one frame:
 ./builddir/lattice-wallpaperd --render-frame
 ```
 
-Use `--run` to keep the wallpaper surfaces alive and continuously present the
-initial background color until the process is interrupted.
+Use `--run` to keep the wallpaper surfaces alive until the process is
+interrupted. The daemon waits for Wayland events and rebuilds its surfaces and
+Vulkan swapchains when outputs are added, removed, resized, or scaled.
 
 The background color can be configured with a Lua file:
 

@@ -25,6 +25,7 @@ class VulkanRenderer final {
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
+  void shutdown();
   bool render_frame(std::string* error);
 
  private:
