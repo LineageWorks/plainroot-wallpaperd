@@ -1758,7 +1758,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
         bar.surface_handle = command.surface_handle;
         bar.color = command.color;
         bar.x = command.x + static_cast<float>(index) * (bar_width + command.bar_gap);
-        bar.height = std::max(1.0F, command.height * static_cast<float>(value));
+        bar.height = std::max(3.0F, command.height * static_cast<float>(value));
         bar.y = command.y + command.height - bar.height;
         bar.width = bar_width;
         bar.corner_radius = command.corner_radius;

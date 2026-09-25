@@ -150,8 +150,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   struct visualizer_state* state = plugin_instance;
   struct visualizer_view* view = view_instance;
   if (state == NULL || view == NULL || context == NULL || context->frame == NULL ||
-      context->emit == NULL || context->frame->spectrum == NULL ||
-      context->frame->spectrum_count < state->bar_count)
+      context->emit == NULL)
     return 1;
   static double bars[512];
   const uint32_t channels = context->frame->spectrum_channels > 1 ?
@@ -161,7 +160,8 @@ static int render_view(void* plugin_instance, void* view_instance,
     uint32_t samples = 0;
     for (uint32_t channel = 0; channel < channels; ++channel) {
       const uint32_t index = channel * state->bar_count + i;
-      if (index < context->frame->spectrum_count) {
+      if (context->frame->spectrum != NULL &&
+          index < context->frame->spectrum_count) {
         value += context->frame->spectrum[index];
         ++samples;
       }
@@ -191,7 +191,7 @@ static int render_view(void* plugin_instance, void* view_instance,
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {
-    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BACKGROUND,
+    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_TOP,
     LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
         LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
     0, 0, 0, 0};
