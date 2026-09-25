@@ -3,6 +3,8 @@
 #include <vulkan/vulkan.h>
 #include <wayland-client-core.h>
 
+#include "wayland/wayland_outputs.hpp"
+
 extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
@@ -45,6 +47,22 @@ int dependency_smoke_test() {
   return 0;
 }
 
+int list_outputs() {
+  lattice::wayland::OutputManager manager;
+  std::string error;
+  if (!manager.initialize(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+
+  for (const auto& [global_name, output] : manager.outputs()) {
+    std::printf("%u: %s (%dx%d, scale %d)\n", global_name,
+                output.name.empty() ? "unnamed" : output.name.c_str(),
+                output.width, output.height, output.scale);
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -57,7 +75,11 @@ int main(int argc, char** argv) {
     return dependency_smoke_test();
   }
 
+  if (argc > 1 && std::strcmp(argv[1], "--list-outputs") == 0) {
+    return list_outputs();
+  }
+
   std::puts("lattice-wallpaperd: implementation not started");
-  std::puts("use --check-dependencies to verify the required platform libraries");
+  std::puts("use --check-dependencies or --list-outputs to inspect the runtime");
   return 0;
 }

@@ -25,7 +25,10 @@ lua_dep = dependency(
 
 wallpaperd = executable(
   'lattice-wallpaperd',
-  'src/main.cpp',
+  [
+    'src/main.cpp',
+    'src/wayland/wayland_outputs.cpp',
+  ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep],
   install: true,
 )

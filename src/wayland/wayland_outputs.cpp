@@ -1,0 +1,157 @@
+#include "wayland_outputs.hpp"
+
+#include <wayland-client-protocol.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+
+namespace lattice::wayland {
+
+struct OutputManager::OutputState {
+  OutputManager* manager = nullptr;
+  std::uint32_t global_name = 0;
+  wl_output* object = nullptr;
+};
+
+namespace {
+
+constexpr std::uint32_t kOutputVersion = 4;
+
+}  // namespace
+
+OutputManager::OutputManager() = default;
+
+OutputManager::~OutputManager() {
+  states_.clear();
+  outputs_.clear();
+  if (registry_ != nullptr) {
+    wl_registry_destroy(registry_);
+    registry_ = nullptr;
+  }
+  if (display_ != nullptr) {
+    wl_display_disconnect(display_);
+    display_ = nullptr;
+  }
+}
+
+bool OutputManager::initialize(std::string* error) {
+  display_ = wl_display_connect(nullptr);
+  if (display_ == nullptr) {
+    if (error != nullptr) {
+      *error = "unable to connect to the Wayland display: " +
+               std::string(std::strerror(errno));
+    }
+    return false;
+  }
+
+  registry_ = wl_display_get_registry(display_);
+  const wl_registry_listener registry_listener = {
+      registry_global,
+      registry_global_remove,
+  };
+  if (registry_ == nullptr ||
+      wl_registry_add_listener(registry_, &registry_listener, this) != 0) {
+    if (error != nullptr) *error = "unable to register the Wayland registry listener";
+    return false;
+  }
+  return roundtrip(error);
+}
+
+bool OutputManager::roundtrip(std::string* error) {
+  if (display_ == nullptr || wl_display_roundtrip(display_) < 0) {
+    if (error != nullptr) {
+      *error = "Wayland registry roundtrip failed: " +
+               std::string(std::strerror(errno));
+    }
+    return false;
+  }
+  return true;
+}
+
+void OutputManager::registry_global(void* data, wl_registry* registry,
+                                    std::uint32_t name, const char* interface,
+                                    std::uint32_t version) {
+  auto* manager = static_cast<OutputManager*>(data);
+  if (std::strcmp(interface, wl_output_interface.name) != 0) return;
+
+  const wl_output_listener output_listener = {
+      output_geometry,
+      output_mode,
+      output_done,
+      output_scale,
+      output_name,
+      output_description,
+  };
+
+  auto state = std::make_unique<OutputState>();
+  state->manager = manager;
+  state->global_name = name;
+  state->object = static_cast<wl_output*>(wl_registry_bind(
+      registry, name, &wl_output_interface, std::min(version, kOutputVersion)));
+  if (state->object == nullptr) return;
+
+  wl_output_add_listener(state->object, &output_listener, state.get());
+  manager->states_.emplace(name, std::move(state));
+  manager->outputs_[name].global_name = name;
+}
+
+void OutputManager::registry_global_remove(void* data, wl_registry*,
+                                           std::uint32_t name) {
+  static_cast<OutputManager*>(data)->remove_output(name);
+}
+
+void OutputManager::remove_output(std::uint32_t name) {
+  states_.erase(name);
+  outputs_.erase(name);
+}
+
+void OutputManager::output_geometry(void* data, wl_output*, std::int32_t x,
+                                    std::int32_t y, std::int32_t,
+                                    std::int32_t, std::int32_t,
+                                    const char* make, const char* model,
+                                    std::int32_t transform) {
+  auto* state = static_cast<OutputState*>(data);
+  auto& info = state->manager->outputs_[state->global_name];
+  info.x = x;
+  info.y = y;
+  info.make = make != nullptr ? make : "";
+  info.model = model != nullptr ? model : "";
+  info.transform = transform;
+}
+
+void OutputManager::output_mode(void* data, wl_output*, std::uint32_t flags,
+                                std::int32_t width, std::int32_t height,
+                                std::int32_t refresh) {
+  auto* state = static_cast<OutputState*>(data);
+  auto& info = state->manager->outputs_[state->global_name];
+  if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) return;
+  info.width = width;
+  info.height = height;
+  info.refresh_millihertz = refresh;
+  info.current_mode = true;
+}
+
+void OutputManager::output_done(void* data, wl_output*) {
+  auto* state = static_cast<OutputState*>(data);
+  state->manager->outputs_[state->global_name].ready = true;
+}
+
+void OutputManager::output_scale(void* data, wl_output*, std::int32_t factor) {
+  auto* state = static_cast<OutputState*>(data);
+  state->manager->outputs_[state->global_name].scale = factor > 0 ? factor : 1;
+}
+
+void OutputManager::output_name(void* data, wl_output*, const char* name) {
+  auto* state = static_cast<OutputState*>(data);
+  state->manager->outputs_[state->global_name].name = name != nullptr ? name : "";
+}
+
+void OutputManager::output_description(void* data, wl_output*,
+                                       const char* description) {
+  auto* state = static_cast<OutputState*>(data);
+  state->manager->outputs_[state->global_name].description =
+      description != nullptr ? description : "";
+}
+
+}  // namespace lattice::wayland

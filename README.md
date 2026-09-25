@@ -26,3 +26,9 @@ meson test -C builddir --print-errorlogs
 
 The initial executable is a dependency smoke test. The daemon runtime will be
 implemented as the first vertical slice in the next phase.
+
+When a Wayland session is available, output discovery can be inspected with:
+
+```sh
+./builddir/lattice-wallpaperd --list-outputs
+```
