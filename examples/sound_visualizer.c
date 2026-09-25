@@ -155,16 +155,23 @@ static int render_view(void* plugin_instance, void* view_instance,
   static double bars[512];
   const uint32_t channels = context->frame->spectrum_channels > 1 ?
                                 context->frame->spectrum_channels : 1;
+  const uint32_t source_bins = context->frame->spectrum_count / channels;
   double spectrum_peak = 0.0;
   for (uint32_t i = 0; i < state->bar_count; ++i) {
     double value = 0.0;
     uint32_t samples = 0;
-    for (uint32_t channel = 0; channel < channels; ++channel) {
-      const uint32_t index = channel * state->bar_count + i;
-      if (context->frame->spectrum != NULL &&
-          index < context->frame->spectrum_count) {
-        value += context->frame->spectrum[index];
-        ++samples;
+    if (source_bins != 0) {
+      const uint32_t source = state->bar_count <= 1 || source_bins <= 1
+                                  ? 0
+                                  : (uint32_t)(((uint64_t)i * (source_bins - 1)) /
+                                               (state->bar_count - 1));
+      for (uint32_t channel = 0; channel < channels; ++channel) {
+        const uint32_t index = channel * source_bins + source;
+        if (context->frame->spectrum != NULL &&
+            index < context->frame->spectrum_count) {
+          value += context->frame->spectrum[index];
+          ++samples;
+        }
       }
     }
     bars[i] = samples != 0 ? value / (double)samples : 0.0;
@@ -197,7 +204,7 @@ static int render_view(void* plugin_instance, void* view_instance,
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {
-    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_TOP,
+    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BOTTOM,
     LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
         LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
     0, 0, 0, 0};
