@@ -2,7 +2,9 @@
 
 #include "../render/render_commands.hpp"
 
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace lattice::text {
@@ -19,8 +21,19 @@ class TextRasterizer final {
                  std::vector<render::RenderCommand>* rectangles) const;
 
  private:
+  struct CachedGlyph {
+    int left = 0;
+    int top = 0;
+    int advance = 0;
+    unsigned int width = 0;
+    unsigned int rows = 0;
+    std::vector<unsigned char> bitmap;
+  };
+
   void* library_ = nullptr;
   void* face_ = nullptr;
+  void* hb_font_ = nullptr;
+  mutable std::unordered_map<std::uint64_t, CachedGlyph> glyphs_;
 };
 
 }  // namespace lattice::text

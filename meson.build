@@ -29,6 +29,7 @@ lua_dep = dependency(
 png_dep = dependency('libpng', version: '>= 1.6')
 jpeg_dep = dependency('libjpeg', version: '>= 3.0')
 freetype_dep = dependency('freetype2', version: '>= 2.10')
+harfbuzz_dep = dependency('harfbuzz', version: '>= 2.6')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -78,7 +79,7 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep, freetype_dep, dl_dep],
+                 png_dep, jpeg_dep, freetype_dep, harfbuzz_dep, dl_dep],
   install: true,
 )
 
@@ -98,6 +99,15 @@ scene_tests = executable(
 )
 
 test('scene effects', scene_tests)
+
+text_tests = executable(
+  'lattice-wallpaperd-text-tests',
+  ['tests/text_test.cpp', 'src/text/text_rasterizer.cpp',
+   'src/render/render_commands.cpp'],
+  dependencies: [freetype_dep, harfbuzz_dep],
+)
+
+test('text rasterizer', text_tests)
 
 test_plugin = shared_module(
   'lattice-test-plugin',
