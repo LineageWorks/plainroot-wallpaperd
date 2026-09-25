@@ -29,7 +29,9 @@ class CavaAnalyzer final {
   int channels() const { return channels_; }
 
  private:
-  static constexpr std::size_t max_samples_per_call = 4096;
+  // Cava's temporal filters respond much more naturally to short updates.
+  // This also matches the working legacy integration's processing granularity.
+  static constexpr std::size_t max_samples_per_call = 512;
 
   std::size_t bars_;
   unsigned int sample_rate_;
