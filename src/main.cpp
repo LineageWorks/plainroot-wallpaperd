@@ -17,7 +17,9 @@ extern "C" {
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <algorithm>
 #include <map>
+#include <set>
 
 namespace {
 
@@ -29,6 +31,25 @@ void debug_log(bool enabled, const char* format, ...) {
   std::vfprintf(stderr, format, arguments);
   va_end(arguments);
   std::fputc('\n', stderr);
+}
+
+bool validate_config_images(const lattice::config::WallpaperConfig& config,
+                            std::string* error) {
+  std::set<std::string> paths;
+  if (!config.defaults.image_path.empty()) paths.insert(config.defaults.image_path);
+  for (const auto& [name, settings] : config.outputs) {
+    (void)name;
+    if (!settings.image_path.empty()) paths.insert(settings.image_path);
+  }
+  for (const auto& path : paths) {
+    lattice::assets::LoadedImage image;
+    std::string image_error;
+    if (!lattice::assets::load_image(path, &image, &image_error)) {
+      if (error != nullptr) *error = image_error;
+      return false;
+    }
+  }
+  return true;
 }
 
 int dependency_smoke_test() {
@@ -100,7 +121,6 @@ int create_wallpaper_surfaces() {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-
   for (const auto& [global_name, surface] : surfaces.surfaces()) {
     std::printf("surface for output %u configured at %ux%u\n", global_name,
                 surface.width, surface.height);
@@ -122,6 +142,16 @@ int run_renderer(bool continuous, bool debug,
   if (!surfaces.create_for_all_outputs(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
+  }
+  for (const auto& [name, settings] : config.outputs) {
+    (void)settings;
+    const auto connected = std::any_of(
+        outputs.outputs().begin(), outputs.outputs().end(),
+        [&name](const auto& entry) { return entry.second.name == name; });
+    if (!connected)
+      std::fprintf(stderr,
+                   "lattice-wallpaperd: warning: configured output is not connected: %s\n",
+                   name.c_str());
   }
   std::map<std::uint32_t, lattice::assets::LoadedImage> images;
   const auto load_images = [&]() -> bool {
@@ -281,6 +311,11 @@ int main(int argc, char** argv) {
     lattice::config::WallpaperConfig config;
     std::string error;
     if (!load_config_argument(argc, argv, &config, true, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+                   error.c_str());
+      return 1;
+    }
+    if (!validate_config_images(config, &error)) {
       std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
                    error.c_str());
       return 1;

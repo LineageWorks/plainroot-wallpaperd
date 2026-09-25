@@ -72,6 +72,10 @@ The background color can be configured with a Lua file:
 
 See [config.lua.example](config.lua.example) for the initial schema.
 
+`--check-config` also decodes every configured image, including images for
+outputs that are not currently connected. Runtime startup warns about
+configured connector names that are not present.
+
 PNG and JPEG images are supported. System wallpapers are stored under
 `/usr/share/backgrounds`. Add an `image` path to the Lua table to center-crop
 and present it on every output. Absolute paths can point directly into the
