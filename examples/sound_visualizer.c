@@ -169,8 +169,11 @@ static int render_view(void* plugin_instance, void* view_instance,
         const uint32_t index = channel * source_bins + source;
         if (context->frame->spectrum != NULL &&
             index < context->frame->spectrum_count) {
-          value += context->frame->spectrum[index];
-          ++samples;
+          const double sample = context->frame->spectrum[index];
+          if (isfinite(sample)) {
+            value += fmax(0.0, fmin(1.0, sample));
+            ++samples;
+          }
         }
       }
     }
