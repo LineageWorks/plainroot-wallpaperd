@@ -3,10 +3,13 @@
 #include <cassert>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace {
 
 std::uint32_t output_count(const lattice_plugin_host_v1*) { return 1; }
+
+std::uint32_t no_outputs(const lattice_plugin_host_v1*) { return 0; }
 
 int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
                lattice_plugin_output_v1* output) {
@@ -39,6 +42,16 @@ int main(int argc, char** argv) {
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->view_count() == 1);
+
+  const lattice_plugin_host_v1 empty_host = {
+      sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
+      nullptr, no_outputs, get_output};
+  error.clear();
+  const std::vector<std::string> paths = {argv[1]};
+  auto failed_runtime = lattice::plugins::PluginRuntime::prepare(
+      paths, &empty_host, &error);
+  assert(failed_runtime == nullptr);
+  assert(error.find("view creation failed") != std::string::npos);
 
   assert(!registry.load(argv[1], &error));
   assert(error == "duplicate plugin id: test-plugin");

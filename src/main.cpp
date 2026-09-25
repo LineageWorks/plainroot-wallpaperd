@@ -226,6 +226,15 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
   return true;
 }
 
+bool validate_config_plugins(const lattice::config::WallpaperConfig& config,
+                             std::string* error) {
+  lattice::plugins::PluginRegistry registry;
+  for (const auto& path : config.plugin_paths) {
+    if (!registry.load(path, error)) return false;
+  }
+  return true;
+}
+
 int dependency_smoke_test() {
   pw_init(nullptr, nullptr);
 
@@ -657,6 +666,11 @@ int main(int argc, char** argv) {
       return 1;
     }
     if (!validate_config_images(config, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+                   error.c_str());
+      return 1;
+    }
+    if (!validate_config_plugins(config, &error)) {
       std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
                    error.c_str());
       return 1;
