@@ -22,6 +22,14 @@ struct visualizer_view {
   uint32_t output_height;
 };
 
+static double display_level(double value) {
+  const double clamped = fmax(0.0, fmin(1.0, value));
+  // Cava's useful low-energy bins can be several orders of magnitude below
+  // the dominant frequency. Compress that range for visual display while
+  // retaining the original analyzer values in the plugin frame.
+  return pow(clamped, 0.25);
+}
+
 static float number_setting(const char* value, float fallback) {
   if (value == NULL || value[0] == '\0') return fallback;
   char* end = NULL;
@@ -177,14 +185,12 @@ static int render_view(void* plugin_instance, void* view_instance,
         }
       }
     }
-    bars[i] = samples != 0
-                  ? sqrt(fmax(0.0, fmin(1.0, value / (double)samples)))
-                  : 0.0;
+    bars[i] = samples != 0 ? display_level(value / (double)samples) : 0.0;
     if (bars[i] > spectrum_peak) spectrum_peak = bars[i];
   }
   if (spectrum_peak <= 0.0001 && context->frame->audio_level > 0.0001) {
     for (uint32_t i = 0; i < state->bar_count; ++i)
-      bars[i] = sqrt(fmax(0.0, fmin(1.0, context->frame->audio_level)));
+      bars[i] = display_level(context->frame->audio_level);
   }
   lattice_plugin_render_command_v1 command = {0};
   command.struct_size = sizeof(command);
