@@ -390,12 +390,23 @@ int run_renderer(bool continuous, bool debug, bool headless,
   }
   std::map<std::uint32_t, lattice::assets::LoadedImage> images;
   const auto load_images = [&]() -> bool {
-    images.clear();
+    for (auto it = images.begin(); it != images.end();) {
+      if (outputs.outputs().find(it->first) == outputs.outputs().end() ||
+          config.for_output(outputs.outputs().at(it->first).name).image_path.empty())
+        it = images.erase(it);
+      else
+        ++it;
+    }
     debug_log(debug, "loading images for %zu output(s)", outputs.outputs().size());
     for (const auto& [global_name, output] : outputs.outputs()) {
       const auto& settings = config.for_output(output.name);
       if (settings.image_path.empty()) {
         debug_log(debug, "output %u (%s): solid color fallback", global_name,
+                  output.name.c_str());
+        continue;
+      }
+      if (images.find(global_name) != images.end()) {
+        debug_log(debug, "output %u (%s): preserving loaded image", global_name,
                   output.name.c_str());
         continue;
       }
