@@ -66,6 +66,7 @@ wallpaperd = executable(
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
     'src/graphics/vulkan_renderer.cpp',
+    'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',
     'src/plugins/wayland_plugin_host.cpp',
     'src/render/render_commands.cpp',
@@ -99,6 +100,13 @@ scene_tests = executable(
 )
 
 test('scene effects', scene_tests)
+
+layout_tests = executable(
+  'lattice-wallpaperd-layout-tests',
+  ['tests/layout_test.cpp', 'src/layout/layout.cpp'],
+)
+
+test('layout engine', layout_tests)
 
 text_tests = executable(
   'lattice-wallpaperd-text-tests',
