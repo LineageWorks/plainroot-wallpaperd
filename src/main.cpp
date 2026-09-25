@@ -7,6 +7,7 @@
 #include "graphics/vulkan_renderer.hpp"
 #include "config/wallpaper_config.hpp"
 #include "assets/image.hpp"
+#include "audio/pipewire_capture.hpp"
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -375,6 +376,15 @@ int run_renderer(bool continuous, bool debug, bool headless,
   }
   debug_log(debug, "Vulkan renderer initialized for %zu output(s)",
             outputs.outputs().size());
+  std::unique_ptr<lattice::audio::PipeWireCapture> audio_capture;
+  if (continuous) {
+    audio_capture = std::make_unique<lattice::audio::PipeWireCapture>();
+    audio_capture->set_debug(debug);
+    if (!audio_capture->start(&error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+  }
   std::uint64_t output_revision = outputs.revision();
   std::uint64_t surface_revision = surfaces.revision();
   std::map<std::uint32_t, std::string> known_outputs;

@@ -1,0 +1,60 @@
+#pragma once
+
+#include "../dsp/cava_analyzer.hpp"
+
+#include <pipewire/stream.h>
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct pw_context;
+struct pw_core;
+struct pw_thread_loop;
+struct spa_hook;
+struct spa_pod;
+
+namespace lattice::audio {
+
+class PipeWireCapture final {
+ public:
+  PipeWireCapture() = default;
+  PipeWireCapture(const PipeWireCapture&) = delete;
+  PipeWireCapture& operator=(const PipeWireCapture&) = delete;
+  ~PipeWireCapture();
+
+  bool start(std::string* error);
+  void stop();
+  void set_debug(bool enabled) { debug_ = enabled; }
+  bool streaming() const { return streaming_.load(std::memory_order_acquire); }
+  std::vector<double> latest_spectrum() const { return analyzer_.latest(); }
+
+ private:
+  static void on_stream_destroy(void* data);
+  static void on_stream_state_changed(void* data, enum pw_stream_state old_state,
+                                      enum pw_stream_state state, const char* error);
+  static void on_stream_param_changed(void* data, std::uint32_t id,
+                                      const struct spa_pod* param);
+  static void on_stream_process(void* data);
+  static void on_stream_drained(void* data);
+
+  bool connect_stream(std::string* error);
+  void process();
+  void log_state(const char* message) const;
+
+  pw_thread_loop* loop_ = nullptr;
+  pw_context* context_ = nullptr;
+  pw_core* core_ = nullptr;
+  pw_stream* stream_ = nullptr;
+  spa_hook* stream_listener_ = nullptr;
+  lattice::dsp::CavaAnalyzer analyzer_;
+  std::array<float, 4096 * 2> conversion_buffer_{};
+  std::atomic<bool> streaming_{false};
+  bool debug_ = false;
+  bool initialized_ = false;
+};
+
+}  // namespace lattice::audio
