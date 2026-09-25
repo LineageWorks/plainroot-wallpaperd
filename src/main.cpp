@@ -27,11 +27,13 @@ extern "C" {
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <fcntl.h>
 #include <cmath>
 #include <chrono>
 #include <map>
 #include <set>
+#include <sstream>
 #include <thread>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -56,6 +58,45 @@ std::string runtime_file(const char* suffix) {
           ? runtime_directory
           : "/tmp";
   return directory + "/lattice-wallpaperd." + suffix;
+}
+
+struct PidRecord {
+  pid_t pid = 0;
+  unsigned long long start_time = 0;
+};
+
+bool process_start_time(pid_t pid, unsigned long long* start_time) {
+  std::ifstream file("/proc/" + std::to_string(pid) + "/stat");
+  std::string stat;
+  if (!file || !std::getline(file, stat)) return false;
+  const auto command_end = stat.rfind(')');
+  if (command_end == std::string::npos) return false;
+  std::istringstream fields(stat.substr(command_end + 2));
+  char state = 0;
+  if (!(fields >> state)) return false;
+  for (int field = 4; field <= 22; ++field) {
+    unsigned long long value = 0;
+    if (!(fields >> value)) return false;
+    if (field == 22) *start_time = value;
+  }
+  return true;
+}
+
+bool process_is_wallpaperd(pid_t pid) {
+  std::ifstream file("/proc/" + std::to_string(pid) + "/cmdline",
+                     std::ios::binary);
+  std::string command;
+  if (!file || !std::getline(file, command, '\0')) return false;
+  return command.find("lattice-wallpaperd") != std::string::npos;
+}
+
+bool process_matches(const PidRecord& record) {
+  if (record.pid <= 0 || (kill(record.pid, 0) != 0 && errno != EPERM)) return false;
+  unsigned long long current_start_time = 0;
+  if (record.start_time != 0)
+    return process_start_time(record.pid, &current_start_time) &&
+           current_start_time == record.start_time;
+  return process_is_wallpaperd(record.pid);
 }
 
 bool daemonize(std::string* error) {
@@ -100,10 +141,10 @@ class PidFile final {
     FILE* existing = std::fopen(path_.c_str(), "r");
     if (existing != nullptr) {
       long pid = 0;
-      const bool parsed = std::fscanf(existing, "%ld", &pid) == 1;
+      unsigned long long start_time = 0;
+      const bool parsed = std::fscanf(existing, "%ld %llu", &pid, &start_time) >= 1;
       std::fclose(existing);
-      if (parsed && pid > 0 && (kill(static_cast<pid_t>(pid), 0) == 0 ||
-                               errno == EPERM)) {
+      if (parsed && process_matches({static_cast<pid_t>(pid), start_time})) {
         if (error != nullptr) *error = "lattice-wallpaperd is already running";
         return false;
       }
@@ -114,7 +155,14 @@ class PidFile final {
       if (error != nullptr) *error = "unable to create PID file: " + path_;
       return false;
     }
-    std::fprintf(file, "%ld\n", static_cast<long>(getpid()));
+    unsigned long long start_time = 0;
+    if (!process_start_time(getpid(), &start_time)) {
+      std::fclose(file);
+      std::remove(path_.c_str());
+      if (error != nullptr) *error = "unable to determine process start time";
+      return false;
+    }
+    std::fprintf(file, "%ld %llu\n", static_cast<long>(getpid()), start_time);
     std::fclose(file);
     active_ = true;
     return true;
@@ -137,10 +185,13 @@ int reload_running_instance() {
     return 1;
   }
   long pid = 0;
-  const bool parsed = std::fscanf(file, "%ld", &pid) == 1;
+  unsigned long long start_time = 0;
+  const bool parsed = std::fscanf(file, "%ld %llu", &pid, &start_time) >= 1;
   std::fclose(file);
-  if (!parsed || pid <= 0 || kill(static_cast<pid_t>(pid), SIGHUP) != 0) {
-    if (errno == ESRCH) std::remove(path.c_str());
+  const PidRecord record{static_cast<pid_t>(pid), start_time};
+  const bool matches = parsed && process_matches(record);
+  if (!matches || kill(record.pid, SIGHUP) != 0) {
+    if (!matches || errno == ESRCH) std::remove(path.c_str());
     std::fprintf(stderr, "lattice-wallpaperd: unable to reload running instance\n");
     return 1;
   }
@@ -148,23 +199,24 @@ int reload_running_instance() {
   return 0;
 }
 
-bool read_running_pid(pid_t* pid) {
+bool read_running_pid(PidRecord* record) {
   FILE* file = std::fopen(runtime_file("pid").c_str(), "r");
   if (file == nullptr) return false;
   long value = 0;
-  const bool parsed = std::fscanf(file, "%ld", &value) == 1;
+  unsigned long long start_time = 0;
+  const bool parsed = std::fscanf(file, "%ld %llu", &value, &start_time) >= 1;
   std::fclose(file);
   if (!parsed || value <= 0) return false;
-  *pid = static_cast<pid_t>(value);
+  record->pid = static_cast<pid_t>(value);
+  record->start_time = start_time;
   return true;
 }
 
 int status_running_instance() {
-  pid_t pid = 0;
-  if (read_running_pid(&pid) &&
-      (kill(pid, 0) == 0 || errno == EPERM)) {
+  PidRecord record;
+  if (read_running_pid(&record) && process_matches(record)) {
     std::printf("lattice-wallpaperd is running (pid %ld)\n",
-                static_cast<long>(pid));
+                static_cast<long>(record.pid));
     return 0;
   }
   std::remove(runtime_file("pid").c_str());
@@ -173,28 +225,29 @@ int status_running_instance() {
 }
 
 int stop_running_instance() {
-  pid_t pid = 0;
-  if (!read_running_pid(&pid) || kill(pid, 0) != 0) {
+  PidRecord record;
+  if (!read_running_pid(&record) || !process_matches(record)) {
     std::remove(runtime_file("pid").c_str());
     std::puts("lattice-wallpaperd is not running");
     return 0;
   }
-  if (kill(pid, SIGTERM) != 0) {
+  if (kill(record.pid, SIGTERM) != 0) {
     std::fprintf(stderr, "lattice-wallpaperd: unable to stop process %ld\n",
-                 static_cast<long>(pid));
+                 static_cast<long>(record.pid));
     return 1;
   }
   for (int attempt = 0; attempt < 100; ++attempt) {
-    if (kill(pid, 0) != 0 && errno == ESRCH) {
+    if (!process_matches(record) ||
+        !std::filesystem::exists(runtime_file("pid"))) {
       std::remove(runtime_file("pid").c_str());
       std::printf("lattice-wallpaperd stopped (pid %ld)\n",
-                  static_cast<long>(pid));
+                  static_cast<long>(record.pid));
       return 0;
     }
     usleep(20'000);
   }
   std::fprintf(stderr, "lattice-wallpaperd: process %ld did not stop\n",
-               static_cast<long>(pid));
+               static_cast<long>(record.pid));
   return 1;
 }
 
