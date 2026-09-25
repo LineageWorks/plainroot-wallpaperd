@@ -79,13 +79,18 @@ static int render_view(void* plugin_instance, void* view_instance,
   const lattice_plugin_render_command_v1 command = {
       sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_CLEAR_COLOR,
       0, test_surface_handle,
-      {0.1F, 0.2F, 0.3F, 1.0F}, 0.0F, 0.0F, 0.0F, 0.0F};
+      {0.1F, 0.2F, 0.3F, 1.0F}, 0.0F, 0.0F, 0.0F, 0.0F, NULL, 0.0F};
   if (!context->emit(context, &command)) return 0;
   const lattice_plugin_render_command_v1 rectangle = {
       sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_RECTANGLE,
       0, test_surface_handle,
-      {0.8F, 0.1F, 0.2F, 1.0F}, 40.0F, 10.0F, 200.0F, 60.0F};
-  return context->emit(context, &rectangle);
+      {0.8F, 0.1F, 0.2F, 1.0F}, 40.0F, 10.0F, 200.0F, 60.0F, NULL, 0.0F};
+  if (!context->emit(context, &rectangle)) return 0;
+  const lattice_plugin_render_command_v1 text = {
+      sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_TEXT,
+      0, test_surface_handle,
+      {1.0F, 1.0F, 1.0F, 1.0F}, 18.0F, 18.0F, 0.0F, 0.0F, "Lattice", 24.0F};
+  return context->emit(context, &text);
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {

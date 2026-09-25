@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace lattice::render {
@@ -9,6 +10,7 @@ namespace lattice::render {
 enum class CommandType : std::uint32_t {
   clear_color = 1,
   rectangle = 2,
+  text = 3,
 };
 
 struct RenderCommand {
@@ -20,6 +22,8 @@ struct RenderCommand {
   float y = 0.0F;
   float width = 0.0F;
   float height = 0.0F;
+  std::string text;
+  float font_size = 0.0F;
 };
 
 class RenderCommandList final {

@@ -15,6 +15,7 @@ extracted for later applications.
 - Cava development files
 - libpng development files
 - libjpeg development files
+- FreeType development files
 - Wayland protocols development files
 
 Cava is a required dependency, not an optional feature.
@@ -141,6 +142,11 @@ and Vulkan target:
 The debug output should show the plugin surface being created, configured,
 rendered, and destroyed. This example uses the test module produced in
 `builddir` and is intended for development validation only.
+
+The plugin render ABI currently supports solid colors, rectangles, and text.
+Text is rasterized with the system DejaVu Sans font and emitted as
+alpha-covered rectangles; a cached glyph atlas will replace this first
+implementation as the shared graphics library develops.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about

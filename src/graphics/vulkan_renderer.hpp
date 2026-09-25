@@ -5,6 +5,7 @@
 #include "../config/wallpaper_config.hpp"
 #include "../scene/audio_reactive_scene.hpp"
 #include "../render/render_commands.hpp"
+#include "../text/text_rasterizer.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -79,6 +80,7 @@ class VulkanRenderer final {
   std::map<std::uint32_t, std::vector<render::RenderCommand>>
       plugin_output_rectangles_;
   std::map<void*, std::vector<render::RenderCommand>> plugin_surface_rectangles_;
+  text::TextRasterizer text_rasterizer_;
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

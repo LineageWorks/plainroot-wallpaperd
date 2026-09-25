@@ -28,6 +28,7 @@ lua_dep = dependency(
 )
 png_dep = dependency('libpng', version: '>= 1.6')
 jpeg_dep = dependency('libjpeg', version: '>= 3.0')
+freetype_dep = dependency('freetype2', version: '>= 2.10')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -68,6 +69,7 @@ wallpaperd = executable(
     'src/plugins/wayland_plugin_host.cpp',
     'src/render/render_commands.cpp',
     'src/scene/audio_reactive_scene.cpp',
+    'src/text/text_rasterizer.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     wallpaper_shader_targets,
@@ -76,7 +78,7 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep, dl_dep],
+                 png_dep, jpeg_dep, freetype_dep, dl_dep],
   install: true,
 )
 

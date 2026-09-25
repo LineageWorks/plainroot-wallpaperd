@@ -103,7 +103,10 @@ The initial command is `clear_color`; more commands will be added only through
 versioned command types. Plugins do not receive Vulkan handles or command
 buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
 outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
-rectangles. Commands target an output global ID or an opaque surface handle;
+rectangles, and `text` for UTF-8 text positioned in pixel space. The initial
+text implementation uses a host-side FreeType rasterizer and is intentionally
+limited to the configured system font; shaping and glyph caching belong in the
+future shared text library. Commands target an output global ID or an opaque surface handle;
 an output ID of `0` with no surface handle means all outputs, while a nonzero
 ID limits the command to one output. A surface handle takes precedence over
 output targeting. Further image and geometry commands will be added through

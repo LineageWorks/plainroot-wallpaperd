@@ -164,6 +164,19 @@ void VulkanRenderer::update_plugin_commands(
   plugin_output_rectangles_.clear();
   plugin_surface_rectangles_.clear();
   for (const auto& command : commands.commands()) {
+    if (command.type == render::CommandType::text) {
+      std::vector<render::RenderCommand> glyph_rectangles;
+      if (!text_rasterizer_.rasterize(command, &glyph_rectangles)) continue;
+      for (const auto& rectangle : glyph_rectangles) {
+        if (rectangle.surface_handle != nullptr)
+          plugin_surface_rectangles_[rectangle.surface_handle].push_back(rectangle);
+        else if (rectangle.output_global == 0)
+          plugin_rectangles_.push_back(rectangle);
+        else
+          plugin_output_rectangles_[rectangle.output_global].push_back(rectangle);
+      }
+      continue;
+    }
     if (command.type == render::CommandType::rectangle) {
       if (command.surface_handle != nullptr)
         plugin_surface_rectangles_[command.surface_handle].push_back(command);

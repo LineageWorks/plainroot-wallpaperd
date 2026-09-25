@@ -70,13 +70,16 @@ int main(int argc, char** argv) {
   assert(instance->update(frame, &error));
   lattice::render::RenderCommandList commands;
   assert(instance->render(frame, &commands, &error));
-  assert(commands.commands().size() == 2);
+  assert(commands.commands().size() == 3);
   assert(commands.commands()[0].output_global == 0);
   assert(commands.commands()[0].surface_handle != nullptr);
   assert(commands.commands()[0].color[2] == 0.3F);
   assert(commands.commands()[1].type == lattice::render::CommandType::rectangle);
   assert(commands.commands()[1].width == 200.0F);
   assert(commands.commands()[1].height == 60.0F);
+  assert(commands.commands()[2].type == lattice::render::CommandType::text);
+  assert(commands.commands()[2].text == "Lattice");
+  assert(commands.commands()[2].font_size == 24.0F);
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);

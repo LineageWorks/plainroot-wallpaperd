@@ -62,6 +62,7 @@ typedef struct lattice_plugin_frame_v1 {
 enum {
   LATTICE_PLUGIN_RENDER_CLEAR_COLOR = 1u,
   LATTICE_PLUGIN_RENDER_RECTANGLE = 2u,
+  LATTICE_PLUGIN_RENDER_TEXT = 3u,
 };
 
 typedef struct lattice_plugin_render_command_v1 {
@@ -74,6 +75,8 @@ typedef struct lattice_plugin_render_command_v1 {
   float y;
   float width;
   float height;
+  const char* text;
+  float font_size;
 } lattice_plugin_render_command_v1;
 
 typedef struct lattice_plugin_render_context_v1 {

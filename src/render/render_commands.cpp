@@ -7,7 +7,7 @@ namespace lattice::render {
 
 bool RenderCommandList::emit(const RenderCommand& command) {
   if (command.type != CommandType::clear_color &&
-      command.type != CommandType::rectangle)
+      command.type != CommandType::rectangle && command.type != CommandType::text)
     return false;
   if (!std::all_of(command.color.begin(), command.color.end(),
                   [](float value) {
@@ -18,6 +18,12 @@ bool RenderCommandList::emit(const RenderCommand& command) {
       (!std::isfinite(command.x) || !std::isfinite(command.y) ||
        !std::isfinite(command.width) || !std::isfinite(command.height) ||
        command.width <= 0.0F || command.height <= 0.0F))
+    return false;
+  if (command.type == CommandType::text &&
+      (command.text.empty() || command.text.size() > 4096 ||
+       !std::isfinite(command.x) || !std::isfinite(command.y) ||
+       !std::isfinite(command.font_size) || command.font_size < 1.0F ||
+       command.font_size > 512.0F))
     return false;
   commands_.push_back(command);
   return true;
