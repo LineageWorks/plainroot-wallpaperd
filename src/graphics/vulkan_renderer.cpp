@@ -975,7 +975,8 @@ bool VulkanRenderer::create_solid_resources(OutputFrame& output,
   VkAttachmentDescription attachment{};
   attachment.format = output.format;
   attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+  attachment.loadOp = output.plugin_surface ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                             : VK_ATTACHMENT_LOAD_OP_LOAD;
   attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
   attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -1645,6 +1646,12 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     VkRenderPassBeginInfo render_pass_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_pass_begin.renderPass = output.render_pass;
     render_pass_begin.framebuffer = output.framebuffers[image_index];
+    VkClearValue render_clear{};
+    render_clear.color = {{0.0F, 0.0F, 0.0F, 0.0F}};
+    if (output.plugin_surface) {
+      render_pass_begin.clearValueCount = 1;
+      render_pass_begin.pClearValues = &render_clear;
+    }
     const auto damage_left = std::clamp(output.damage.left, 0.0F,
                                         static_cast<float>(output.extent.width));
     const auto damage_top = std::clamp(output.damage.top, 0.0F,
@@ -1798,21 +1805,23 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     } else {
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                         output.solid_pipeline);
-      const auto surface_color = plugin_surface_colors_.find(output.plugin_handle);
-      const auto output_color = plugin_output_colors_.find(output.global_name);
-      const auto& base_color = surface_color != plugin_surface_colors_.end()
-                                   ? surface_color->second
-                                   : output_color != plugin_output_colors_.end()
-                                         ? output_color->second
-                                         : plugin_clear_color_valid_ ? plugin_clear_color_
-                                                                      : output.clear_color;
-      const float base_rect[12] = {
-          -1.0F, -1.0F, 2.0F, 2.0F, base_color[0], base_color[1],
-          base_color[2], base_color[3], 0.0F, 0.0F, 0.0F, 0.0F};
-      vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
-                         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                         0, sizeof(base_rect), base_rect);
-      vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
+      if (!output.plugin_surface) {
+        const auto surface_color = plugin_surface_colors_.find(output.plugin_handle);
+        const auto output_color = plugin_output_colors_.find(output.global_name);
+        const auto& base_color = surface_color != plugin_surface_colors_.end()
+                                     ? surface_color->second
+                                     : output_color != plugin_output_colors_.end()
+                                           ? output_color->second
+                                           : plugin_clear_color_valid_ ? plugin_clear_color_
+                                                                        : output.clear_color;
+        const float base_rect[12] = {
+            -1.0F, -1.0F, 2.0F, 2.0F, base_color[0], base_color[1],
+            base_color[2], base_color[3], 0.0F, 0.0F, 0.0F, 0.0F};
+        vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
+                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                           0, sizeof(base_rect), base_rect);
+        vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
+      }
       draw_target_commands(true);
     }
     vkCmdEndRenderPass(output.command_buffer);
