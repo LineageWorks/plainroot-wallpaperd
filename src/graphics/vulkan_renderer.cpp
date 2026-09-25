@@ -1726,7 +1726,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                          0, sizeof(rectangle), rectangle);
-      vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+      vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     };
     const auto draw_target_commands = [&](bool draw_rectangles) {
@@ -1757,7 +1757,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                          VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(output.scene_parameters),
                          output.scene_parameters.data());
-      vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+      vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       draw_target_commands(false);
     } else {
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
