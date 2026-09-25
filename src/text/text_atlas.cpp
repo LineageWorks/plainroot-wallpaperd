@@ -132,7 +132,7 @@ bool TextAtlas::layout(const render::RenderCommand& command,
     return false;
   const auto size = static_cast<std::uint32_t>(command.font_size);
   float pen_x = command.x;
-  const float baseline = command.y;
+  const float baseline = command.y + command.font_size;
   struct CodepointRun {
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
