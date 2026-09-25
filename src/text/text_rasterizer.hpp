@@ -29,11 +29,19 @@ class TextRasterizer final {
     unsigned int rows = 0;
     std::vector<unsigned char> bitmap;
   };
+  struct CachedRun {
+    float x = 0.0F;
+    float y = 0.0F;
+    float width = 0.0F;
+    float height = 0.0F;
+    float coverage = 0.0F;
+  };
 
   void* library_ = nullptr;
   void* face_ = nullptr;
   void* hb_font_ = nullptr;
   mutable std::unordered_map<std::uint64_t, CachedGlyph> glyphs_;
+  mutable std::unordered_map<std::string, std::vector<CachedRun>> text_runs_;
 };
 
 }  // namespace lattice::text
