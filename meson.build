@@ -83,3 +83,10 @@ config_tests = executable(
 )
 
 test('configuration parsing', config_tests)
+
+scene_tests = executable(
+  'lattice-wallpaperd-scene-tests',
+  ['tests/scene_test.cpp', 'src/scene/audio_reactive_scene.cpp'],
+)
+
+test('scene effects', scene_tests)
