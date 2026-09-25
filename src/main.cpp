@@ -49,6 +49,14 @@ void request_reload(int signal_number) {
   if (signal_number == SIGINT || signal_number == SIGTERM) stop_requested = 1;
 }
 
+bool install_signal_handler(int signal_number) {
+  struct sigaction action{};
+  action.sa_handler = request_reload;
+  sigemptyset(&action.sa_mask);
+  action.sa_flags = 0;
+  return sigaction(signal_number, &action, nullptr) == 0;
+}
+
 bool has_argument(int argc, char** argv, const char* wanted);
 
 std::string runtime_file(const char* suffix) {
@@ -331,8 +339,10 @@ int dependency_smoke_test() {
 
 int audio_test(bool debug) {
   stop_requested = 0;
-  std::signal(SIGINT, request_reload);
-  std::signal(SIGTERM, request_reload);
+  if (!install_signal_handler(SIGINT) || !install_signal_handler(SIGTERM)) {
+    std::fprintf(stderr, "lattice-wallpaperd: unable to install signal handlers\n");
+    return 1;
+  }
   lattice::audio::PipeWireCapture capture;
   capture.set_debug(debug);
   std::string error;
@@ -425,9 +435,11 @@ int run_renderer(bool continuous, bool debug, bool headless,
     return 1;
   }
   if (continuous) {
-    std::signal(SIGINT, request_reload);
-    std::signal(SIGTERM, request_reload);
-    if (!config_path.empty()) std::signal(SIGHUP, request_reload);
+    if (!install_signal_handler(SIGINT) || !install_signal_handler(SIGTERM) ||
+        (!config_path.empty() && !install_signal_handler(SIGHUP))) {
+      std::fprintf(stderr, "lattice-wallpaperd: unable to install signal handlers\n");
+      return 1;
+    }
   }
   lattice::wayland::OutputManager outputs;
   outputs.set_debug(debug);
