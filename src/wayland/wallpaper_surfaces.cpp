@@ -15,6 +15,7 @@ struct WallpaperSurfaceManager::SurfaceState {
   std::uint32_t output_global_name = 0;
   wl_surface* surface = nullptr;
   zwlr_layer_surface_v1* layer_surface = nullptr;
+  wl_callback* frame_callback = nullptr;
 };
 
 WallpaperSurfaceManager::WallpaperSurfaceManager(OutputManager& outputs)
@@ -83,6 +84,31 @@ bool WallpaperSurfaceManager::sync(std::string* error) {
   return true;
 }
 
+bool WallpaperSurfaceManager::request_frame_callbacks() {
+  static const wl_callback_listener listener = {frame_done};
+  for (auto& [global_name, state] : states_) {
+    auto surface = surfaces_.find(global_name);
+    if (surface == surfaces_.end() || surface->second.closed) continue;
+    if (state->frame_callback != nullptr) continue;
+    state->frame_callback = wl_surface_frame(state->surface);
+    if (state->frame_callback == nullptr) return false;
+    wl_callback_add_listener(state->frame_callback, &listener, state.get());
+    surface->second.frame_ready = false;
+  }
+  return true;
+}
+
+bool WallpaperSurfaceManager::ready_for_frame() const {
+  for (const auto& [global_name, state] : states_) {
+    (void)state;
+    const auto surface = surfaces_.find(global_name);
+    if (surface != surfaces_.end() && !surface->second.closed &&
+        !surface->second.frame_ready)
+      return false;
+  }
+  return !states_.empty();
+}
+
 bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
                                                 std::string* error) {
   static const zwlr_layer_surface_v1_listener listener = {
@@ -131,6 +157,8 @@ void WallpaperSurfaceManager::destroy_surface(std::uint32_t global_name) {
   const auto it = states_.find(global_name);
   if (it == states_.end()) return;
   auto& state = it->second;
+  if (state->frame_callback != nullptr)
+    wl_callback_destroy(state->frame_callback);
   if (state->layer_surface != nullptr)
     zwlr_layer_surface_v1_destroy(state->layer_surface);
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
@@ -163,6 +191,16 @@ void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
     std::fprintf(stderr,
                  "lattice-wallpaperd: debug: wallpaper surface closed: %u\n",
                  state->output_global_name);
+}
+
+void WallpaperSurfaceManager::frame_done(void* data, wl_callback* callback,
+                                          std::uint32_t callback_data) {
+  (void)callback_data;
+  auto* state = static_cast<SurfaceState*>(data);
+  if (state->frame_callback == callback) state->frame_callback = nullptr;
+  wl_callback_destroy(callback);
+  auto& info = state->manager->surfaces_[state->output_global_name];
+  info.frame_ready = true;
 }
 
 }  // namespace lattice::wayland

@@ -435,9 +435,17 @@ int run_renderer(bool continuous, bool debug, bool headless,
   for (const auto& [global_name, output] : outputs.outputs())
     known_outputs.emplace(global_name, output.name);
   do {
-    if (!renderer.render_frame(&error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
-      return 1;
+    if (!continuous || surfaces.ready_for_frame()) {
+      if (!continuous || surfaces.request_frame_callbacks()) {
+        if (!renderer.render_frame(&error)) {
+          std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+          return 1;
+        }
+      } else {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: unable to request Wayland frame callback\n");
+        return 1;
+      }
     }
     if (!continuous) break;
     if (wl_display_dispatch(outputs.display()) < 0 && errno != EINTR) {

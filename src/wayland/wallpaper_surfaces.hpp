@@ -8,6 +8,7 @@
 #include <string>
 
 struct zwlr_layer_surface_v1;
+struct wl_callback;
 struct wl_surface;
 
 namespace lattice::wayland {
@@ -19,6 +20,7 @@ struct WallpaperSurfaceInfo {
   std::uint64_t generation = 0;
   bool configured = false;
   bool closed = false;
+  bool frame_ready = true;
 };
 
 class WallpaperSurfaceManager final {
@@ -30,6 +32,8 @@ class WallpaperSurfaceManager final {
 
   bool create_for_all_outputs(std::string* error);
   bool sync(std::string* error);
+  bool request_frame_callbacks();
+  bool ready_for_frame() const;
   void set_debug(bool enabled) { debug_ = enabled; }
   std::uint64_t revision() const { return revision_; }
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
@@ -45,6 +49,8 @@ class WallpaperSurfaceManager final {
                         std::uint32_t serial, std::uint32_t width,
                         std::uint32_t height);
   static void closed(void* data, zwlr_layer_surface_v1* surface);
+  static void frame_done(void* data, wl_callback* callback,
+                         std::uint32_t callback_data);
   bool create_for_output(std::uint32_t global_name, std::string* error);
   void destroy_surface(std::uint32_t global_name);
 
