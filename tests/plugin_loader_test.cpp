@@ -63,6 +63,11 @@ int main(int argc, char** argv) {
   const lattice_plugin_host_v1 host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
       nullptr, output_count, get_output, create_surface, destroy_surface};
+  auto invalid_settings_instance = module->create(&host, &error);
+  assert(invalid_settings_instance != nullptr);
+  error.clear();
+  assert(!invalid_settings_instance->configure({{"", "value"}}, &error));
+  assert(error.find("setting key") != std::string::npos);
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->configure({}, &error));

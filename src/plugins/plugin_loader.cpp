@@ -145,6 +145,19 @@ PluginInstance::~PluginInstance() {
 
 bool PluginInstance::configure(
     const std::map<std::string, std::string>& settings, std::string* error) {
+  constexpr std::size_t max_setting_key_length = 256;
+  constexpr std::size_t max_setting_value_length = 4096;
+  for (const auto& [key, value] : settings) {
+    if (key.empty() || key.size() > max_setting_key_length) {
+      if (error != nullptr) *error = "plugin setting key must contain 1-256 characters";
+      return false;
+    }
+    if (value.size() > max_setting_value_length) {
+      if (error != nullptr)
+        *error = "plugin setting '" + key + "' exceeds 4096 characters";
+      return false;
+    }
+  }
   if (module_.descriptor().configure == nullptr) {
     if (!settings.empty() && error != nullptr)
       *error = "plugin does not accept configuration settings";
@@ -156,7 +169,9 @@ bool PluginInstance::configure(
     values.push_back({sizeof(lattice_plugin_setting_v1), key.c_str(), value.c_str()});
   if (module_.descriptor().configure(
           instance_, values.data(), static_cast<uint32_t>(values.size())) == 0) {
-    if (error != nullptr) *error = "plugin configuration was rejected";
+    if (error != nullptr)
+      *error = "plugin '" + std::string(module_.descriptor().id) +
+               "' rejected its configuration";
     return false;
   }
   return true;

@@ -140,6 +140,9 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
     if (error != nullptr) *error = "configuration output is null";
     return false;
   }
+  WallpaperConfig* destination = config;
+  WallpaperConfig candidate;
+  config = &candidate;
   config->fonts.clear();
   lua_State* lua = luaL_newstate();
   if (lua == nullptr) {
@@ -315,6 +318,7 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
   }
   lua_pop(lua, 1);
   lua_close(lua);
+  *destination = std::move(candidate);
   return true;
 }
 
