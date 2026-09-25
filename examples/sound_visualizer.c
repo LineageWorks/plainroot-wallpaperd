@@ -177,12 +177,14 @@ static int render_view(void* plugin_instance, void* view_instance,
         }
       }
     }
-    bars[i] = samples != 0 ? value / (double)samples : 0.0;
+    bars[i] = samples != 0
+                  ? sqrt(fmax(0.0, fmin(1.0, value / (double)samples)))
+                  : 0.0;
     if (bars[i] > spectrum_peak) spectrum_peak = bars[i];
   }
   if (spectrum_peak <= 0.0001 && context->frame->audio_level > 0.0001) {
     for (uint32_t i = 0; i < state->bar_count; ++i)
-      bars[i] = context->frame->audio_level;
+      bars[i] = sqrt(fmax(0.0, fmin(1.0, context->frame->audio_level)));
   }
   lattice_plugin_render_command_v1 command = {0};
   command.struct_size = sizeof(command);
