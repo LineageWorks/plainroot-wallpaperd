@@ -14,10 +14,15 @@ struct WallpaperSettings {
   float audio_gain = 1.0F;
 };
 
+struct PluginSpec {
+  std::string path;
+  std::map<std::string, std::string> settings;
+};
+
 struct WallpaperConfig {
   WallpaperSettings defaults;
   std::map<std::string, WallpaperSettings> outputs;
-  std::vector<std::string> plugin_paths;
+  std::vector<PluginSpec> plugins;
 
   const WallpaperSettings& for_output(const std::string& name) const;
 };

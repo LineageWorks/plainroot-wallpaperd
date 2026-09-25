@@ -9,6 +9,12 @@
 typedef struct lattice_plugin_host_v1 lattice_plugin_host_v1;
 typedef struct lattice_plugin_view_context_v1 lattice_plugin_view_context_v1;
 
+typedef struct lattice_plugin_setting_v1 {
+  uint32_t struct_size;
+  const char* key;
+  const char* value;
+} lattice_plugin_setting_v1;
+
 typedef struct lattice_plugin_output_v1 {
   uint32_t struct_size;
   uint32_t global_name;
@@ -35,6 +41,9 @@ typedef void* (*lattice_plugin_view_create_fn)(void* plugin_instance,
                                                const struct lattice_plugin_view_context_v1* context);
 typedef void (*lattice_plugin_view_destroy_fn)(void* plugin_instance,
                                                void* view_instance);
+typedef int (*lattice_plugin_configure_fn)(
+    void* plugin_instance, const lattice_plugin_setting_v1* settings,
+    uint32_t setting_count);
 
 struct lattice_plugin_view_context_v1 {
   uint32_t struct_size;
@@ -59,6 +68,7 @@ typedef struct lattice_plugin_descriptor_v1 {
   uint32_t view_count;
   const lattice_plugin_view_v1* views;
   void* (*create)(const lattice_plugin_host_v1* host);
+  lattice_plugin_configure_fn configure;
   void (*destroy)(void* instance);
 } lattice_plugin_descriptor_v1;
 

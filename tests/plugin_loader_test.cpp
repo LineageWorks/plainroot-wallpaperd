@@ -47,9 +47,9 @@ int main(int argc, char** argv) {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
       nullptr, no_outputs, get_output};
   error.clear();
-  const std::vector<std::string> paths = {argv[1]};
+  const std::vector<lattice::config::PluginSpec> plugins = {{argv[1], {}}};
   auto failed_runtime = lattice::plugins::PluginRuntime::prepare(
-      paths, &empty_host, &error);
+      plugins, &empty_host, &error);
   assert(failed_runtime == nullptr);
   assert(error.find("view creation failed") != std::string::npos);
 

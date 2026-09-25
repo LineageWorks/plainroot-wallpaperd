@@ -99,6 +99,25 @@ PluginInstance::~PluginInstance() {
   module_.descriptor().destroy(instance_);
 }
 
+bool PluginInstance::configure(
+    const std::map<std::string, std::string>& settings, std::string* error) {
+  if (module_.descriptor().configure == nullptr) {
+    if (!settings.empty() && error != nullptr)
+      *error = "plugin does not accept configuration settings";
+    return settings.empty();
+  }
+  std::vector<lattice_plugin_setting_v1> values;
+  values.reserve(settings.size());
+  for (const auto& [key, value] : settings)
+    values.push_back({sizeof(lattice_plugin_setting_v1), key.c_str(), value.c_str()});
+  if (module_.descriptor().configure(
+          instance_, values.data(), static_cast<uint32_t>(values.size())) == 0) {
+    if (error != nullptr) *error = "plugin configuration was rejected";
+    return false;
+  }
+  return true;
+}
+
 bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
                                   std::string* error) {
   if (!views_.empty()) {
@@ -186,16 +205,19 @@ const PluginModule* PluginRegistry::find(const std::string& id) const {
 }
 
 std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
-    const std::vector<std::string>& paths, const lattice_plugin_host_v1* host,
+    const std::vector<config::PluginSpec>& plugins,
+    const lattice_plugin_host_v1* host,
     std::string* error) {
   auto runtime = std::unique_ptr<PluginRuntime>(new PluginRuntime());
-  for (const auto& path : paths) {
-    if (!runtime->registry_.load(path, error)) return nullptr;
+  for (const auto& plugin : plugins) {
+    if (!runtime->registry_.load(plugin.path, error)) return nullptr;
   }
   runtime->instances_.reserve(runtime->registry_.modules().size());
-  for (const auto& module : runtime->registry_.modules()) {
+  for (std::size_t index = 0; index < runtime->registry_.modules().size(); ++index) {
+    const auto& module = runtime->registry_.modules()[index];
     auto instance = module->create(host, error);
     if (instance == nullptr) return nullptr;
+    if (!instance->configure(plugins[index].settings, error)) return nullptr;
     runtime->instances_.push_back(std::move(instance));
   }
   return runtime;

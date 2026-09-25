@@ -2,7 +2,10 @@ return {
   -- System wallpapers are stored under /usr/share/backgrounds.
   -- Plugin modules are loaded before the configured scene is published.
   plugins = {
-    -- "/usr/lib/lattice/plugins/example.so",
+    -- {
+    --   path = "/usr/lib/lattice/plugins/example.so",
+    --   settings = { mode = "ambient", gain = 1.0 },
+    -- },
   },
   default = {
     image = "/usr/share/backgrounds/wallpaper.png",

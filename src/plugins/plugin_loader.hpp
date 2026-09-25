@@ -2,6 +2,8 @@
 
 #include "plugin_api.h"
 
+#include "../config/wallpaper_config.hpp"
+
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -18,6 +20,8 @@ class PluginInstance final {
   ~PluginInstance();
 
   bool create_views(const lattice_plugin_host_v1* host, std::string* error);
+  bool configure(const std::map<std::string, std::string>& settings,
+                 std::string* error);
   std::size_t view_count() const { return views_.size(); }
 
  private:
@@ -72,7 +76,7 @@ class PluginRegistry final {
 class PluginRuntime final {
  public:
   static std::unique_ptr<PluginRuntime> prepare(
-      const std::vector<std::string>& paths,
+      const std::vector<config::PluginSpec>& plugins,
       const lattice_plugin_host_v1* host, std::string* error);
 
   std::size_t size() const { return instances_.size(); }

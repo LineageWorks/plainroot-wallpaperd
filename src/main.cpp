@@ -229,8 +229,8 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
 bool validate_config_plugins(const lattice::config::WallpaperConfig& config,
                              std::string* error) {
   lattice::plugins::PluginRegistry registry;
-  for (const auto& path : config.plugin_paths) {
-    if (!registry.load(path, error)) return false;
+  for (const auto& plugin : config.plugins) {
+    if (!registry.load(plugin.path, error)) return false;
   }
   return true;
 }
@@ -385,7 +385,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
   lattice::plugins::WaylandPluginHost plugin_host(outputs);
   std::string plugin_error;
   auto plugin_runtime = lattice::plugins::PluginRuntime::prepare(
-      config.plugin_paths, plugin_host.api(), &plugin_error);
+      config.plugins, plugin_host.api(), &plugin_error);
   if (plugin_runtime == nullptr) {
     std::fprintf(stderr, "lattice-wallpaperd: plugin startup failed: %s\n",
                  plugin_error.c_str());
@@ -508,7 +508,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
         continue;
       }
       auto replacement_plugins = lattice::plugins::PluginRuntime::prepare(
-          replacement.plugin_paths, plugin_host.api(), &reload_error);
+          replacement.plugins, plugin_host.api(), &reload_error);
       if (replacement_plugins == nullptr) {
         std::fprintf(stderr,
                      "lattice-wallpaperd: plugin configuration reload failed: %s\n",

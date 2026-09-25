@@ -11,6 +11,17 @@ static void destroy_instance(void* instance) {
   free(instance);
 }
 
+static int configure_instance(void* instance,
+                              const lattice_plugin_setting_v1* settings,
+                              uint32_t setting_count) {
+  (void)instance;
+  for (uint32_t index = 0; index < setting_count; ++index) {
+    if (settings[index].key == NULL || settings[index].value == NULL)
+      return 0;
+  }
+  return 1;
+}
+
 static void* create_view(void* plugin_instance,
                          const lattice_plugin_view_context_v1* context) {
   (void)plugin_instance;
@@ -38,6 +49,7 @@ static const lattice_plugin_descriptor_v1 descriptor = {
     1,
     views,
     create_instance,
+    configure_instance,
     destroy_instance,
 };
 

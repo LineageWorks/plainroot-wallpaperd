@@ -39,9 +39,11 @@ const lattice_plugin_descriptor_v1 *lattice_plugin_query_v1(void);
 ```
 
 The descriptor contains the plugin id, human-readable metadata, supported ABI
-versions, view descriptors, and callbacks for instance creation and
-destruction. Each view descriptor includes its own create and destroy
-callbacks, so the loader can create all plugin-owned views transactionally.
+versions, view descriptors, and callbacks for instance creation,
+configuration, and destruction. Configuration is passed as a bounded array of
+namespaced string key/value pairs. Each view descriptor includes its own
+create and destroy callbacks, so the loader can create all plugin-owned views
+transactionally.
 The descriptor is immutable after the query call. A later ABI version gets a
 new symbol or an explicit versioned query function; existing hosts must not
 reinterpret a newer structure.

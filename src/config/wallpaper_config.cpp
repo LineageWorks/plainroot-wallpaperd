@@ -198,7 +198,7 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
   }
   lua_pop(lua, 1);
 
-  config->plugin_paths.clear();
+  config->plugins.clear();
   lua_getfield(lua, root, "plugins");
   if (!lua_isnil(lua, -1)) {
     if (!lua_istable(lua, -1)) {
@@ -210,23 +210,62 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
     const std::size_t plugin_count = lua_rawlen(lua, plugins_table);
     for (std::size_t index = 1; index <= plugin_count; ++index) {
       lua_rawgeti(lua, plugins_table, static_cast<lua_Integer>(index));
-      if (!lua_isstring(lua, -1)) {
+      PluginSpec plugin;
+      if (lua_isstring(lua, -1)) {
+        plugin.path = lua_tostring(lua, -1);
+      } else if (lua_istable(lua, -1)) {
+        const int plugin_table = lua_absindex(lua, -1);
+        lua_getfield(lua, plugin_table, "path");
+        if (!lua_isstring(lua, -1)) {
+          if (error != nullptr) *error = "plugin.path must be a string";
+          lua_close(lua);
+          return false;
+        }
+        plugin.path = lua_tostring(lua, -1);
+        lua_pop(lua, 1);
+        lua_getfield(lua, plugin_table, "settings");
+        if (!lua_isnil(lua, -1)) {
+          if (!lua_istable(lua, -1)) {
+            if (error != nullptr) *error = "plugin.settings must be a table";
+            lua_close(lua);
+            return false;
+          }
+          const int settings_table = lua_absindex(lua, -1);
+          lua_pushnil(lua);
+          while (lua_next(lua, settings_table) != 0) {
+            if (!lua_isstring(lua, -2) ||
+                (!lua_isstring(lua, -1) && !lua_isnumber(lua, -1) &&
+                 !lua_isboolean(lua, -1))) {
+              if (error != nullptr)
+                *error = "plugin.settings must contain scalar key/value pairs";
+              lua_close(lua);
+              return false;
+            }
+            const std::string key = lua_tostring(lua, -2);
+            const std::string value = lua_isboolean(lua, -1)
+                                          ? (lua_toboolean(lua, -1) ? "true" : "false")
+                                          : lua_tostring(lua, -1);
+            plugin.settings.emplace(key, value);
+            lua_pop(lua, 1);
+          }
+        }
+        lua_pop(lua, 1);
+      } else {
         if (error != nullptr)
-          *error = "plugins must contain only path strings";
+          *error = "plugins must contain paths or plugin tables";
         lua_close(lua);
         return false;
       }
-      const char* plugin_path = lua_tostring(lua, -1);
-      if (plugin_path == nullptr || plugin_path[0] == '\0') {
+      if (plugin.path.empty()) {
         if (error != nullptr) *error = "plugin path must not be empty";
         lua_close(lua);
         return false;
       }
-      std::filesystem::path resolved(plugin_path);
+      std::filesystem::path resolved(plugin.path);
       if (resolved.is_relative())
         resolved = std::filesystem::path(path).parent_path() / resolved;
-      config->plugin_paths.push_back(
-          std::filesystem::weakly_canonical(resolved).string());
+      plugin.path = std::filesystem::weakly_canonical(resolved).string();
+      config->plugins.push_back(std::move(plugin));
       lua_pop(lua, 1);
     }
   }

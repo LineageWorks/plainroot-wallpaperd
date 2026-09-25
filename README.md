@@ -113,19 +113,22 @@ The background color can be configured with a Lua file:
 See [config.lua.example](config.lua.example) for the initial schema.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
-configuration file:
+configuration file. Each entry may include namespaced scalar settings:
 
 ```lua
 return {
   plugins = {
-    "plugins/example.so",
+    {
+      path = "plugins/example.so",
+      settings = { mode = "ambient", gain = 1.0 },
+    },
   },
 }
 ```
 
-Every configured plugin and all of its views must load successfully before a
-configuration is published. A failed startup or reload keeps the previous
-active configuration and plugin runtime.
+Every configured plugin, its configuration callback, and all of its views must
+complete successfully before a configuration is published. A failed startup
+or reload keeps the previous active configuration and plugin runtime.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about
