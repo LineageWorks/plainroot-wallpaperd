@@ -25,6 +25,9 @@ class VulkanRenderer final {
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
+  void update_configuration(const config::WallpaperConfig& config) {
+    config_ = &config;
+  }
   bool reconcile(std::string* error);
   void shutdown();
   bool render_frame(std::string* error);
@@ -47,7 +50,7 @@ class VulkanRenderer final {
   void fail(std::string* error, const char* operation, VkResult result) const;
 
   wayland::WallpaperSurfaceManager& surfaces_;
-  const config::WallpaperConfig& config_;
+  const config::WallpaperConfig* config_ = nullptr;
   const std::map<std::uint32_t, assets::LoadedImage>& images_;
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;

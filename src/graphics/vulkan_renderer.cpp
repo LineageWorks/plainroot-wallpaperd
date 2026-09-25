@@ -101,7 +101,7 @@ VulkanRenderer::VulkanRenderer(
     wayland::WallpaperSurfaceManager& surfaces,
     const config::WallpaperConfig& config,
     const std::map<std::uint32_t, assets::LoadedImage>& images)
-    : surfaces_(surfaces), config_(config), images_(images) {}
+    : surfaces_(surfaces), config_(&config), images_(images) {}
 
 VulkanRenderer::~VulkanRenderer() {
   shutdown();
@@ -329,7 +329,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   if (output == nullptr) return false;
   output->surface_generation = surfaces_.surfaces().at(global_name).generation;
   const auto& output_info = surfaces_.outputs().outputs().at(global_name);
-  const auto& settings = config_.for_output(output_info.name);
+  const auto& settings = config_->for_output(output_info.name);
   output->clear_color = settings.clear_color;
   const auto image = images_.find(global_name);
   output->image = image == images_.end() ? nullptr : &image->second;

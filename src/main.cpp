@@ -17,11 +17,19 @@ extern "C" {
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
+#include <cerrno>
+#include <csignal>
 #include <algorithm>
 #include <map>
 #include <set>
 
 namespace {
+
+volatile std::sig_atomic_t reload_requested = 0;
+
+void request_reload(int signal_number) {
+  if (signal_number == SIGHUP) reload_requested = 1;
+}
 
 void debug_log(bool enabled, const char* format, ...) {
   if (!enabled) return;
@@ -129,7 +137,9 @@ int create_wallpaper_surfaces() {
 }
 
 int run_renderer(bool continuous, bool debug,
-                 const lattice::config::WallpaperConfig& config) {
+                 lattice::config::WallpaperConfig config,
+                 const std::string& config_path) {
+  if (continuous && !config_path.empty()) std::signal(SIGHUP, request_reload);
   lattice::wayland::OutputManager outputs;
   outputs.set_debug(debug);
   std::string error;
@@ -197,9 +207,34 @@ int run_renderer(bool continuous, bool debug,
       return 1;
     }
     if (!continuous) break;
-    if (wl_display_dispatch(outputs.display()) < 0) {
+    if (wl_display_dispatch(outputs.display()) < 0 && errno != EINTR) {
       std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
       return 1;
+    }
+    if (reload_requested != 0) {
+      reload_requested = 0;
+      lattice::config::WallpaperConfig replacement;
+      std::string reload_error;
+      if (!lattice::config::WallpaperConfigLoader::load_file(
+              config_path, &replacement, &reload_error) ||
+          !validate_config_images(replacement, &reload_error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
+      debug_log(debug, "reloading configuration from %s", config_path.c_str());
+      config = std::move(replacement);
+      renderer.update_configuration(config);
+      renderer.shutdown();
+      if (!load_images() || !renderer.initialize(&error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
+                     error.c_str());
+        return 1;
+      }
+      debug_log(debug, "configuration reload complete");
+      output_revision = outputs.revision();
+      surface_revision = surfaces.revision();
+      continue;
     }
     const bool output_changed = outputs.revision() != output_revision;
     const bool surface_changed = surfaces.revision() != surface_revision;
@@ -239,7 +274,8 @@ int run_renderer(bool continuous, bool debug,
 
 bool load_config_argument(int argc, char** argv,
                           lattice::config::WallpaperConfig* config,
-                          bool require_path, std::string* error) {
+                          bool require_path, std::string* error,
+                          std::string* loaded_path = nullptr) {
   std::string path;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--config") != 0) continue;
@@ -258,6 +294,7 @@ bool load_config_argument(int argc, char** argv,
     }
     return true;
   }
+  if (loaded_path != nullptr) *loaded_path = path;
   return lattice::config::WallpaperConfigLoader::load_file(path, config, error);
 }
 
@@ -289,22 +326,26 @@ int main(int argc, char** argv) {
 
   if (argc > 1 && std::strcmp(argv[1], "--run") == 0) {
     lattice::config::WallpaperConfig config;
+    std::string config_path;
     std::string error;
-    if (!load_config_argument(argc, argv, &config, false, &error)) {
+    if (!load_config_argument(argc, argv, &config, false, &error, &config_path)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    return run_renderer(true, has_argument(argc, argv, "--debug"), config);
+    return run_renderer(true, has_argument(argc, argv, "--debug"),
+                        std::move(config), config_path);
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
     lattice::config::WallpaperConfig config;
+    std::string config_path;
     std::string error;
-    if (!load_config_argument(argc, argv, &config, false, &error)) {
+    if (!load_config_argument(argc, argv, &config, false, &error, &config_path)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    return run_renderer(false, has_argument(argc, argv, "--debug"), config);
+    return run_renderer(false, has_argument(argc, argv, "--debug"),
+                        std::move(config), config_path);
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--check-config") == 0) {

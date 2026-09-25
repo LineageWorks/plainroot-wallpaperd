@@ -63,6 +63,13 @@ messages:
 ./builddir/lattice-wallpaperd --run --debug --config config.lua
 ```
 
+While running with a configuration file, send `SIGHUP` to reload the Lua
+configuration and its images without restarting the daemon:
+
+```sh
+kill -HUP $(pidof lattice-wallpaperd)
+```
+
 The background color can be configured with a Lua file:
 
 ```sh
