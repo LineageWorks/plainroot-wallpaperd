@@ -38,6 +38,11 @@ struct VulkanRenderer::OutputFrame {
   VkPipeline pipeline = VK_NULL_HANDLE;
   VkPipelineLayout solid_pipeline_layout = VK_NULL_HANDLE;
   VkPipeline solid_pipeline = VK_NULL_HANDLE;
+  VkPipelineLayout text_pipeline_layout = VK_NULL_HANDLE;
+  VkPipeline text_pipeline = VK_NULL_HANDLE;
+  VkDescriptorSetLayout text_descriptor_set_layout = VK_NULL_HANDLE;
+  VkDescriptorPool text_descriptor_pool = VK_NULL_HANDLE;
+  VkDescriptorSet text_descriptor_set = VK_NULL_HANDLE;
   VkDescriptorSetLayout descriptor_set_layout = VK_NULL_HANDLE;
   VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
   VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
@@ -163,18 +168,23 @@ void VulkanRenderer::update_plugin_commands(
   plugin_rectangles_.clear();
   plugin_output_rectangles_.clear();
   plugin_surface_rectangles_.clear();
+  plugin_text_quads_.clear();
+  plugin_output_text_quads_.clear();
+  plugin_surface_text_quads_.clear();
   for (const auto& command : commands.commands()) {
     if (command.type == render::CommandType::text) {
-      std::vector<render::RenderCommand> glyph_rectangles;
-      if (!text_rasterizer_.rasterize(command, &glyph_rectangles)) continue;
-      for (const auto& rectangle : glyph_rectangles) {
-        if (rectangle.surface_handle != nullptr)
-          plugin_surface_rectangles_[rectangle.surface_handle].push_back(rectangle);
-        else if (rectangle.output_global == 0)
-          plugin_rectangles_.push_back(rectangle);
-        else
-          plugin_output_rectangles_[rectangle.output_global].push_back(rectangle);
-      }
+      std::vector<text::TextQuad> quads;
+      if (!text_atlas_.layout(command, &quads)) continue;
+      if (command.surface_handle != nullptr)
+        plugin_surface_text_quads_[command.surface_handle].insert(
+            plugin_surface_text_quads_[command.surface_handle].end(),
+            quads.begin(), quads.end());
+      else if (command.output_global == 0)
+        plugin_text_quads_.insert(plugin_text_quads_.end(), quads.begin(), quads.end());
+      else
+        plugin_output_text_quads_[command.output_global].insert(
+            plugin_output_text_quads_[command.output_global].end(),
+            quads.begin(), quads.end());
       continue;
     }
     if (command.type == render::CommandType::rectangle) {
@@ -202,6 +212,18 @@ void VulkanRenderer::shutdown() {
   if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
   for (auto& output : outputs_) destroy_output_frame(*output);
   outputs_.clear();
+  if (text_atlas_staging_buffer_ != VK_NULL_HANDLE)
+    vkDestroyBuffer(device_, text_atlas_staging_buffer_, nullptr);
+  if (text_atlas_staging_memory_ != VK_NULL_HANDLE)
+    vkFreeMemory(device_, text_atlas_staging_memory_, nullptr);
+  if (text_atlas_sampler_ != VK_NULL_HANDLE)
+    vkDestroySampler(device_, text_atlas_sampler_, nullptr);
+  if (text_atlas_view_ != VK_NULL_HANDLE)
+    vkDestroyImageView(device_, text_atlas_view_, nullptr);
+  if (text_atlas_image_ != VK_NULL_HANDLE)
+    vkDestroyImage(device_, text_atlas_image_, nullptr);
+  if (text_atlas_memory_ != VK_NULL_HANDLE)
+    vkFreeMemory(device_, text_atlas_memory_, nullptr);
   if (command_pool_ != VK_NULL_HANDLE)
     vkDestroyCommandPool(device_, command_pool_, nullptr);
   if (device_ != VK_NULL_HANDLE) vkDestroyDevice(device_, nullptr);
@@ -222,7 +244,8 @@ void VulkanRenderer::fail(std::string* error, const char* operation,
 bool VulkanRenderer::initialize(std::string* error) {
   if (!create_instance(error) || !create_surfaces(error) ||
       !select_device(error) || !create_device(error) ||
-      !create_command_pool(error) || !create_output_frames(error)) {
+      !create_command_pool(error) || !create_text_atlas(error) ||
+      !create_output_frames(error)) {
     return false;
   }
   return true;
@@ -437,6 +460,176 @@ bool VulkanRenderer::create_command_pool(std::string* error) {
   return result == VK_SUCCESS;
 }
 
+bool VulkanRenderer::create_text_atlas(std::string* error) {
+  VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+  image_info.imageType = VK_IMAGE_TYPE_2D;
+  image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+  image_info.extent = {text::TextAtlas::width, text::TextAtlas::height, 1};
+  image_info.mipLevels = 1;
+  image_info.arrayLayers = 1;
+  image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+  image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+  image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+  image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  VkResult result = vkCreateImage(device_, &image_info, nullptr, &text_atlas_image_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateImage", result);
+    return false;
+  }
+  VkMemoryRequirements image_requirements{};
+  vkGetImageMemoryRequirements(device_, text_atlas_image_, &image_requirements);
+  const auto device_memory = find_memory_type(
+      physical_device_, image_requirements.memoryTypeBits,
+      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+  if (device_memory == std::numeric_limits<std::uint32_t>::max()) {
+    if (error != nullptr) *error = "no device-local memory for text atlas";
+    return false;
+  }
+  VkMemoryAllocateInfo image_allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  image_allocation.allocationSize = image_requirements.size;
+  image_allocation.memoryTypeIndex = device_memory;
+  result = vkAllocateMemory(device_, &image_allocation, nullptr, &text_atlas_memory_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkAllocateMemory", result);
+    return false;
+  }
+  result = vkBindImageMemory(device_, text_atlas_image_, text_atlas_memory_, 0);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkBindImageMemory", result);
+    return false;
+  }
+  VkImageViewCreateInfo view_info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+  view_info.image = text_atlas_image_;
+  view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+  view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+  view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+  view_info.subresourceRange.levelCount = 1;
+  view_info.subresourceRange.layerCount = 1;
+  result = vkCreateImageView(device_, &view_info, nullptr, &text_atlas_view_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateImageView", result);
+    return false;
+  }
+  VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+  sampler_info.magFilter = VK_FILTER_LINEAR;
+  sampler_info.minFilter = VK_FILTER_LINEAR;
+  sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+  sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  sampler_info.maxLod = 1.0F;
+  result = vkCreateSampler(device_, &sampler_info, nullptr, &text_atlas_sampler_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateSampler", result);
+    return false;
+  }
+  VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+  buffer_info.size = text::TextAtlas::width * text::TextAtlas::height * 4;
+  buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+  buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  result = vkCreateBuffer(device_, &buffer_info, nullptr,
+                          &text_atlas_staging_buffer_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateBuffer", result);
+    return false;
+  }
+  VkMemoryRequirements buffer_requirements{};
+  vkGetBufferMemoryRequirements(device_, text_atlas_staging_buffer_,
+                                &buffer_requirements);
+  const auto host_memory = find_memory_type(
+      physical_device_, buffer_requirements.memoryTypeBits,
+      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+  if (host_memory == std::numeric_limits<std::uint32_t>::max()) {
+    if (error != nullptr) *error = "no host-visible memory for text atlas";
+    return false;
+  }
+  VkMemoryAllocateInfo buffer_allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  buffer_allocation.allocationSize = buffer_requirements.size;
+  buffer_allocation.memoryTypeIndex = host_memory;
+  result = vkAllocateMemory(device_, &buffer_allocation, nullptr,
+                            &text_atlas_staging_memory_);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkAllocateMemory", result);
+    return false;
+  }
+  result = vkBindBufferMemory(device_, text_atlas_staging_buffer_,
+                              text_atlas_staging_memory_, 0);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkBindBufferMemory", result);
+    return false;
+  }
+  return true;
+}
+
+bool VulkanRenderer::upload_text_atlas(std::string* error) {
+  if (uploaded_text_atlas_generation_ == text_atlas_.generation()) return true;
+  if (vkDeviceWaitIdle(device_) != VK_SUCCESS) {
+    if (error != nullptr) *error = "unable to idle Vulkan before text atlas upload";
+    return false;
+  }
+  void* mapped = nullptr;
+  VkResult result = vkMapMemory(device_, text_atlas_staging_memory_, 0,
+                                text_atlas_.pixels().size(), 0, &mapped);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkMapMemory", result);
+    return false;
+  }
+  std::memcpy(mapped, text_atlas_.pixels().data(), text_atlas_.pixels().size());
+  vkUnmapMemory(device_, text_atlas_staging_memory_);
+  VkCommandBufferAllocateInfo allocation{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+  allocation.commandPool = command_pool_;
+  allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+  allocation.commandBufferCount = 1;
+  VkCommandBuffer command = VK_NULL_HANDLE;
+  result = vkAllocateCommandBuffers(device_, &allocation, &command);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkAllocateCommandBuffers", result);
+    return false;
+  }
+  VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+  vkBeginCommandBuffer(command, &begin);
+  VkImageMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  to_transfer.oldLayout = uploaded_text_atlas_generation_ == 0
+                              ? VK_IMAGE_LAYOUT_UNDEFINED
+                              : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  to_transfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  to_transfer.image = text_atlas_image_;
+  to_transfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+  to_transfer.subresourceRange.levelCount = 1;
+  to_transfer.subresourceRange.layerCount = 1;
+  vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                       nullptr, 1, &to_transfer);
+  VkBufferImageCopy copy{};
+  copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+  copy.imageSubresource.layerCount = 1;
+  copy.imageExtent = {text::TextAtlas::width, text::TextAtlas::height, 1};
+  vkCmdCopyBufferToImage(command, text_atlas_staging_buffer_, text_atlas_image_,
+                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+  VkImageMemoryBarrier to_shader = to_transfer;
+  to_shader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  to_shader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+  to_shader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  to_shader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+  vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
+                       nullptr, 1, &to_shader);
+  vkEndCommandBuffer(command);
+  VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+  submit.commandBufferCount = 1;
+  submit.pCommandBuffers = &command;
+  result = vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
+  if (result == VK_SUCCESS) result = vkQueueWaitIdle(queue_);
+  vkFreeCommandBuffers(device_, command_pool_, 1, &command);
+  if (result != VK_SUCCESS) {
+    fail(error, "text atlas upload", result);
+    return false;
+  }
+  uploaded_text_atlas_generation_ = text_atlas_.generation();
+  return true;
+}
+
 bool VulkanRenderer::create_output_frames(std::string* error) {
   for (auto& output : outputs_) {
     const bool created = output->plugin_surface
@@ -615,7 +808,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   } else if (!create_solid_resources(*output, error)) {
     return false;
   }
-  return result == VK_SUCCESS;
+  return create_text_resources(*output, error);
 }
 
 bool VulkanRenderer::create_staging_buffer(OutputFrame& output,
@@ -817,6 +1010,157 @@ bool VulkanRenderer::create_solid_resources(OutputFrame& output,
   pipeline_info.renderPass = output.render_pass;
   result = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline_info,
                                       nullptr, &output.solid_pipeline);
+  vkDestroyShaderModule(device_, fragment_module, nullptr);
+  vkDestroyShaderModule(device_, vertex_module, nullptr);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateGraphicsPipelines", result);
+    return false;
+  }
+  return true;
+}
+
+bool VulkanRenderer::create_text_resources(OutputFrame& output,
+                                           std::string* error) {
+  std::vector<std::uint32_t> vertex_code;
+  std::vector<std::uint32_t> fragment_code;
+  if (!read_shader("text.vert.spv", &vertex_code, error) ||
+      !read_shader("text.frag.spv", &fragment_code, error))
+    return false;
+  VkShaderModuleCreateInfo vertex_info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+  vertex_info.codeSize = vertex_code.size() * sizeof(std::uint32_t);
+  vertex_info.pCode = vertex_code.data();
+  VkShaderModule vertex_module = VK_NULL_HANDLE;
+  VkResult result = vkCreateShaderModule(device_, &vertex_info, nullptr,
+                                         &vertex_module);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateShaderModule", result);
+    return false;
+  }
+  VkShaderModuleCreateInfo fragment_info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+  fragment_info.codeSize = fragment_code.size() * sizeof(std::uint32_t);
+  fragment_info.pCode = fragment_code.data();
+  VkShaderModule fragment_module = VK_NULL_HANDLE;
+  result = vkCreateShaderModule(device_, &fragment_info, nullptr, &fragment_module);
+  if (result != VK_SUCCESS) {
+    vkDestroyShaderModule(device_, vertex_module, nullptr);
+    fail(error, "vkCreateShaderModule", result);
+    return false;
+  }
+  VkDescriptorSetLayoutBinding binding{};
+  binding.binding = 0;
+  binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+  binding.descriptorCount = 1;
+  binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  VkDescriptorSetLayoutCreateInfo descriptor_info{
+      VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+  descriptor_info.bindingCount = 1;
+  descriptor_info.pBindings = &binding;
+  result = vkCreateDescriptorSetLayout(device_, &descriptor_info, nullptr,
+                                       &output.text_descriptor_set_layout);
+  if (result != VK_SUCCESS) {
+    vkDestroyShaderModule(device_, fragment_module, nullptr);
+    vkDestroyShaderModule(device_, vertex_module, nullptr);
+    fail(error, "vkCreateDescriptorSetLayout", result);
+    return false;
+  }
+  VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+  VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+  pool_info.maxSets = 1;
+  pool_info.poolSizeCount = 1;
+  pool_info.pPoolSizes = &pool_size;
+  result = vkCreateDescriptorPool(device_, &pool_info, nullptr,
+                                  &output.text_descriptor_pool);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreateDescriptorPool", result);
+    return false;
+  }
+  VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+  allocate.descriptorPool = output.text_descriptor_pool;
+  allocate.descriptorSetCount = 1;
+  allocate.pSetLayouts = &output.text_descriptor_set_layout;
+  result = vkAllocateDescriptorSets(device_, &allocate,
+                                    &output.text_descriptor_set);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkAllocateDescriptorSets", result);
+    return false;
+  }
+  VkDescriptorImageInfo image_info{text_atlas_sampler_, text_atlas_view_,
+                                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+  VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+  write.dstSet = output.text_descriptor_set;
+  write.dstBinding = 0;
+  write.descriptorCount = 1;
+  write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+  write.pImageInfo = &image_info;
+  vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+  VkPushConstantRange push_constants{};
+  push_constants.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+  push_constants.size = sizeof(float) * 12;
+  VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+  layout_info.setLayoutCount = 1;
+  layout_info.pSetLayouts = &output.text_descriptor_set_layout;
+  layout_info.pushConstantRangeCount = 1;
+  layout_info.pPushConstantRanges = &push_constants;
+  result = vkCreatePipelineLayout(device_, &layout_info, nullptr,
+                                  &output.text_pipeline_layout);
+  if (result != VK_SUCCESS) {
+    fail(error, "vkCreatePipelineLayout", result);
+    return false;
+  }
+  VkPipelineShaderStageCreateInfo stages[2] = {
+      {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0,
+       VK_SHADER_STAGE_VERTEX_BIT, vertex_module, "main", nullptr},
+      {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0,
+       VK_SHADER_STAGE_FRAGMENT_BIT, fragment_module, "main", nullptr}};
+  VkPipelineVertexInputStateCreateInfo vertex_input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+  VkPipelineInputAssemblyStateCreateInfo input_assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+  input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+  VkViewport viewport{0, 0, static_cast<float>(output.extent.width),
+                      static_cast<float>(output.extent.height), 0, 1};
+  VkRect2D scissor{{0, 0}, output.extent};
+  VkPipelineViewportStateCreateInfo viewport_state{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+  viewport_state.viewportCount = 1;
+  viewport_state.pViewports = &viewport;
+  viewport_state.scissorCount = 1;
+  viewport_state.pScissors = &scissor;
+  VkPipelineRasterizationStateCreateInfo rasterization{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+  rasterization.lineWidth = 1.0F;
+  rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+  rasterization.cullMode = VK_CULL_MODE_NONE;
+  rasterization.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+  VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+  multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+  VkPipelineColorBlendAttachmentState blend_attachment{};
+  blend_attachment.blendEnable = VK_TRUE;
+  blend_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+  blend_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+  blend_attachment.colorBlendOp = VK_BLEND_OP_ADD;
+  blend_attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+  blend_attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+  blend_attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+  blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                    VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+  VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+  blend.attachmentCount = 1;
+  blend.pAttachments = &blend_attachment;
+  VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+  VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+  dynamic.dynamicStateCount = 2;
+  dynamic.pDynamicStates = dynamic_states;
+  VkGraphicsPipelineCreateInfo pipeline_info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+  pipeline_info.stageCount = 2;
+  pipeline_info.pStages = stages;
+  pipeline_info.pVertexInputState = &vertex_input;
+  pipeline_info.pInputAssemblyState = &input_assembly;
+  pipeline_info.pViewportState = &viewport_state;
+  pipeline_info.pRasterizationState = &rasterization;
+  pipeline_info.pMultisampleState = &multisample;
+  pipeline_info.pColorBlendState = &blend;
+  pipeline_info.pDynamicState = &dynamic;
+  pipeline_info.layout = output.text_pipeline_layout;
+  pipeline_info.renderPass = output.render_pass;
+  result = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline_info,
+                                      nullptr, &output.text_pipeline);
   vkDestroyShaderModule(device_, fragment_module, nullptr);
   vkDestroyShaderModule(device_, vertex_module, nullptr);
   if (result != VK_SUCCESS) {
@@ -1171,6 +1515,40 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     VkRect2D scissor{{0, 0}, output.extent};
     vkCmdSetViewport(output.command_buffer, 0, 1, &viewport);
     vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
+    const auto draw_text_quads = [&](const std::vector<text::TextQuad>& quads) {
+      if (output.text_pipeline == VK_NULL_HANDLE || quads.empty()) return;
+      vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                        output.text_pipeline);
+      vkCmdBindDescriptorSets(output.command_buffer,
+                              VK_PIPELINE_BIND_POINT_GRAPHICS,
+                              output.text_pipeline_layout, 0, 1,
+                              &output.text_descriptor_set, 0, nullptr);
+      for (const auto& quad : quads) {
+        const float rectangle[12] = {
+            2.0F * quad.x / static_cast<float>(output.extent.width) - 1.0F,
+            1.0F - 2.0F * (quad.y + quad.height) /
+                        static_cast<float>(output.extent.height),
+            2.0F * quad.width / static_cast<float>(output.extent.width),
+            2.0F * quad.height / static_cast<float>(output.extent.height),
+            quad.uv[0], quad.uv[1], quad.uv[2], quad.uv[3],
+            quad.color[0], quad.color[1], quad.color[2], quad.color[3]};
+        vkCmdPushConstants(
+            output.command_buffer, output.text_pipeline_layout,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+            sizeof(rectangle), rectangle);
+        vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
+      }
+    };
+    const auto draw_target_text = [&]() {
+      if (output.plugin_handle != nullptr) {
+        const auto it = plugin_surface_text_quads_.find(output.plugin_handle);
+        if (it != plugin_surface_text_quads_.end()) draw_text_quads(it->second);
+      } else {
+        draw_text_quads(plugin_text_quads_);
+        const auto it = plugin_output_text_quads_.find(output.global_name);
+        if (it != plugin_output_text_quads_.end()) draw_text_quads(it->second);
+      }
+    };
     if (output.image != nullptr) {
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                         output.pipeline);
@@ -1187,6 +1565,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                          sizeof(output.scene_parameters),
                          output.scene_parameters.data());
       vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+      draw_target_text();
     } else {
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                         output.solid_pipeline);
@@ -1232,6 +1611,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
         if (it != plugin_output_rectangles_.end())
           for (const auto& command : it->second) draw_rectangle(command);
       }
+      draw_target_text();
     }
     vkCmdEndRenderPass(output.command_buffer);
     result = vkEndCommandBuffer(output.command_buffer);
@@ -1357,6 +1737,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
 }
 
 bool VulkanRenderer::render_frame(std::string* error) {
+  if (!upload_text_atlas(error)) return false;
   for (auto& output : outputs_)
     if (!render_output(*output, error)) return false;
   return true;
@@ -1373,10 +1754,18 @@ void VulkanRenderer::destroy_output_frame(OutputFrame& output) {
     vkDestroyPipeline(device_, output.pipeline, nullptr);
   if (output.solid_pipeline != VK_NULL_HANDLE)
     vkDestroyPipeline(device_, output.solid_pipeline, nullptr);
+  if (output.text_pipeline != VK_NULL_HANDLE)
+    vkDestroyPipeline(device_, output.text_pipeline, nullptr);
   if (output.pipeline_layout != VK_NULL_HANDLE)
     vkDestroyPipelineLayout(device_, output.pipeline_layout, nullptr);
   if (output.solid_pipeline_layout != VK_NULL_HANDLE)
     vkDestroyPipelineLayout(device_, output.solid_pipeline_layout, nullptr);
+  if (output.text_pipeline_layout != VK_NULL_HANDLE)
+    vkDestroyPipelineLayout(device_, output.text_pipeline_layout, nullptr);
+  if (output.text_descriptor_pool != VK_NULL_HANDLE)
+    vkDestroyDescriptorPool(device_, output.text_descriptor_pool, nullptr);
+  if (output.text_descriptor_set_layout != VK_NULL_HANDLE)
+    vkDestroyDescriptorSetLayout(device_, output.text_descriptor_set_layout, nullptr);
   if (output.descriptor_pool != VK_NULL_HANDLE)
     vkDestroyDescriptorPool(device_, output.descriptor_pool, nullptr);
   if (output.descriptor_set_layout != VK_NULL_HANDLE)

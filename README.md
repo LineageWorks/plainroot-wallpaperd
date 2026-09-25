@@ -146,7 +146,8 @@ rendered, and destroyed. This example uses the test module produced in
 The plugin render ABI currently supports solid colors, rectangles, and text.
 Text is shaped with HarfBuzz, rasterized with the system DejaVu Sans font, and
 kept in a persistent glyph cache before being emitted as alpha-covered
-rectangles. A GPU glyph atlas remains a later shared-graphics optimization.
+rectangles backed by a shared GPU glyph atlas. New glyphs are uploaded only
+when they first appear.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about

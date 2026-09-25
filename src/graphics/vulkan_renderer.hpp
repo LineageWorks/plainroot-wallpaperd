@@ -5,7 +5,7 @@
 #include "../config/wallpaper_config.hpp"
 #include "../scene/audio_reactive_scene.hpp"
 #include "../render/render_commands.hpp"
-#include "../text/text_rasterizer.hpp"
+#include "../text/text_atlas.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -58,6 +58,9 @@ class VulkanRenderer final {
   bool create_staging_buffer(OutputFrame& output, std::string* error);
   bool create_image_resources(OutputFrame& output, std::string* error);
   bool create_solid_resources(OutputFrame& output, std::string* error);
+  bool create_text_resources(OutputFrame& output, std::string* error);
+  bool create_text_atlas(std::string* error);
+  bool upload_text_atlas(std::string* error);
   bool render_output(OutputFrame& output, std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;
@@ -80,7 +83,17 @@ class VulkanRenderer final {
   std::map<std::uint32_t, std::vector<render::RenderCommand>>
       plugin_output_rectangles_;
   std::map<void*, std::vector<render::RenderCommand>> plugin_surface_rectangles_;
-  text::TextRasterizer text_rasterizer_;
+  std::vector<text::TextQuad> plugin_text_quads_;
+  std::map<std::uint32_t, std::vector<text::TextQuad>> plugin_output_text_quads_;
+  std::map<void*, std::vector<text::TextQuad>> plugin_surface_text_quads_;
+  text::TextAtlas text_atlas_;
+  VkImage text_atlas_image_ = VK_NULL_HANDLE;
+  VkDeviceMemory text_atlas_memory_ = VK_NULL_HANDLE;
+  VkImageView text_atlas_view_ = VK_NULL_HANDLE;
+  VkSampler text_atlas_sampler_ = VK_NULL_HANDLE;
+  VkBuffer text_atlas_staging_buffer_ = VK_NULL_HANDLE;
+  VkDeviceMemory text_atlas_staging_memory_ = VK_NULL_HANDLE;
+  std::uint64_t uploaded_text_atlas_generation_ = 0;
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

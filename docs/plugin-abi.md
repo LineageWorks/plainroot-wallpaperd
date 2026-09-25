@@ -106,8 +106,8 @@ outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
 rectangles, and `text` for UTF-8 text positioned in pixel space. The initial
 text implementation uses a host-side FreeType rasterizer with HarfBuzz shaping
 and a persistent glyph cache; it is intentionally limited to the configured
-system font until the shared text library gains font selection and GPU atlas
-support. Commands target an output global ID or an opaque surface handle;
+system font until the shared text library gains font selection and font
+fallback. Commands target an output global ID or an opaque surface handle;
 an output ID of `0` with no surface handle means all outputs, while a nonzero
 ID limits the command to one output. A surface handle takes precedence over
 output targeting. Further image and geometry commands will be added through

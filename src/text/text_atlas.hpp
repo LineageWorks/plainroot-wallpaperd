@@ -1,0 +1,64 @@
+#pragma once
+
+#include "../render/render_commands.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace lattice::text {
+
+struct TextQuad {
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+  std::array<float, 4> uv{0.0F, 0.0F, 0.0F, 0.0F};
+  std::array<float, 4> color{1.0F, 1.0F, 1.0F, 1.0F};
+};
+
+class TextAtlas final {
+ public:
+  static constexpr std::uint32_t width = 1024;
+  static constexpr std::uint32_t height = 1024;
+
+  TextAtlas();
+  ~TextAtlas();
+  TextAtlas(const TextAtlas&) = delete;
+  TextAtlas& operator=(const TextAtlas&) = delete;
+
+  bool available() const { return face_ != nullptr && hb_font_ != nullptr; }
+  bool layout(const render::RenderCommand& command,
+              std::vector<TextQuad>* quads);
+  std::uint64_t generation() const { return generation_; }
+  const std::vector<std::uint8_t>& pixels() const { return pixels_; }
+
+ private:
+  struct Glyph {
+    int left = 0;
+    int top = 0;
+    unsigned int width = 0;
+    unsigned int rows = 0;
+    float u0 = 0.0F;
+    float v0 = 0.0F;
+    float u1 = 0.0F;
+    float v1 = 0.0F;
+  };
+
+  bool ensure_glyph(std::uint32_t size, std::uint32_t glyph_id,
+                    Glyph* glyph);
+
+  void* library_ = nullptr;
+  void* face_ = nullptr;
+  void* hb_font_ = nullptr;
+  std::unordered_map<std::uint64_t, Glyph> glyphs_;
+  std::vector<std::uint8_t> pixels_;
+  std::uint32_t pack_x_ = 1;
+  std::uint32_t pack_y_ = 1;
+  std::uint32_t pack_row_height_ = 0;
+  std::uint64_t generation_ = 1;
+};
+
+}  // namespace lattice::text

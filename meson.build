@@ -70,7 +70,7 @@ wallpaperd = executable(
     'src/plugins/wayland_plugin_host.cpp',
     'src/render/render_commands.cpp',
     'src/scene/audio_reactive_scene.cpp',
-    'src/text/text_rasterizer.cpp',
+    'src/text/text_atlas.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     wallpaper_shader_targets,
@@ -102,12 +102,12 @@ test('scene effects', scene_tests)
 
 text_tests = executable(
   'lattice-wallpaperd-text-tests',
-  ['tests/text_test.cpp', 'src/text/text_rasterizer.cpp',
+  ['tests/text_test.cpp', 'src/text/text_atlas.cpp',
    'src/render/render_commands.cpp'],
   dependencies: [freetype_dep, harfbuzz_dep],
 )
 
-test('text rasterizer', text_tests)
+test('text atlas', text_tests)
 
 test_plugin = shared_module(
   'lattice-test-plugin',
