@@ -11,12 +11,15 @@ struct visualizer_state {
   float gap;
   float corner_radius;
   float color[4];
+  int centered;
 };
 
 struct visualizer_view {
   const lattice_plugin_host_v1* host;
   void* surface_handle;
   uint32_t output_global;
+  uint32_t output_width;
+  uint32_t output_height;
 };
 
 static float number_setting(const char* value, float fallback) {
@@ -37,6 +40,7 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   state->color[1] = 0.8F;
   state->color[2] = 1.0F;
   state->color[3] = 1.0F;
+  state->centered = 1;
   return state;
 }
 
@@ -72,6 +76,8 @@ static int configure_instance(void* instance,
       state->color[2] = number_setting(value, -1.0F);
     } else if (strcmp(key, "color_a") == 0) {
       state->color[3] = number_setting(value, -1.0F);
+    } else if (strcmp(key, "center") == 0) {
+      state->centered = strcmp(value, "true") == 0 || strcmp(value, "1") == 0;
     }
   }
   for (size_t i = 0; i < 4; ++i)
@@ -115,6 +121,8 @@ static void* create_view(void* plugin_instance,
     return NULL;
   }
   view->output_global = output.global_name;
+  view->output_width = output.width;
+  view->output_height = output.height;
   view->surface_handle = surface.handle;
   return view;
 }
@@ -166,8 +174,12 @@ static int render_view(void* plugin_instance, void* view_instance,
   command.output_global = view->output_global;
   command.surface_handle = view->surface_handle;
   memcpy(command.color, state->color, sizeof(state->color));
-  command.x = 20.0F;
-  command.y = 20.0F;
+  command.x = state->centered && view->output_width > 860
+                  ? (float)(view->output_width - 860) * 0.5F
+                  : 20.0F;
+  command.y = state->centered && view->output_height > 200
+                  ? (float)(view->output_height - 200) * 0.5F
+                  : 20.0F;
   command.width = 860.0F;
   command.height = 200.0F;
   command.bar_count = state->bar_count;
@@ -180,7 +192,9 @@ static int render_view(void* plugin_instance, void* view_instance,
 
 static const lattice_plugin_surface_options_v1 view_options = {
     sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BACKGROUND,
-    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_LEFT, 0, 0, 900, 240};
+    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
+        LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
+    0, 0, 0, 0};
 
 static const lattice_plugin_view_v1 views[] = {
     {sizeof(lattice_plugin_view_v1), "bars", 0, view_options, create_view,

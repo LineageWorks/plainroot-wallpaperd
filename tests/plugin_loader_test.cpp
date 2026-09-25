@@ -33,8 +33,8 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
                    lattice_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
       options->layer != LATTICE_PLUGIN_LAYER_BACKGROUND ||
-      options->width != (expected_sound_visualizer ? 900u : 480u) ||
-      options->height != (expected_sound_visualizer ? 240u : 80u) ||
+      options->width != (expected_sound_visualizer ? 0u : 480u) ||
+      options->height != (expected_sound_visualizer ? 0u : 80u) ||
       surface == nullptr)
     return 0;
   surface->handle = std::malloc(1);

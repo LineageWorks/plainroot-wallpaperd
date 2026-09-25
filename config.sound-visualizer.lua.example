@@ -10,6 +10,7 @@ return {
       path = "builddir/liblattice-sound-visualizer.so",
       settings = {
         output = "HDMI-A-1",
+        center = true,
         bar_count = 24,
         gap = 4,
         corner_radius = 6,
