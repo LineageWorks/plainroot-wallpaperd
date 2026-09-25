@@ -49,7 +49,8 @@ class WallpaperSurfaceManager final {
                               const char* plugin_id, const char* view_id,
                               std::uint32_t layer, std::uint32_t anchors,
                               std::int32_t exclusive_zone,
-                              std::uint32_t keyboard_interactivity);
+                              std::uint32_t keyboard_interactivity,
+                              std::uint32_t width, std::uint32_t height);
   void destroy_plugin_surface(void* handle);
   void set_debug(bool enabled) { debug_ = enabled; }
   std::uint64_t revision() const { return revision_; }

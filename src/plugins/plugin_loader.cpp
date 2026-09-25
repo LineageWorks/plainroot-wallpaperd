@@ -71,14 +71,21 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
                         const lattice_plugin_render_command_v1* command) {
   if (context == nullptr || command == nullptr || context->user_data == nullptr ||
       command->struct_size < sizeof(lattice_plugin_render_command_v1) ||
-      command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR)
+      (command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR &&
+       command->type != LATTICE_PLUGIN_RENDER_RECTANGLE))
     return 0;
   lattice::render::RenderCommand translated;
-  translated.type = lattice::render::CommandType::clear_color;
+  translated.type = command->type == LATTICE_PLUGIN_RENDER_CLEAR_COLOR
+                        ? lattice::render::CommandType::clear_color
+                        : lattice::render::CommandType::rectangle;
   translated.output_global = command->output_global;
   translated.surface_handle = command->surface_handle;
   for (std::size_t index = 0; index < translated.color.size(); ++index)
     translated.color[index] = command->color[index];
+  translated.x = command->x;
+  translated.y = command->y;
+  translated.width = command->width;
+  translated.height = command->height;
   auto* commands = static_cast<lattice::render::RenderCommandList*>(
       context->user_data);
   return commands->emit(translated) ? 1 : 0;

@@ -56,6 +56,7 @@ class VulkanRenderer final {
                                   VkSurfaceKHR surface, std::string* error);
   bool create_staging_buffer(OutputFrame& output, std::string* error);
   bool create_image_resources(OutputFrame& output, std::string* error);
+  bool create_solid_resources(OutputFrame& output, std::string* error);
   bool render_output(OutputFrame& output, std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;
@@ -74,6 +75,10 @@ class VulkanRenderer final {
   std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
   std::map<std::uint32_t, std::array<float, 4>> plugin_output_colors_;
   std::map<void*, std::array<float, 4>> plugin_surface_colors_;
+  std::vector<render::RenderCommand> plugin_rectangles_;
+  std::map<std::uint32_t, std::vector<render::RenderCommand>>
+      plugin_output_rectangles_;
+  std::map<void*, std::vector<render::RenderCommand>> plugin_surface_rectangles_;
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

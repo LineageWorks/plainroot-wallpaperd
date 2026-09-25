@@ -8,6 +8,7 @@ namespace lattice::render {
 
 enum class CommandType : std::uint32_t {
   clear_color = 1,
+  rectangle = 2,
 };
 
 struct RenderCommand {
@@ -15,6 +16,10 @@ struct RenderCommand {
   std::uint32_t output_global = 0;
   void* surface_handle = nullptr;
   std::array<float, 4> color{0.0F, 0.0F, 0.0F, 1.0F};
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
 };
 
 class RenderCommandList final {

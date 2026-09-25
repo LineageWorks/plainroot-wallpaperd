@@ -39,7 +39,8 @@ WallpaperSurfaceManager::~WallpaperSurfaceManager() {
 void* WallpaperSurfaceManager::create_plugin_surface(
     std::uint32_t output_global_name, const char* plugin_id, const char* view_id,
     std::uint32_t layer, std::uint32_t anchors, std::int32_t exclusive_zone,
-    std::uint32_t keyboard_interactivity) {
+    std::uint32_t keyboard_interactivity, std::uint32_t width,
+    std::uint32_t height) {
   if (outputs_.output_object(output_global_name) == nullptr ||
       plugin_id == nullptr || view_id == nullptr)
     return nullptr;
@@ -68,6 +69,7 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   }
   zwlr_layer_surface_v1_add_listener(state->layer_surface, &listener, state.get());
   zwlr_layer_surface_v1_set_anchor(state->layer_surface, anchors);
+  zwlr_layer_surface_v1_set_size(state->layer_surface, width, height);
   zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, exclusive_zone);
   const auto keyboard = keyboard_interactivity == 2
                             ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND

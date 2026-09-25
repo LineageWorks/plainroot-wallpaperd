@@ -18,9 +18,11 @@ state and its feature-specific behavior.
 
 View descriptors declare default layer-shell options: background, bottom, top,
 or overlay layer; top/right/bottom/left anchors; exclusive zone; and keyboard
-interactivity. A view receives an opaque surface handle through the host when
-it requests a surface for an output. The handle cannot be used to access
-private Wayland objects directly.
+interactivity, requested width, and requested height. A zero dimension asks
+the compositor to determine that dimension from the corresponding pair of
+anchors. A view receives an opaque surface handle through the host when it
+requests a surface for an output. The handle cannot be used to access private
+Wayland objects directly.
 
 Configured plugin surfaces are registered as independent Vulkan presentation
 targets. Render commands may target every output, one output by global ID, or a
@@ -100,11 +102,12 @@ Render callbacks emit backend-neutral commands into a host-owned command list.
 The initial command is `clear_color`; more commands will be added only through
 versioned command types. Plugins do not receive Vulkan handles or command
 buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
-outputs and plugin surfaces. Commands target an output global ID or an opaque
-surface handle; an output ID of `0` with no surface handle means all outputs,
-while a nonzero ID limits the command to one output. A surface handle takes
-precedence over output targeting. Image and geometry commands will be added
-through later versioned command types.
+outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
+rectangles. Commands target an output global ID or an opaque surface handle;
+an output ID of `0` with no surface handle means all outputs, while a nonzero
+ID limits the command to one output. A surface handle takes precedence over
+output targeting. Further image and geometry commands will be added through
+later versioned command types.
 
 ## Configuration
 

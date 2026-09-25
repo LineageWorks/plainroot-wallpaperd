@@ -57,10 +57,22 @@ int WaylandPluginHost::create_surface(const lattice_plugin_host_v1* host,
                             LATTICE_PLUGIN_ANCHOR_LEFT)) != 0 ||
       options->keyboard_interactivity > 2)
     return 0;
+  const bool horizontal_stretched =
+      (options->anchors & (LATTICE_PLUGIN_ANCHOR_LEFT |
+                           LATTICE_PLUGIN_ANCHOR_RIGHT)) ==
+      (LATTICE_PLUGIN_ANCHOR_LEFT | LATTICE_PLUGIN_ANCHOR_RIGHT);
+  const bool vertical_stretched =
+      (options->anchors & (LATTICE_PLUGIN_ANCHOR_TOP |
+                           LATTICE_PLUGIN_ANCHOR_BOTTOM)) ==
+      (LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_BOTTOM);
+  if ((options->width == 0 && !horizontal_stretched) ||
+      (options->height == 0 && !vertical_stretched))
+    return 0;
   auto* self = static_cast<WaylandPluginHost*>(host->user_data);
   surface->handle = self->surfaces_.create_plugin_surface(
       output_global, plugin_id, view_id, options->layer, options->anchors,
-      options->exclusive_zone, options->keyboard_interactivity);
+      options->exclusive_zone, options->keyboard_interactivity, options->width,
+      options->height);
   return surface->handle != nullptr;
 }
 

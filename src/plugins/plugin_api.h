@@ -49,6 +49,8 @@ typedef struct lattice_plugin_surface_options_v1 {
   uint32_t anchors;
   int32_t exclusive_zone;
   uint32_t keyboard_interactivity;
+  uint32_t width;
+  uint32_t height;
 } lattice_plugin_surface_options_v1;
 
 typedef struct lattice_plugin_frame_v1 {
@@ -59,6 +61,7 @@ typedef struct lattice_plugin_frame_v1 {
 
 enum {
   LATTICE_PLUGIN_RENDER_CLEAR_COLOR = 1u,
+  LATTICE_PLUGIN_RENDER_RECTANGLE = 2u,
 };
 
 typedef struct lattice_plugin_render_command_v1 {
@@ -67,6 +70,10 @@ typedef struct lattice_plugin_render_command_v1 {
   uint32_t output_global;
   void* surface_handle;
   float color[4];
+  float x;
+  float y;
+  float width;
+  float height;
 } lattice_plugin_render_command_v1;
 
 typedef struct lattice_plugin_render_context_v1 {
