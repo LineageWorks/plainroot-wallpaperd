@@ -10,6 +10,7 @@ namespace {
 
 int created_surfaces = 0;
 int destroyed_surfaces = 0;
+bool expected_sound_visualizer = false;
 
 std::uint32_t output_count(const lattice_plugin_host_v1*) { return 1; }
 
@@ -31,8 +32,10 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
                    const lattice_plugin_surface_options_v1* options,
                    lattice_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
-      options->layer != LATTICE_PLUGIN_LAYER_BACKGROUND || options->width != 480 ||
-      options->height != 80 || surface == nullptr)
+      options->layer != LATTICE_PLUGIN_LAYER_BACKGROUND ||
+      options->width != (expected_sound_visualizer ? 900u : 480u) ||
+      options->height != (expected_sound_visualizer ? 240u : 80u) ||
+      surface == nullptr)
     return 0;
   surface->handle = std::malloc(1);
   if (surface->handle != nullptr) ++created_surfaces;
@@ -49,16 +52,19 @@ void destroy_surface(const lattice_plugin_host_v1*, lattice_plugin_surface_v1* s
 }  // namespace
 
 int main(int argc, char** argv) {
-  assert(argc == 2);
+  assert(argc == 2 || argc == 3);
+  const bool sound_visualizer = argc == 3;
+  expected_sound_visualizer = sound_visualizer;
   lattice::plugins::PluginRegistry registry;
   std::string error;
   assert(registry.load(argv[1], &error));
   assert(error.empty());
   assert(registry.size() == 1);
-  const auto* module = registry.find("test-plugin");
+  const auto* module = registry.find(sound_visualizer ? "sound-visualizer" : "test-plugin");
   assert(module != nullptr);
   assert(module->descriptor().view_count == 1);
-  assert(std::string(module->descriptor().views[0].id) == "test-view");
+  assert(std::string(module->descriptor().views[0].id) ==
+         (sound_visualizer ? "bars" : "test-view"));
 
   const lattice_plugin_host_v1 host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
@@ -73,14 +79,26 @@ int main(int argc, char** argv) {
   assert(instance->configure({}, &error));
   assert(instance->create_views(&host, &error));
   assert(instance->view_count() == 1);
-  const lattice_plugin_frame_v1 frame = {sizeof(lattice_plugin_frame_v1), 42, 0.5};
+  double spectrum[48] = {};
+  for (std::size_t index = 0; index < 48; ++index)
+    spectrum[index] = static_cast<double>(index % 24) / 24.0;
+  const lattice_plugin_frame_v1 frame = {
+      sizeof(lattice_plugin_frame_v1), 42, 0.5,
+      sound_visualizer ? spectrum : nullptr, sound_visualizer ? 48u : 0u,
+      sound_visualizer ? 2u : 0u};
   assert(instance->update(frame, &error));
   lattice::render::RenderCommandList commands;
   assert(instance->render(frame, &commands, &error));
   assert(commands.commands().size() == 1);
-  assert(commands.commands()[0].type == lattice::render::CommandType::text);
-  assert(commands.commands()[0].text == "Lattice");
-  assert(commands.commands()[0].font_size == 24.0F);
+  if (sound_visualizer) {
+    assert(commands.commands()[0].type == lattice::render::CommandType::spectrum_bars);
+    assert(commands.commands()[0].bar_count == 24);
+    assert(commands.commands()[0].spectrum.size() == 24);
+  } else {
+    assert(commands.commands()[0].type == lattice::render::CommandType::text);
+    assert(commands.commands()[0].text == "Lattice");
+    assert(commands.commands()[0].font_size == 24.0F);
+  }
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);
@@ -110,6 +128,7 @@ int main(int argc, char** argv) {
   assert(error.find("view creation failed") != std::string::npos);
 
   assert(!registry.load(argv[1], &error));
-  assert(error == "duplicate plugin id: test-plugin");
+  assert(error == (sound_visualizer ? "duplicate plugin id: sound-visualizer"
+                                    : "duplicate plugin id: test-plugin"));
   return 0;
 }

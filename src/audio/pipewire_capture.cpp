@@ -40,6 +40,7 @@ bool PipeWireCapture::start(std::string* error) {
   for (auto& snapshot : snapshots_) {
     snapshot.waveform.assign(waveform_samples, 0.0F);
     snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
+    snapshot.spectrum_channels = analyzer_.channels();
   }
   published_snapshot_.store(0, std::memory_order_release);
   sequence_ = 0;
@@ -263,6 +264,8 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
   negotiated_channels_ = format.channels;
   for (auto& snapshot : snapshots_)
     snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
+  for (auto& snapshot : snapshots_)
+    snapshot.spectrum_channels = analyzer_.channels();
   if (debug_)
     std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
                  negotiated_rate_, negotiated_channels_);

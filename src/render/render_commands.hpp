@@ -11,6 +11,7 @@ enum class CommandType : std::uint32_t {
   clear_color = 1,
   rectangle = 2,
   text = 3,
+  spectrum_bars = 4,
 };
 
 struct RenderCommand {
@@ -29,6 +30,11 @@ struct RenderCommand {
   float clip_y = 0.0F;
   float clip_width = 0.0F;
   float clip_height = 0.0F;
+  std::uint32_t bar_count = 0;
+  std::uint32_t bar_channel = 0;
+  float bar_gap = 0.0F;
+  float corner_radius = 0.0F;
+  std::vector<double> spectrum;
 };
 
 class RenderCommandList final {

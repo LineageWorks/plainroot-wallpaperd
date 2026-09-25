@@ -7,7 +7,8 @@ namespace lattice::render {
 
 bool RenderCommandList::emit(const RenderCommand& command) {
   if (command.type != CommandType::clear_color &&
-      command.type != CommandType::rectangle && command.type != CommandType::text)
+      command.type != CommandType::rectangle && command.type != CommandType::text &&
+      command.type != CommandType::spectrum_bars)
     return false;
   if (!std::all_of(command.color.begin(), command.color.end(),
                   [](float value) {
@@ -18,6 +19,14 @@ bool RenderCommandList::emit(const RenderCommand& command) {
       (!std::isfinite(command.x) || !std::isfinite(command.y) ||
        !std::isfinite(command.width) || !std::isfinite(command.height) ||
        command.width <= 0.0F || command.height <= 0.0F))
+    return false;
+  if (command.type == CommandType::spectrum_bars &&
+      (!std::isfinite(command.x) || !std::isfinite(command.y) ||
+       !std::isfinite(command.width) || !std::isfinite(command.height) ||
+       command.width <= 0.0F || command.height <= 0.0F ||
+       command.bar_count == 0 || command.spectrum.size() < command.bar_count ||
+       !std::isfinite(command.bar_gap) || command.bar_gap < 0.0F ||
+       !std::isfinite(command.corner_radius) || command.corner_radius < 0.0F))
     return false;
   if (command.type == CommandType::text &&
       (command.text.empty() || command.text.size() > 4096 ||

@@ -57,12 +57,16 @@ typedef struct lattice_plugin_frame_v1 {
   uint32_t struct_size;
   uint64_t timestamp_ns;
   double audio_level;
+  const double* spectrum;
+  uint32_t spectrum_count;
+  uint32_t spectrum_channels;
 } lattice_plugin_frame_v1;
 
 enum {
   LATTICE_PLUGIN_RENDER_CLEAR_COLOR = 1u,
   LATTICE_PLUGIN_RENDER_RECTANGLE = 2u,
   LATTICE_PLUGIN_RENDER_TEXT = 3u,
+  LATTICE_PLUGIN_RENDER_SPECTRUM_BARS = 4u,
 };
 
 typedef struct lattice_plugin_render_command_v1 {
@@ -84,6 +88,12 @@ typedef struct lattice_plugin_render_command_v1 {
   float clip_y;
   float clip_width;
   float clip_height;
+  uint32_t bar_count;
+  uint32_t bar_channel;
+  float bar_gap;
+  float corner_radius;
+  const double* spectrum;
+  uint32_t spectrum_count;
 } lattice_plugin_render_command_v1;
 
 typedef struct lattice_plugin_render_context_v1 {

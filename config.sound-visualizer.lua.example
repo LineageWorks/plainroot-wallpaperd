@@ -1,0 +1,23 @@
+-- Audio-reactive bars example. The plugin receives the Cava spectrum produced
+-- by lattice-wallpaperd's required PipeWire audio path.
+return {
+  default = {
+    image = false,
+    background = { r = 0.015, g = 0.02, b = 0.04, a = 1.0 },
+  },
+  plugins = {
+    {
+      path = "builddir/liblattice-sound-visualizer.so",
+      settings = {
+        output = "HDMI-A-1",
+        bar_count = 24,
+        gap = 4,
+        corner_radius = 6,
+        color_r = 0.25,
+        color_g = 0.8,
+        color_b = 1.0,
+        color_a = 1.0,
+      },
+    },
+  },
+}

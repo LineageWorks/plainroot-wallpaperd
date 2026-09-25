@@ -143,13 +143,20 @@ The debug output should show the plugin surface being created, configured,
 rendered, and destroyed. This example uses the example module produced in
 `builddir` and is intended for development validation only.
 
-The plugin render ABI currently supports solid colors, rectangles, and text.
+The plugin render ABI currently supports solid colors, rectangles, text, and
+batched Cava spectrum bars. The bars are expanded by the Vulkan renderer into
+rounded bars, keeping the plugin-side command list compact.
 Text is shaped with HarfBuzz, rasterized through a configured font chain, and
 kept in a persistent glyph cache before being emitted as alpha-covered
 rectangles backed by a shared GPU glyph atlas. Missing glyphs fall back to the
 next configured font. New glyphs are uploaded only when they first appear.
 Rectangle and text commands retain plugin emission order for predictable
-layering.
+layering. A complete audio visualizer example is available in
+`config.sound-visualizer.lua.example`; after building, validate it with:
+
+```sh
+./builddir/lattice-wallpaperd --check-config config.sound-visualizer.lua.example
+```
 
 Text command coordinates use output pixel space with a bottom-origin `y`: `x`
 is the left edge and `y` is the bottom of the line box.

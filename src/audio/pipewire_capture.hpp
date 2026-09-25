@@ -23,6 +23,7 @@ namespace lattice::audio {
 struct AudioSnapshot {
   std::vector<float> waveform;
   std::vector<double> spectrum;
+  std::uint32_t spectrum_channels = 0;
   std::uint64_t sequence = 0;
   std::uint64_t timestamp_ns = 0;
   bool silent = true;

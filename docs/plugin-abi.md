@@ -93,17 +93,21 @@ creation returns an opaque handle, and render services use small typed command
 interfaces so the ABI can remain stable while the graphics implementation
 evolves.
 
-On each scheduled frame, the host sends a timestamp and normalized audio level
-to every view. The view receives an update callback followed by a render
-callback. Rendering failure aborts the frame with a plugin-specific error;
-plugin code does not control the host's Wayland dispatch or frame pacing.
+On each scheduled frame, the host sends a timestamp, normalized audio level,
+and a borrowed Cava spectrum snapshot to every view. The spectrum pointer is
+valid for the duration of the update/render cycle, and its count and channel
+count are supplied in the frame structure. The view receives an update callback
+followed by a render callback. Rendering failure aborts the frame with a
+plugin-specific error; plugin code does not control the host's Wayland dispatch
+or frame pacing.
 
 Render callbacks emit backend-neutral commands into a host-owned command list.
-The initial command is `clear_color`; more commands will be added only through
-versioned command types. Plugins do not receive Vulkan handles or command
+The initial commands include `clear_color`, `rectangle`, `text`, and the
+batched `spectrum_bars` command. Plugins do not receive Vulkan handles or command
 buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
 outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
-rectangles, and `text` for UTF-8 text positioned in pixel space. Text uses the
+rectangles, `text` for UTF-8 text positioned in pixel space, and
+`spectrum_bars` for bounded Cava bins with renderer-side bar geometry. Text uses the
 output's bottom-origin pixel space: `x` is the left edge and `y` is the bottom
 of the line box. The initial text implementation uses a host-side FreeType
 rasterizer with HarfBuzz shaping

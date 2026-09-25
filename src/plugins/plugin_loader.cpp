@@ -77,14 +77,17 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
       command->struct_size < required_command_size ||
       (command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR &&
        command->type != LATTICE_PLUGIN_RENDER_RECTANGLE &&
-       command->type != LATTICE_PLUGIN_RENDER_TEXT))
+       command->type != LATTICE_PLUGIN_RENDER_TEXT &&
+       command->type != LATTICE_PLUGIN_RENDER_SPECTRUM_BARS))
     return 0;
   lattice::render::RenderCommand translated;
   translated.type = command->type == LATTICE_PLUGIN_RENDER_CLEAR_COLOR
                         ? lattice::render::CommandType::clear_color
                         : command->type == LATTICE_PLUGIN_RENDER_RECTANGLE
                               ? lattice::render::CommandType::rectangle
-                              : lattice::render::CommandType::text;
+                              : command->type == LATTICE_PLUGIN_RENDER_TEXT
+                                    ? lattice::render::CommandType::text
+                                    : lattice::render::CommandType::spectrum_bars;
   translated.output_global = command->output_global;
   translated.surface_handle = command->surface_handle;
   for (std::size_t index = 0; index < translated.color.size(); ++index)
@@ -101,6 +104,18 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
     translated.clip_y = command->clip_y;
     translated.clip_width = command->clip_width;
     translated.clip_height = command->clip_height;
+  }
+  const std::size_t bars_size =
+      offsetof(lattice_plugin_render_command_v1, spectrum_count) + sizeof(uint32_t);
+  if (translated.type == lattice::render::CommandType::spectrum_bars &&
+      command->struct_size >= bars_size && command->spectrum != nullptr &&
+      command->bar_count > 0 && command->spectrum_count >= command->bar_count) {
+    translated.bar_count = command->bar_count;
+    translated.bar_channel = command->bar_channel;
+    translated.bar_gap = command->bar_gap;
+    translated.corner_radius = command->corner_radius;
+    translated.spectrum.assign(command->spectrum,
+                               command->spectrum + command->bar_count);
   }
   auto* commands = static_cast<lattice::render::RenderCommandList*>(
       context->user_data);

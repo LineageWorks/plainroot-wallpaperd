@@ -167,7 +167,10 @@ bool render_command_equal(const render::RenderCommand& left,
          left.height == right.height && left.text == right.text &&
          left.font_size == right.font_size && left.has_clip == right.has_clip &&
          left.clip_x == right.clip_x && left.clip_y == right.clip_y &&
-         left.clip_width == right.clip_width && left.clip_height == right.clip_height;
+         left.clip_width == right.clip_width && left.clip_height == right.clip_height &&
+         left.bar_count == right.bar_count && left.bar_channel == right.bar_channel &&
+         left.bar_gap == right.bar_gap && left.corner_radius == right.corner_radius &&
+         left.spectrum == right.spectrum;
 }
 
 bool render_commands_equal(const std::vector<render::RenderCommand>& left,
@@ -290,7 +293,8 @@ void VulkanRenderer::update_plugin_commands(
       continue;
     }
     if (command.type != render::CommandType::rectangle &&
-        command.type != render::CommandType::text)
+        command.type != render::CommandType::text &&
+        command.type != render::CommandType::spectrum_bars)
       continue;
     plugin_commands_.push_back(std::move(prepared));
   }
@@ -1035,7 +1039,7 @@ bool VulkanRenderer::create_solid_resources(OutputFrame& output,
   VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   VkPushConstantRange push_constants{};
   push_constants.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-  push_constants.size = sizeof(float) * 8;
+  push_constants.size = sizeof(float) * 12;
   layout_info.pushConstantRangeCount = 1;
   layout_info.pPushConstantRanges = &push_constants;
   result = vkCreatePipelineLayout(device_, &layout_info, nullptr,
@@ -1720,14 +1724,44 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                           static_cast<float>(output.extent.width);
       const float height = 2.0F * command.height /
                            static_cast<float>(output.extent.height);
-      const float rectangle[8] = {x, y, width, height, command.color[0],
-                                  command.color[1], command.color[2],
-                                  command.color[3]};
+      const float radius = std::min(command.corner_radius,
+                                    0.5F * std::min(command.width, command.height));
+      const float rectangle[12] = {
+          x, y, width, height, command.color[0], command.color[1],
+          command.color[2], command.color[3],
+          command.width > 0.0F ? radius / command.width : 0.0F,
+          command.height > 0.0F ? radius / command.height : 0.0F, 0.0F, 0.0F};
       vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                          0, sizeof(rectangle), rectangle);
       vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
+    };
+    const auto draw_spectrum_bars = [&](const render::RenderCommand& command) {
+      if (command.bar_count == 0 || command.spectrum.size() < command.bar_count) return;
+      const float usable_width = command.width - command.bar_gap *
+          static_cast<float>(command.bar_count - 1);
+      const float bar_width = usable_width / static_cast<float>(command.bar_count);
+      if (bar_width <= 0.0F) return;
+      for (std::uint32_t index = 0; index < command.bar_count; ++index) {
+        const double value = std::clamp(command.spectrum[index], 0.0, 1.0);
+        render::RenderCommand bar;
+        bar.type = render::CommandType::rectangle;
+        bar.output_global = command.output_global;
+        bar.surface_handle = command.surface_handle;
+        bar.color = command.color;
+        bar.x = command.x + static_cast<float>(index) * (bar_width + command.bar_gap);
+        bar.height = std::max(1.0F, command.height * static_cast<float>(value));
+        bar.y = command.y + command.height - bar.height;
+        bar.width = bar_width;
+        bar.corner_radius = command.corner_radius;
+        bar.has_clip = command.has_clip;
+        bar.clip_x = command.clip_x;
+        bar.clip_y = command.clip_y;
+        bar.clip_width = command.clip_width;
+        bar.clip_height = command.clip_height;
+        draw_rectangle(bar);
+      }
     };
     const auto draw_target_commands = [&](bool draw_rectangles) {
       for (const auto& prepared : plugin_commands_) {
@@ -1737,6 +1771,8 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
           continue;
         if (command.type == render::CommandType::rectangle) {
           if (draw_rectangles) draw_rectangle(command);
+        } else if (command.type == render::CommandType::spectrum_bars) {
+          if (draw_rectangles) draw_spectrum_bars(command);
         } else if (command.type == render::CommandType::text) {
           draw_text_quads(prepared.text_quads);
         }
@@ -1770,9 +1806,9 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                                          ? output_color->second
                                          : plugin_clear_color_valid_ ? plugin_clear_color_
                                                                       : output.clear_color;
-      const float base_rect[8] = {
+      const float base_rect[12] = {
           -1.0F, -1.0F, 2.0F, 2.0F, base_color[0], base_color[1],
-          base_color[2], base_color[3]};
+          base_color[2], base_color[3], 0.0F, 0.0F, 0.0F, 0.0F};
       vkCmdPushConstants(output.command_buffer, output.solid_pipeline_layout,
                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                          0, sizeof(base_rect), base_rect);

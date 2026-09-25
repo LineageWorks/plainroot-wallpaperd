@@ -133,6 +133,13 @@ example_plugin = shared_module(
   install: false,
 )
 
+sound_visualizer_plugin = shared_module(
+  'lattice-sound-visualizer',
+  'examples/sound_visualizer.c',
+  include_directories: include_directories('src'),
+  install: false,
+)
+
 plugin_loader_tests = executable(
   'lattice-wallpaperd-plugin-loader-tests',
   ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp',
@@ -141,6 +148,8 @@ plugin_loader_tests = executable(
 )
 
 test('plugin loader', plugin_loader_tests, args: [example_plugin.full_path()])
+test('sound visualizer plugin loader', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer'])
 
 test('example configuration validation', wallpaperd,
      args: ['--check-config', files('config.plugin-test.lua.example')])
