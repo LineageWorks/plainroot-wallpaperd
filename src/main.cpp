@@ -169,10 +169,10 @@ int run_renderer(bool continuous, bool debug,
     }
     const bool output_changed = outputs.revision() != output_revision;
     const bool surface_changed = surfaces.revision() != surface_revision;
-    debug_log(debug, "Wayland event received: output revision %llu, surface revision %llu",
+    if (!output_changed && !surface_changed) continue;
+    debug_log(debug, "Wayland lifecycle change: output revision %llu, surface revision %llu",
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
-    if (!output_changed && !surface_changed) continue;
     debug_log(debug, "rebuilding wallpaper resources after lifecycle change");
     renderer.shutdown();
     if (!surfaces.sync(&error) || !load_images() ||
