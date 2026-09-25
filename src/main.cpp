@@ -560,11 +560,16 @@ int run_renderer(bool continuous, bool debug, bool headless,
   }
   std::uint64_t output_revision = outputs.revision();
   std::uint64_t surface_revision = surfaces.revision();
+  std::uint64_t rendered_audio_sequence = 0;
   std::map<std::uint32_t, std::string> known_outputs;
   for (const auto& [global_name, output] : outputs.outputs())
     known_outputs.emplace(global_name, output.name);
   do {
-    if (!continuous || surfaces.ready_for_frame()) {
+    bool audio_update_ready = false;
+    if (audio_capture)
+      audio_update_ready =
+          audio_capture->latest_snapshot().sequence != rendered_audio_sequence;
+    if (!continuous || surfaces.ready_for_frame() || audio_update_ready) {
       lattice_plugin_frame_v1 plugin_frame{
           sizeof(lattice_plugin_frame_v1),
           static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -572,6 +577,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
           0.0, nullptr, 0, 0};
       if (audio_capture) {
         const auto snapshot = audio_capture->latest_snapshot();
+        rendered_audio_sequence = snapshot.sequence;
         static auto last_spectrum_debug = std::chrono::steady_clock::time_point{};
         const auto now = std::chrono::steady_clock::now();
         if (debug && now - last_spectrum_debug >= std::chrono::seconds(1)) {
