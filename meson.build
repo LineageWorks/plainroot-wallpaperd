@@ -10,6 +10,9 @@ project(
   ],
 )
 
+cc = meson.get_compiler('cpp')
+dl_dep = cc.find_library('dl', required: false)
+
 wayland_dep = dependency('wayland-client', version: '>= 1.22')
 vulkan_dep = dependency('vulkan', version: '>= 1.2')
 pipewire_dep = dependency('libpipewire-0.3', version: '>= 0.3')
@@ -61,6 +64,7 @@ wallpaperd = executable(
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
     'src/graphics/vulkan_renderer.cpp',
+    'src/plugins/plugin_loader.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
@@ -70,7 +74,7 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep],
+                 png_dep, jpeg_dep, dl_dep],
   install: true,
 )
 
@@ -90,3 +94,18 @@ scene_tests = executable(
 )
 
 test('scene effects', scene_tests)
+
+test_plugin = shared_module(
+  'lattice-test-plugin',
+  'tests/test_plugin.c',
+  include_directories: include_directories('src'),
+  install: false,
+)
+
+plugin_loader_tests = executable(
+  'lattice-wallpaperd-plugin-loader-tests',
+  ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp'],
+  dependencies: [dl_dep],
+)
+
+test('plugin loader', plugin_loader_tests, args: [test_plugin.full_path()])

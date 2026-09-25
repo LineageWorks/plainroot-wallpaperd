@@ -1,0 +1,31 @@
+#include "../src/plugins/plugin_api.h"
+
+#include <stdlib.h>
+
+static void* create_instance(const lattice_plugin_host_v1* host) {
+  (void)host;
+  return malloc(1);
+}
+
+static void destroy_instance(void* instance) {
+  free(instance);
+}
+
+static const lattice_plugin_view_v1 views[] = {
+    {sizeof(lattice_plugin_view_v1), "test-view", 0},
+};
+
+static const lattice_plugin_descriptor_v1 descriptor = {
+    LATTICE_PLUGIN_ABI_VERSION,
+    sizeof(lattice_plugin_descriptor_v1),
+    "test-plugin",
+    "Lattice test plugin",
+    1,
+    views,
+    create_instance,
+    destroy_instance,
+};
+
+const lattice_plugin_descriptor_v1* lattice_plugin_query_v1(void) {
+  return &descriptor;
+}

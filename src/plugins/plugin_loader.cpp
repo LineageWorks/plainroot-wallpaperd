@@ -1,0 +1,149 @@
+#include "plugin_loader.hpp"
+
+#include <dlfcn.h>
+
+#include <cstddef>
+#include <cstring>
+#include <string>
+#include <utility>
+
+namespace lattice::plugins {
+
+namespace {
+
+constexpr std::size_t descriptor_required_size =
+    offsetof(lattice_plugin_descriptor_v1, destroy) + sizeof(void*);
+constexpr std::size_t view_required_size =
+    offsetof(lattice_plugin_view_v1, capabilities) + sizeof(uint32_t);
+
+bool nonempty(const char* value) {
+  return value != nullptr && value[0] != '\0';
+}
+
+bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
+                         std::string* error) {
+  if (descriptor == nullptr) {
+    if (error != nullptr) *error = "plugin query returned a null descriptor";
+    return false;
+  }
+  if (descriptor->abi_version != LATTICE_PLUGIN_ABI_VERSION) {
+    if (error != nullptr) *error = "plugin ABI version is unsupported";
+    return false;
+  }
+  if (descriptor->struct_size < descriptor_required_size) {
+    if (error != nullptr) *error = "plugin descriptor is truncated";
+    return false;
+  }
+  if (!nonempty(descriptor->id) || !nonempty(descriptor->name)) {
+    if (error != nullptr) *error = "plugin descriptor requires id and name";
+    return false;
+  }
+  if (descriptor->view_count != 0 && descriptor->views == nullptr) {
+    if (error != nullptr) *error = "plugin views are missing";
+    return false;
+  }
+  if (descriptor->create == nullptr || descriptor->destroy == nullptr) {
+    if (error != nullptr) *error = "plugin create and destroy callbacks are required";
+    return false;
+  }
+  for (uint32_t index = 0; index < descriptor->view_count; ++index) {
+    const auto& view = descriptor->views[index];
+    if (view.struct_size < view_required_size || !nonempty(view.id)) {
+      if (error != nullptr) *error = "plugin view descriptor is invalid";
+      return false;
+    }
+    for (uint32_t previous = 0; previous < index; ++previous) {
+      if (std::strcmp(view.id, descriptor->views[previous].id) == 0) {
+        if (error != nullptr) *error = "plugin view IDs must be unique";
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
+PluginModule::PluginModule(void* handle, std::string path,
+                           const lattice_plugin_descriptor_v1* descriptor)
+    : handle_(handle), path_(std::move(path)), descriptor_(descriptor) {}
+
+PluginModule::PluginModule(PluginModule&& other) noexcept
+    : handle_(other.handle_), path_(std::move(other.path_)),
+      descriptor_(other.descriptor_) {
+  other.handle_ = nullptr;
+  other.descriptor_ = nullptr;
+}
+
+PluginModule& PluginModule::operator=(PluginModule&& other) noexcept {
+  if (this == &other) return *this;
+  close();
+  handle_ = other.handle_;
+  path_ = std::move(other.path_);
+  descriptor_ = other.descriptor_;
+  other.handle_ = nullptr;
+  other.descriptor_ = nullptr;
+  return *this;
+}
+
+PluginModule::~PluginModule() { close(); }
+
+void PluginModule::close() {
+  if (handle_ != nullptr) dlclose(handle_);
+  handle_ = nullptr;
+  descriptor_ = nullptr;
+}
+
+std::unique_ptr<PluginModule> PluginModule::load(const std::string& path,
+                                                 std::string* error) {
+  void* handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (handle == nullptr) {
+    if (error != nullptr) *error = dlerror();
+    return nullptr;
+  }
+  dlerror();
+  auto query = reinterpret_cast<lattice_plugin_query_v1_fn>(
+      dlsym(handle, "lattice_plugin_query_v1"));
+  const char* symbol_error = dlerror();
+  if (symbol_error != nullptr || query == nullptr) {
+    if (error != nullptr)
+      *error = symbol_error != nullptr ? symbol_error : "plugin query symbol is missing";
+    dlclose(handle);
+    return nullptr;
+  }
+  const auto* descriptor = query();
+  if (!validate_descriptor(descriptor, error)) {
+    dlclose(handle);
+    return nullptr;
+  }
+  return std::unique_ptr<PluginModule>(
+      new PluginModule(handle, path, descriptor));
+}
+
+void* PluginModule::create(std::string* error) const {
+  void* instance = descriptor_->create(nullptr);
+  if (instance == nullptr && error != nullptr)
+    *error = std::string("plugin instance creation failed for ") + descriptor_->id;
+  return instance;
+}
+
+bool PluginRegistry::load(const std::string& path, std::string* error) {
+  auto module = PluginModule::load(path, error);
+  if (module == nullptr) return false;
+  if (find(module->descriptor().id) != nullptr) {
+    if (error != nullptr)
+      *error = "duplicate plugin id: " + std::string(module->descriptor().id);
+    return false;
+  }
+  modules_.push_back(std::move(module));
+  return true;
+}
+
+const PluginModule* PluginRegistry::find(const std::string& id) const {
+  for (const auto& module : modules_) {
+    if (module->descriptor().id == id) return module.get();
+  }
+  return nullptr;
+}
+
+}  // namespace lattice::plugins
