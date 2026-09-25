@@ -1761,7 +1761,12 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
         bar.type = render::CommandType::rectangle;
         bar.output_global = command.output_global;
         bar.surface_handle = command.surface_handle;
+        // Match the legacy visualizer's amplitude-based gradient: quiet bars
+        // are deep blue and energetic bars become brighter cyan.
         bar.color = command.color;
+        bar.color[0] *= 0.18F + 0.72F * static_cast<float>(value);
+        bar.color[1] *= 0.35F + 0.45F * static_cast<float>(value);
+        bar.color[2] *= 1.0F - static_cast<float>(value);
         bar.x = command.x + static_cast<float>(index) * (bar_width + command.bar_gap);
         bar.height = std::max(3.0F, command.height * static_cast<float>(value));
         bar.y = command.y + command.height - bar.height;
