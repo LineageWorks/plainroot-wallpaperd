@@ -32,7 +32,7 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
                    const lattice_plugin_surface_options_v1* options,
                    lattice_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
-      options->layer != (expected_sound_visualizer ? LATTICE_PLUGIN_LAYER_TOP
+      options->layer != (expected_sound_visualizer ? LATTICE_PLUGIN_LAYER_BACKGROUND
                                                     : LATTICE_PLUGIN_LAYER_BACKGROUND) ||
       options->width != (expected_sound_visualizer ? 0u : 480u) ||
       options->height != (expected_sound_visualizer ? 0u : 80u) ||
