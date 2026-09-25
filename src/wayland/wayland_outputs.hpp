@@ -6,8 +6,10 @@
 #include <string>
 
 struct wl_display;
+struct wl_compositor;
 struct wl_output;
 struct wl_registry;
+struct zwlr_layer_shell_v1;
 
 namespace lattice::wayland {
 
@@ -39,6 +41,10 @@ class OutputManager final {
   bool roundtrip(std::string* error);
 
   const std::map<std::uint32_t, OutputInfo>& outputs() const { return outputs_; }
+  wl_display* display() const { return display_; }
+  wl_compositor* compositor() const { return compositor_; }
+  zwlr_layer_shell_v1* layer_shell() const { return layer_shell_; }
+  wl_output* output_object(std::uint32_t global_name) const;
 
  private:
   struct OutputState;
@@ -67,6 +73,8 @@ class OutputManager final {
 
   wl_display* display_ = nullptr;
   wl_registry* registry_ = nullptr;
+  wl_compositor* compositor_ = nullptr;
+  zwlr_layer_shell_v1* layer_shell_ = nullptr;
   std::map<std::uint32_t, std::unique_ptr<OutputState>> states_;
   std::map<std::uint32_t, OutputInfo> outputs_;
 };

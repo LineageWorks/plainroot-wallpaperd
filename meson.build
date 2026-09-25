@@ -1,10 +1,11 @@
 project(
   'lattice-wallpaperd',
-  'cpp',
+  ['c', 'cpp'],
   version: '0.1.0',
   meson_version: '>= 1.3.0',
   default_options: [
     'warning_level=3',
+    'c_std=c11',
     'cpp_std=c++23',
   ],
 )
@@ -23,11 +24,40 @@ lua_dep = dependency(
   not_found_message: 'Lua 5.4 development files are required for lattice-wallpaperd',
 )
 
+wayland_scanner = find_program('wayland-scanner')
+wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
+xdg_shell_xml = files(
+  wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
+)
+layer_shell_xml = files('protocols/wlr-layer-shell-unstable-v1.xml')
+xdg_shell_code = custom_target(
+  'xdg-shell-private-code',
+  input: xdg_shell_xml,
+  output: 'xdg-shell-protocol.c',
+  command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
+)
+layer_shell_header = custom_target(
+  'layer-shell-client-header',
+  input: layer_shell_xml,
+  output: 'wlr-layer-shell-unstable-v1-client-protocol.h',
+  command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'],
+)
+layer_shell_code = custom_target(
+  'layer-shell-private-code',
+  input: layer_shell_xml,
+  output: 'wlr-layer-shell-unstable-v1-protocol.c',
+  command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
+)
+
 wallpaperd = executable(
   'lattice-wallpaperd',
   [
     'src/main.cpp',
     'src/wayland/wayland_outputs.cpp',
+    'src/wayland/wallpaper_surfaces.cpp',
+    xdg_shell_code,
+    layer_shell_header,
+    layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep],
   install: true,

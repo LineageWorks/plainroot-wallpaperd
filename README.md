@@ -13,6 +13,7 @@ extracted for later applications.
 - Vulkan development files
 - PipeWire 0.3 development files
 - Cava development files
+- Wayland protocols development files
 
 Cava is a required dependency, not an optional feature.
 
@@ -32,3 +33,12 @@ When a Wayland session is available, output discovery can be inspected with:
 ```sh
 ./builddir/lattice-wallpaperd --list-outputs
 ```
+
+Layer-shell surface creation can be checked with:
+
+```sh
+./builddir/lattice-wallpaperd --create-surfaces
+```
+
+The initial surfaces are configured on the background layer but do not yet
+contain Vulkan content. Rendering content is the next implementation phase.

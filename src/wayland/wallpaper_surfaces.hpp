@@ -1,0 +1,48 @@
+#pragma once
+
+#include "wayland_outputs.hpp"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+
+struct zwlr_layer_surface_v1;
+struct wl_surface;
+
+namespace lattice::wayland {
+
+struct WallpaperSurfaceInfo {
+  std::uint32_t output_global_name = 0;
+  std::uint32_t width = 0;
+  std::uint32_t height = 0;
+  bool configured = false;
+  bool closed = false;
+};
+
+class WallpaperSurfaceManager final {
+ public:
+  explicit WallpaperSurfaceManager(OutputManager& outputs);
+  WallpaperSurfaceManager(const WallpaperSurfaceManager&) = delete;
+  WallpaperSurfaceManager& operator=(const WallpaperSurfaceManager&) = delete;
+  ~WallpaperSurfaceManager();
+
+  bool create_for_all_outputs(std::string* error);
+  const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
+    return surfaces_;
+  }
+
+ private:
+  struct SurfaceState;
+
+  static void configure(void* data, zwlr_layer_surface_v1* surface,
+                        std::uint32_t serial, std::uint32_t width,
+                        std::uint32_t height);
+  static void closed(void* data, zwlr_layer_surface_v1* surface);
+
+  OutputManager& outputs_;
+  std::map<std::uint32_t, std::unique_ptr<SurfaceState>> states_;
+  std::map<std::uint32_t, WallpaperSurfaceInfo> surfaces_;
+};
+
+}  // namespace lattice::wayland

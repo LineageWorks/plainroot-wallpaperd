@@ -4,6 +4,7 @@
 #include <wayland-client-core.h>
 
 #include "wayland/wayland_outputs.hpp"
+#include "wayland/wallpaper_surfaces.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -71,6 +72,27 @@ int list_outputs() {
   return 0;
 }
 
+int create_wallpaper_surfaces() {
+  lattice::wayland::OutputManager outputs;
+  std::string error;
+  if (!outputs.initialize(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+
+  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  if (!surfaces.create_for_all_outputs(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+
+  for (const auto& [global_name, surface] : surfaces.surfaces()) {
+    std::printf("surface for output %u configured at %ux%u\n", global_name,
+                surface.width, surface.height);
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -87,7 +109,11 @@ int main(int argc, char** argv) {
     return list_outputs();
   }
 
+  if (argc > 1 && std::strcmp(argv[1], "--create-surfaces") == 0) {
+    return create_wallpaper_surfaces();
+  }
+
   std::puts("lattice-wallpaperd: implementation not started");
-  std::puts("use --check-dependencies or --list-outputs to inspect the runtime");
+  std::puts("use --check-dependencies, --list-outputs, or --create-surfaces");
   return 0;
 }

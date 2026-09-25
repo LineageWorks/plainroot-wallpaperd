@@ -1,6 +1,7 @@
 #include "wayland_outputs.hpp"
 
 #include <wayland-client-protocol.h>
+#include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -25,6 +26,14 @@ OutputManager::OutputManager() = default;
 OutputManager::~OutputManager() {
   states_.clear();
   outputs_.clear();
+  if (layer_shell_ != nullptr) {
+    zwlr_layer_shell_v1_destroy(layer_shell_);
+    layer_shell_ = nullptr;
+  }
+  if (compositor_ != nullptr) {
+    wl_compositor_destroy(compositor_);
+    compositor_ = nullptr;
+  }
   if (registry_ != nullptr) {
     wl_registry_destroy(registry_);
     registry_ = nullptr;
@@ -33,6 +42,11 @@ OutputManager::~OutputManager() {
     wl_display_disconnect(display_);
     display_ = nullptr;
   }
+}
+
+wl_output* OutputManager::output_object(std::uint32_t global_name) const {
+  const auto it = states_.find(global_name);
+  return it == states_.end() ? nullptr : it->second->object;
 }
 
 bool OutputManager::initialize(std::string* error) {
@@ -78,6 +92,16 @@ void OutputManager::registry_global(void* data, wl_registry* registry,
                                     std::uint32_t name, const char* interface,
                                     std::uint32_t version) {
   auto* manager = static_cast<OutputManager*>(data);
+  if (std::strcmp(interface, wl_compositor_interface.name) == 0) {
+    manager->compositor_ = static_cast<wl_compositor*>(wl_registry_bind(
+        registry, name, &wl_compositor_interface, std::min(version, 6u)));
+    return;
+  }
+  if (std::strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
+    manager->layer_shell_ = static_cast<zwlr_layer_shell_v1*>(wl_registry_bind(
+        registry, name, &zwlr_layer_shell_v1_interface, std::min(version, 4u)));
+    return;
+  }
   if (std::strcmp(interface, wl_output_interface.name) != 0) return;
 
   static const wl_output_listener output_listener = {
