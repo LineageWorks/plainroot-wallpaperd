@@ -60,6 +60,36 @@ bool read_settings(lua_State* lua, int table_index,
   }
   lua_pop(lua, 1);
 
+  lua_getfield(lua, table_index, "audio_reactive");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_isboolean(lua, -1)) {
+      if (error != nullptr)
+        *error = context + ".audio_reactive must be a boolean";
+      lua_pop(lua, 1);
+      return false;
+    }
+    settings->audio_reactive = lua_toboolean(lua, -1) != 0;
+  }
+  lua_pop(lua, 1);
+
+  lua_getfield(lua, table_index, "audio_gain");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_isnumber(lua, -1)) {
+      if (error != nullptr) *error = context + ".audio_gain must be a number";
+      lua_pop(lua, 1);
+      return false;
+    }
+    const double gain = lua_tonumber(lua, -1);
+    if (!std::isfinite(gain) || gain < 0.0 || gain > 10.0) {
+      if (error != nullptr)
+        *error = context + ".audio_gain must be finite and between 0 and 10";
+      lua_pop(lua, 1);
+      return false;
+    }
+    settings->audio_gain = static_cast<float>(gain);
+  }
+  lua_pop(lua, 1);
+
   lua_getfield(lua, table_index, "image");
   if (!lua_isnil(lua, -1)) {
     if (!lua_isstring(lua, -1)) {

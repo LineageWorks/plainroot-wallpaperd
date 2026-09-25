@@ -122,11 +122,18 @@ and present it on every output. Absolute paths can point directly into the
 system wallpaper directory; relative paths are resolved from the configuration
 file:
 
+Solid-color backgrounds can react to the Cava spectrum by enabling
+`audio_reactive`; `audio_gain` controls the brightness response from 0 to 10.
+This first effect applies to color backgrounds and leaves image wallpapers
+unchanged:
+
 ```lua
 return {
 default = {
   image = "/usr/share/backgrounds/wallpaper.png",
   background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
+  audio_reactive = true,
+  audio_gain = 1.0,
 },
 outputs = {
   ["eDP-1"] = { image = "/usr/share/backgrounds/laptop.png" },

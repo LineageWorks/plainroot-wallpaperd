@@ -2,6 +2,8 @@ return {
   -- System wallpapers are stored under /usr/share/backgrounds.
   default = {
     image = "/usr/share/backgrounds/wallpaper.png",
+    audio_reactive = false,
+    audio_gain = 1.0,
     background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
   },
   outputs = {

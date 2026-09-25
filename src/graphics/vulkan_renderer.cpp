@@ -42,6 +42,8 @@ struct VulkanRenderer::OutputFrame {
   std::array<float, 2> texture_scale{1.0F, 1.0F};
   bool texture_uploaded = false;
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
+  bool audio_reactive = false;
+  float audio_gain = 1.0F;
   const assets::LoadedImage* image = nullptr;
 };
 
@@ -372,6 +374,8 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   const auto& output_info = surfaces_.outputs().outputs().at(global_name);
   const auto& settings = config_->for_output(output_info.name);
   output->clear_color = settings.clear_color;
+  output->audio_reactive = settings.audio_reactive;
+  output->audio_gain = settings.audio_gain;
   const auto image = images_.find(global_name);
   output->image = image == images_.end() ? nullptr : &image->second;
 
@@ -964,8 +968,15 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                            output.images[image_index],
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
   } else {
-    const VkClearColorValue color = {{output.clear_color[0], output.clear_color[1],
-                                      output.clear_color[2], output.clear_color[3]}};
+    const double level = output.audio_reactive
+                             ? std::clamp(audio_level_ * output.audio_gain, 0.0, 1.0)
+                             : 0.0;
+    const float brightness = static_cast<float>(1.0 + level);
+    const VkClearColorValue color = {{
+        std::min(output.clear_color[0] * brightness, 1.0F),
+        std::min(output.clear_color[1] * brightness, 1.0F),
+        std::min(output.clear_color[2] * brightness, 1.0F),
+        output.clear_color[3]}};
     const VkImageSubresourceRange range = {
         VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdClearColorImage(output.command_buffer, output.images[image_index],

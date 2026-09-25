@@ -28,6 +28,7 @@ class VulkanRenderer final {
   void update_configuration(const config::WallpaperConfig& config) {
     config_ = &config;
   }
+  void update_audio_level(double level) { audio_level_ = level; }
   bool reconcile(std::string* error);
   void shutdown();
   bool render_frame(std::string* error);
@@ -59,6 +60,7 @@ class VulkanRenderer final {
   VkQueue queue_ = VK_NULL_HANDLE;
   std::uint32_t queue_family_ = 0;
   VkCommandPool command_pool_ = VK_NULL_HANDLE;
+  double audio_level_ = 0.0;
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

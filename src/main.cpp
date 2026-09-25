@@ -436,6 +436,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
     known_outputs.emplace(global_name, output.name);
   do {
     if (!continuous || surfaces.ready_for_frame()) {
+      if (audio_capture) {
+        const auto snapshot = audio_capture->latest_snapshot();
+        double spectrum_peak = 0.0;
+        for (const double value : snapshot.spectrum)
+          spectrum_peak = std::max(spectrum_peak, value);
+        renderer.update_audio_level(std::clamp(spectrum_peak, 0.0, 1.0));
+      }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer.render_frame(&error)) {
           std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
