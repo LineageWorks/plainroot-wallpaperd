@@ -38,14 +38,14 @@ int main(int argc, char** argv) {
 
   const lattice_plugin_host_v1 host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
-      nullptr, output_count, get_output};
+      nullptr, output_count, get_output, nullptr, nullptr};
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   assert(instance->view_count() == 1);
 
   const lattice_plugin_host_v1 empty_host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
-      nullptr, no_outputs, get_output};
+      nullptr, no_outputs, get_output, nullptr, nullptr};
   error.clear();
   const std::vector<lattice::config::PluginSpec> plugins = {{argv[1], {}}};
   auto failed_runtime = lattice::plugins::PluginRuntime::prepare(

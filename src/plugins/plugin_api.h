@@ -24,8 +24,19 @@ typedef struct lattice_plugin_output_v1 {
   int32_t scale;
 } lattice_plugin_output_v1;
 
+typedef struct lattice_plugin_surface_v1 {
+  uint32_t struct_size;
+  void* handle;
+} lattice_plugin_surface_v1;
+
 typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
                                       uint32_t level, const char* message);
+typedef int (*lattice_plugin_create_surface_fn)(
+    const lattice_plugin_host_v1* host, const char* plugin_id,
+    const char* view_id, uint32_t output_global,
+    lattice_plugin_surface_v1* surface);
+typedef void (*lattice_plugin_destroy_surface_fn)(
+    const lattice_plugin_host_v1* host, lattice_plugin_surface_v1* surface);
 
 struct lattice_plugin_host_v1 {
   uint32_t abi_version;
@@ -35,6 +46,8 @@ struct lattice_plugin_host_v1 {
   uint32_t (*output_count)(const lattice_plugin_host_v1* host);
   int (*get_output)(const lattice_plugin_host_v1* host, uint32_t index,
                     lattice_plugin_output_v1* output);
+  lattice_plugin_create_surface_fn create_surface;
+  lattice_plugin_destroy_surface_fn destroy_surface;
 };
 
 typedef void* (*lattice_plugin_view_create_fn)(void* plugin_instance,
@@ -44,7 +57,6 @@ typedef void (*lattice_plugin_view_destroy_fn)(void* plugin_instance,
 typedef int (*lattice_plugin_configure_fn)(
     void* plugin_instance, const lattice_plugin_setting_v1* settings,
     uint32_t setting_count);
-
 struct lattice_plugin_view_context_v1 {
   uint32_t struct_size;
   const lattice_plugin_host_v1* host;

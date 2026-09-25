@@ -3,6 +3,7 @@
 #include "plugin_api.h"
 
 #include "../wayland/wayland_outputs.hpp"
+#include "../wayland/wallpaper_surfaces.hpp"
 
 #include <cstdint>
 
@@ -10,7 +11,7 @@ namespace lattice::plugins {
 
 class WaylandPluginHost final {
  public:
-  explicit WaylandPluginHost(wayland::OutputManager& outputs);
+  explicit WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces);
 
   const lattice_plugin_host_v1* api() const { return &api_; }
 
@@ -18,8 +19,14 @@ class WaylandPluginHost final {
   static std::uint32_t output_count(const lattice_plugin_host_v1* host);
   static int get_output(const lattice_plugin_host_v1* host, std::uint32_t index,
                         lattice_plugin_output_v1* output);
+  static int create_surface(const lattice_plugin_host_v1* host,
+                            const char* plugin_id, const char* view_id,
+                            std::uint32_t output_global,
+                            lattice_plugin_surface_v1* surface);
+  static void destroy_surface(const lattice_plugin_host_v1* host,
+                              lattice_plugin_surface_v1* surface);
 
-  wayland::OutputManager& outputs_;
+  wayland::WallpaperSurfaceManager& surfaces_;
   lattice_plugin_host_v1 api_{};
 };
 

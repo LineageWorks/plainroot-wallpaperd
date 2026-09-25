@@ -34,6 +34,9 @@ class WallpaperSurfaceManager final {
   bool sync(std::string* error);
   bool request_frame_callbacks();
   bool ready_for_frame() const;
+  void* create_plugin_surface(std::uint32_t output_global_name,
+                              const char* plugin_id, const char* view_id);
+  void destroy_plugin_surface(void* handle);
   void set_debug(bool enabled) { debug_ = enabled; }
   std::uint64_t revision() const { return revision_; }
   const std::map<std::uint32_t, WallpaperSurfaceInfo>& surfaces() const {
@@ -44,6 +47,7 @@ class WallpaperSurfaceManager final {
 
  private:
   struct SurfaceState;
+  struct PluginSurfaceState;
 
   static void configure(void* data, zwlr_layer_surface_v1* surface,
                         std::uint32_t serial, std::uint32_t width,
@@ -51,11 +55,18 @@ class WallpaperSurfaceManager final {
   static void closed(void* data, zwlr_layer_surface_v1* surface);
   static void frame_done(void* data, wl_callback* callback,
                          std::uint32_t callback_data);
+  static void plugin_surface_configure(void* data,
+                                       zwlr_layer_surface_v1* surface,
+                                       std::uint32_t serial,
+                                       std::uint32_t width,
+                                       std::uint32_t height);
+  static void plugin_surface_closed(void* data, zwlr_layer_surface_v1* surface);
   bool create_for_output(std::uint32_t global_name, std::string* error);
   void destroy_surface(std::uint32_t global_name);
 
   OutputManager& outputs_;
   std::map<std::uint32_t, std::unique_ptr<SurfaceState>> states_;
+  std::map<void*, std::unique_ptr<PluginSurfaceState>> plugin_surfaces_;
   std::map<std::uint32_t, WallpaperSurfaceInfo> surfaces_;
   std::uint64_t revision_ = 0;
   bool debug_ = false;

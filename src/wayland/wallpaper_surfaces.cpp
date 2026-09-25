@@ -18,11 +18,71 @@ struct WallpaperSurfaceManager::SurfaceState {
   wl_callback* frame_callback = nullptr;
 };
 
+struct WallpaperSurfaceManager::PluginSurfaceState {
+  WallpaperSurfaceManager* manager = nullptr;
+  std::uint32_t output_global_name = 0;
+  wl_surface* surface = nullptr;
+  zwlr_layer_surface_v1* layer_surface = nullptr;
+  std::string plugin_id;
+  std::string view_id;
+};
+
 WallpaperSurfaceManager::WallpaperSurfaceManager(OutputManager& outputs)
     : outputs_(outputs) {}
 
 WallpaperSurfaceManager::~WallpaperSurfaceManager() {
+  while (!plugin_surfaces_.empty())
+    destroy_plugin_surface(plugin_surfaces_.begin()->first);
   while (!states_.empty()) destroy_surface(states_.begin()->first);
+}
+
+void* WallpaperSurfaceManager::create_plugin_surface(
+    std::uint32_t output_global_name, const char* plugin_id, const char* view_id) {
+  if (outputs_.output_object(output_global_name) == nullptr ||
+      plugin_id == nullptr || view_id == nullptr)
+    return nullptr;
+  static const zwlr_layer_surface_v1_listener listener = {
+      plugin_surface_configure,
+      plugin_surface_closed,
+  };
+  auto state = std::make_unique<PluginSurfaceState>();
+  state->manager = this;
+  state->output_global_name = output_global_name;
+  state->plugin_id = plugin_id;
+  state->view_id = view_id;
+  state->surface = wl_compositor_create_surface(outputs_.compositor());
+  if (state->surface == nullptr) return nullptr;
+  state->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
+      outputs_.layer_shell(), state->surface,
+      outputs_.output_object(output_global_name), ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+      state->view_id.c_str());
+  if (state->layer_surface == nullptr) {
+    wl_surface_destroy(state->surface);
+    return nullptr;
+  }
+  zwlr_layer_surface_v1_add_listener(state->layer_surface, &listener, state.get());
+  zwlr_layer_surface_v1_set_anchor(
+      state->layer_surface, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+          ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
+          ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+          ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+  zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, 0);
+  zwlr_layer_surface_v1_set_keyboard_interactivity(
+      state->layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+  wl_surface_commit(state->surface);
+  void* handle = state.get();
+  plugin_surfaces_.emplace(handle, std::move(state));
+  return handle;
+}
+
+void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
+  const auto it = plugin_surfaces_.find(handle);
+  if (it == plugin_surfaces_.end()) return;
+  auto& state = it->second;
+  if (state->layer_surface != nullptr)
+    zwlr_layer_surface_v1_destroy(state->layer_surface);
+  if (state->surface != nullptr) wl_surface_destroy(state->surface);
+  plugin_surfaces_.erase(it);
 }
 
 wl_surface* WallpaperSurfaceManager::surface_object(
@@ -201,6 +261,20 @@ void WallpaperSurfaceManager::frame_done(void* data, wl_callback* callback,
   wl_callback_destroy(callback);
   auto& info = state->manager->surfaces_[state->output_global_name];
   info.frame_ready = true;
+}
+
+void WallpaperSurfaceManager::plugin_surface_configure(
+    void* data, zwlr_layer_surface_v1* surface, std::uint32_t serial,
+    std::uint32_t, std::uint32_t) {
+  auto* state = static_cast<PluginSurfaceState*>(data);
+  zwlr_layer_surface_v1_ack_configure(surface, serial);
+  wl_surface_commit(state->surface);
+}
+
+void WallpaperSurfaceManager::plugin_surface_closed(
+    void* data, zwlr_layer_surface_v1*) {
+  auto* state = static_cast<PluginSurfaceState*>(data);
+  state->manager->destroy_plugin_surface(state);
 }
 
 }  // namespace lattice::wayland

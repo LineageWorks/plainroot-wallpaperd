@@ -382,7 +382,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  lattice::plugins::WaylandPluginHost plugin_host(outputs);
+  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  surfaces.set_debug(debug);
+  if (!surfaces.create_for_all_outputs(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+  lattice::plugins::WaylandPluginHost plugin_host(surfaces);
   std::string plugin_error;
   auto plugin_runtime = lattice::plugins::PluginRuntime::prepare(
       config.plugins, plugin_host.api(), &plugin_error);
@@ -392,12 +398,6 @@ int run_renderer(bool continuous, bool debug, bool headless,
     return 1;
   }
   debug_log(debug, "prepared %zu plugin(s)", plugin_runtime->size());
-  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
-  surfaces.set_debug(debug);
-  if (!surfaces.create_for_all_outputs(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
-    return 1;
-  }
   for (const auto& [name, settings] : config.outputs) {
     (void)settings;
     const auto connected = std::any_of(

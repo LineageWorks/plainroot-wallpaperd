@@ -5,19 +5,21 @@
 
 namespace lattice::plugins {
 
-WaylandPluginHost::WaylandPluginHost(wayland::OutputManager& outputs)
-    : outputs_(outputs) {
+WaylandPluginHost::WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces)
+    : surfaces_(surfaces) {
   api_.abi_version = LATTICE_PLUGIN_ABI_VERSION;
   api_.struct_size = sizeof(api_);
   api_.user_data = this;
   api_.output_count = output_count;
   api_.get_output = get_output;
+  api_.create_surface = create_surface;
+  api_.destroy_surface = destroy_surface;
 }
 
 std::uint32_t WaylandPluginHost::output_count(const lattice_plugin_host_v1* host) {
   if (host == nullptr || host->user_data == nullptr) return 0;
   const auto* self = static_cast<const WaylandPluginHost*>(host->user_data);
-  return static_cast<std::uint32_t>(self->outputs_.outputs().size());
+  return static_cast<std::uint32_t>(self->surfaces_.outputs().outputs().size());
 }
 
 int WaylandPluginHost::get_output(const lattice_plugin_host_v1* host,
@@ -27,8 +29,8 @@ int WaylandPluginHost::get_output(const lattice_plugin_host_v1* host,
       output->struct_size < sizeof(lattice_plugin_output_v1))
     return 0;
   const auto* self = static_cast<const WaylandPluginHost*>(host->user_data);
-  if (index >= self->outputs_.outputs().size()) return 0;
-  auto it = self->outputs_.outputs().begin();
+  if (index >= self->surfaces_.outputs().outputs().size()) return 0;
+  auto it = self->surfaces_.outputs().outputs().begin();
   std::advance(it, index);
   const auto& info = it->second;
   output->global_name = info.global_name;
@@ -37,6 +39,28 @@ int WaylandPluginHost::get_output(const lattice_plugin_host_v1* host,
   output->height = info.height > 0 ? static_cast<std::uint32_t>(info.height) : 0;
   output->scale = std::max(info.scale, 1);
   return 1;
+}
+
+int WaylandPluginHost::create_surface(const lattice_plugin_host_v1* host,
+                                      const char* plugin_id,
+                                      const char* view_id,
+                                      std::uint32_t output_global,
+                                      lattice_plugin_surface_v1* surface) {
+  if (host == nullptr || host->user_data == nullptr || surface == nullptr ||
+      surface->struct_size < sizeof(lattice_plugin_surface_v1))
+    return 0;
+  auto* self = static_cast<WaylandPluginHost*>(host->user_data);
+  surface->handle = self->surfaces_.create_plugin_surface(
+      output_global, plugin_id, view_id);
+  return surface->handle != nullptr;
+}
+
+void WaylandPluginHost::destroy_surface(const lattice_plugin_host_v1* host,
+                                        lattice_plugin_surface_v1* surface) {
+  if (host == nullptr || host->user_data == nullptr || surface == nullptr) return;
+  auto* self = static_cast<WaylandPluginHost*>(host->user_data);
+  self->surfaces_.destroy_plugin_surface(surface->handle);
+  surface->handle = nullptr;
 }
 
 }  // namespace lattice::plugins
