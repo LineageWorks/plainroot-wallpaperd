@@ -12,6 +12,8 @@ struct LoadedImage {
   std::vector<std::uint8_t> rgba;
 };
 
+bool load_image(const std::string& path, LoadedImage* image, std::string* error);
 bool load_png(const std::string& path, LoadedImage* image, std::string* error);
+bool load_jpeg(const std::string& path, LoadedImage* image, std::string* error);
 
 }  // namespace lattice::assets

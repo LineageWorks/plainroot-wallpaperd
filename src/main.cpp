@@ -102,7 +102,7 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
   lattice::assets::LoadedImage image;
   if (!config.image_path.empty()) {
     std::string image_error;
-    if (!lattice::assets::load_png(config.image_path, &image, &image_error)) {
+    if (!lattice::assets::load_image(config.image_path, &image, &image_error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", image_error.c_str());
       return 1;
     }

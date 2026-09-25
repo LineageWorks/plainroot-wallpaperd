@@ -1,10 +1,14 @@
 #include "image.hpp"
 
+#include <jpeglib.h>
 #include <png.h>
 
+#include <csetjmp>
 #include <cstdio>
+#include <filesystem>
 #include <limits>
 #include <memory>
+#include <string_view>
 
 namespace lattice::assets {
 
@@ -15,6 +19,18 @@ struct FileCloser {
     if (file != nullptr) std::fclose(file);
   }
 };
+
+struct JpegErrorManager {
+  jpeg_error_mgr public_error;
+  std::jmp_buf jump;
+  char message[JMSG_LENGTH_MAX]{};
+};
+
+void jpeg_error_exit(j_common_ptr common) {
+  auto* error = reinterpret_cast<JpegErrorManager*>(common->err);
+  (*common->err->format_message)(common, error->message);
+  longjmp(error->jump, 1);
+}
 
 }  // namespace
 
@@ -103,6 +119,85 @@ bool load_png(const std::string& path, LoadedImage* image, std::string* error) {
   png_read_end(reader, nullptr);
   png_destroy_read_struct(&reader, &info, nullptr);
   return true;
+}
+
+bool load_jpeg(const std::string& path, LoadedImage* image, std::string* error) {
+  if (image == nullptr) {
+    if (error != nullptr) *error = "image output is null";
+    return false;
+  }
+  FILE* file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    if (error != nullptr) *error = "unable to open image: " + path;
+    return false;
+  }
+
+  jpeg_decompress_struct decoder{};
+  JpegErrorManager jpeg_error{};
+  decoder.err = jpeg_std_error(&jpeg_error.public_error);
+  jpeg_error.public_error.error_exit = jpeg_error_exit;
+  if (setjmp(jpeg_error.jump) != 0) {
+    jpeg_destroy_decompress(&decoder);
+    std::fclose(file);
+    if (error != nullptr)
+      *error = std::string("JPEG decoding failed: ") +
+               (jpeg_error.message[0] != '\0' ? jpeg_error.message : path);
+    return false;
+  }
+
+  jpeg_create_decompress(&decoder);
+  jpeg_stdio_src(&decoder, file);
+  jpeg_read_header(&decoder, TRUE);
+  decoder.out_color_space = JCS_RGB;
+  jpeg_start_decompress(&decoder);
+  constexpr std::uint32_t max_dimension = 16384;
+  constexpr std::uint64_t max_pixels = 64ULL * 1024ULL * 1024ULL;
+  if (decoder.output_width == 0 || decoder.output_height == 0 ||
+      decoder.output_width > max_dimension ||
+      decoder.output_height > max_dimension ||
+      static_cast<std::uint64_t>(decoder.output_width) * decoder.output_height >
+          max_pixels) {
+    if (error != nullptr) *error = "JPEG dimensions are too large";
+    jpeg_destroy_decompress(&decoder);
+    std::fclose(file);
+    return false;
+  }
+
+  image->width = decoder.output_width;
+  image->height = decoder.output_height;
+  image->rgba.resize(static_cast<std::size_t>(image->width) * image->height * 4);
+  JSAMPARRAY row = (*decoder.mem->alloc_sarray)(
+      reinterpret_cast<j_common_ptr>(&decoder), JPOOL_IMAGE,
+      image->width * decoder.output_components, 1);
+  while (decoder.output_scanline < decoder.output_height) {
+    const std::uint32_t y = decoder.output_scanline;
+    jpeg_read_scanlines(&decoder, row, 1);
+    auto* destination = image->rgba.data() +
+        static_cast<std::size_t>(y) * image->width * 4;
+    for (std::uint32_t x = 0; x < image->width; ++x) {
+      destination[x * 4 + 0] = row[0][x * decoder.output_components + 0];
+      destination[x * 4 + 1] = row[0][x * decoder.output_components + 1];
+      destination[x * 4 + 2] = row[0][x * decoder.output_components + 2];
+      destination[x * 4 + 3] = 0xff;
+    }
+  }
+  jpeg_finish_decompress(&decoder);
+  jpeg_destroy_decompress(&decoder);
+  std::fclose(file);
+  return true;
+}
+
+bool load_image(const std::string& path, LoadedImage* image, std::string* error) {
+  const std::string extension =
+      std::filesystem::path(path).extension().string();
+  if (extension == ".png" || extension == ".PNG")
+    return load_png(path, image, error);
+  if (extension == ".jpg" || extension == ".JPG" || extension == ".jpeg" ||
+      extension == ".JPEG")
+    return load_jpeg(path, image, error);
+  if (error != nullptr)
+    *error = "unsupported image format (use PNG or JPEG): " + path;
+  return false;
 }
 
 }  // namespace lattice::assets
