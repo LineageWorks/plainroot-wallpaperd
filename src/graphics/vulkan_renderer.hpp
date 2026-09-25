@@ -37,7 +37,6 @@ class VulkanRenderer final {
 
  private:
   struct OutputFrame;
-
   bool create_instance(std::string* error);
   bool create_surfaces(std::string* error);
   bool create_surface(std::uint32_t global_name, std::string* error);

@@ -12,6 +12,14 @@
 
 namespace lattice::graphics {
 
+struct DamageRegion {
+  bool valid = false;
+  float left = 0.0F;
+  float top = 0.0F;
+  float right = 0.0F;
+  float bottom = 0.0F;
+};
+
 struct VulkanRenderer::OutputFrame {
   std::uint32_t global_name = 0;
   void* plugin_handle = nullptr;
@@ -53,6 +61,7 @@ struct VulkanRenderer::OutputFrame {
   bool texture_uploaded = false;
   bool dirty = true;
   bool frame_submitted = false;
+  DamageRegion damage{};
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   bool audio_reactive = false;
   float audio_gain = 1.0F;
@@ -167,6 +176,66 @@ bool render_commands_equal(const std::vector<render::RenderCommand>& left,
   return std::equal(left.begin(), left.end(), right.begin(), render_command_equal);
 }
 
+template <typename Output>
+void mark_full_damage(Output& output) {
+  output.dirty = true;
+  output.damage = {true, 0.0F, 0.0F, static_cast<float>(output.extent.width),
+                   static_cast<float>(output.extent.height)};
+}
+
+template <typename Output>
+void union_damage(Output& output, float left, float top, float right,
+                  float bottom) {
+  if (right <= left || bottom <= top) return;
+  if (!output.damage.valid) {
+    output.damage = {true, left, top, right, bottom};
+  } else {
+    output.damage.left = std::min(output.damage.left, left);
+    output.damage.top = std::min(output.damage.top, top);
+    output.damage.right = std::max(output.damage.right, right);
+    output.damage.bottom = std::max(output.damage.bottom, bottom);
+  }
+  output.dirty = true;
+}
+
+template <typename Output>
+bool command_targets_output(const render::RenderCommand& command,
+                            const Output& output) {
+  if (command.surface_handle != nullptr)
+    return output.plugin_handle == command.surface_handle;
+  if (output.plugin_handle != nullptr) return false;
+  return command.output_global == 0 || command.output_global == output.global_name;
+}
+
+template <typename Output>
+void mark_command_damage(const render::RenderCommand& command, Output& output) {
+  if (!command_targets_output(command, output)) return;
+  if (command.type == render::CommandType::clear_color) {
+    mark_full_damage(output);
+    return;
+  }
+  if (command.type == render::CommandType::text) {
+    if (command.has_clip)
+      union_damage(output, command.clip_x, command.clip_y,
+                   command.clip_x + command.clip_width,
+                   command.clip_y + command.clip_height);
+    else
+      mark_full_damage(output);
+    return;
+  }
+  float left = command.x;
+  float top = command.y;
+  float right = command.x + command.width;
+  float bottom = command.y + command.height;
+  if (command.has_clip) {
+    left = std::max(left, command.clip_x);
+    top = std::max(top, command.clip_y);
+    right = std::min(right, command.clip_x + command.clip_width);
+    bottom = std::min(bottom, command.clip_y + command.clip_height);
+  }
+  union_damage(output, left, top, right, bottom);
+}
+
 }  // namespace
 
 VulkanRenderer::VulkanRenderer(
@@ -181,18 +250,22 @@ VulkanRenderer::~VulkanRenderer() {
 
 void VulkanRenderer::update_configuration(const config::WallpaperConfig& config) {
   config_ = &config;
-  for (auto& output : outputs_) output->dirty = true;
+  for (auto& output : outputs_) mark_full_damage(*output);
 }
 
 void VulkanRenderer::update_scene(const scene::SceneFrame& frame) {
   if (audio_level_ == frame.audio_level) return;
   audio_level_ = frame.audio_level;
-  for (auto& output : outputs_) output->dirty = true;
+  for (auto& output : outputs_) mark_full_damage(*output);
 }
 
 void VulkanRenderer::update_plugin_commands(
     const render::RenderCommandList& commands) {
   if (render_commands_equal(plugin_command_snapshot_, commands.commands())) return;
+  for (const auto& command : plugin_command_snapshot_)
+    for (auto& output : outputs_) mark_command_damage(command, *output);
+  for (const auto& command : commands.commands())
+    for (auto& output : outputs_) mark_command_damage(command, *output);
   plugin_command_snapshot_ = commands.commands();
   plugin_clear_color_valid_ = false;
   plugin_output_colors_.clear();
@@ -203,7 +276,6 @@ void VulkanRenderer::update_plugin_commands(
   plugin_text_quads_.clear();
   plugin_output_text_quads_.clear();
   plugin_surface_text_quads_.clear();
-  for (auto& output : outputs_) output->dirty = true;
   for (const auto& command : commands.commands()) {
     if (command.type == render::CommandType::text) {
       std::vector<text::TextQuad> quads;
@@ -764,6 +836,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
     else if (source_aspect < target_aspect)
       output->scene_parameters[1] = static_cast<float>(source_aspect / target_aspect);
   }
+  mark_full_damage(*output);
 
   std::uint32_t image_count = std::max(2u, capabilities.minImageCount);
   if (capabilities.maxImageCount != 0)
@@ -1585,12 +1658,24 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     VkRenderPassBeginInfo render_pass_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_pass_begin.renderPass = output.render_pass;
     render_pass_begin.framebuffer = output.framebuffers[image_index];
-    render_pass_begin.renderArea = {{0, 0}, output.extent};
+    const auto damage_left = std::clamp(output.damage.left, 0.0F,
+                                        static_cast<float>(output.extent.width));
+    const auto damage_top = std::clamp(output.damage.top, 0.0F,
+                                       static_cast<float>(output.extent.height));
+    const auto damage_right = std::clamp(output.damage.right, damage_left,
+                                         static_cast<float>(output.extent.width));
+    const auto damage_bottom = std::clamp(output.damage.bottom, damage_top,
+                                          static_cast<float>(output.extent.height));
+    const VkRect2D damage_scissor{
+        {static_cast<std::int32_t>(damage_left), static_cast<std::int32_t>(damage_top)},
+        {static_cast<std::uint32_t>(damage_right - damage_left),
+         static_cast<std::uint32_t>(damage_bottom - damage_top)}};
+    render_pass_begin.renderArea = damage_scissor;
     vkCmdBeginRenderPass(output.command_buffer, &render_pass_begin,
                          VK_SUBPASS_CONTENTS_INLINE);
     VkViewport viewport{0, 0, static_cast<float>(output.extent.width),
                         static_cast<float>(output.extent.height), 0, 1};
-    VkRect2D scissor{{0, 0}, output.extent};
+    VkRect2D scissor = damage_scissor;
     vkCmdSetViewport(output.command_buffer, 0, 1, &viewport);
     vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     const auto set_draw_scissor = [&](bool has_clip, float x, float y,
@@ -1599,10 +1684,12 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
         vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
         return false;
       }
-      const auto left = std::max(0.0F, x);
-      const auto top = std::max(0.0F, y);
-      const auto right = std::min(static_cast<float>(output.extent.width), x + width);
-      const auto bottom = std::min(static_cast<float>(output.extent.height), y + height);
+      const auto left = std::max(static_cast<float>(scissor.offset.x), x);
+      const auto top = std::max(static_cast<float>(scissor.offset.y), y);
+      const auto right = std::min(
+          static_cast<float>(scissor.offset.x + scissor.extent.width), x + width);
+      const auto bottom = std::min(
+          static_cast<float>(scissor.offset.y + scissor.extent.height), y + height);
       VkRect2D clipped{
           {static_cast<std::int32_t>(left), static_cast<std::int32_t>(top)},
           {right > left ? static_cast<std::uint32_t>(right - left) : 0,
@@ -1845,7 +1932,10 @@ bool VulkanRenderer::render_frame(std::string* error) {
   for (auto& output : outputs_) {
     if (!output->dirty) continue;
     if (!render_output(*output, error)) return false;
-    if (output->frame_submitted) output->dirty = false;
+    if (output->frame_submitted) {
+      output->dirty = false;
+      output->damage.valid = false;
+    }
   }
   return true;
 }
