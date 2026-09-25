@@ -1711,9 +1711,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
           continue;
         const float rectangle[12] = {
             2.0F * quad.x / static_cast<float>(output.extent.width) - 1.0F,
-            2.0F * (quad.y + quad.height) /
-                    static_cast<float>(output.extent.height) -
-                1.0F,
+            2.0F * quad.y / static_cast<float>(output.extent.height) - 1.0F,
             2.0F * quad.width / static_cast<float>(output.extent.width),
             2.0F * quad.height / static_cast<float>(output.extent.height),
             quad.uv[0], quad.uv[1], quad.uv[2], quad.uv[3],
@@ -1731,7 +1729,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                            command.clip_width, command.clip_height))
         return;
       const float x = 2.0F * command.x / static_cast<float>(output.extent.width) - 1.0F;
-      const float y = 2.0F * (command.y + command.height) /
+      const float y = 2.0F * command.y /
                           static_cast<float>(output.extent.height) -
                       1.0F;
       const float width = 2.0F * command.width /
