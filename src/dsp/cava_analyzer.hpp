@@ -22,6 +22,8 @@ class CavaAnalyzer final {
   ~CavaAnalyzer();
 
   bool initialize(std::string* error);
+  bool configure(std::size_t bars, int autosens, double noise_reduction,
+                 int low_cutoff, int high_cutoff, std::string* error);
   bool reconfigure(unsigned int sample_rate, int channels, std::string* error);
   void process(std::span<const float> interleaved_samples);
   void copy_latest(std::span<double> destination) const;
@@ -39,6 +41,10 @@ class CavaAnalyzer final {
   std::size_t bars_;
   unsigned int sample_rate_;
   int channels_;
+  int autosens_ = 1;
+  double noise_reduction_ = 0.35;
+  int low_cutoff_ = 50;
+  int high_cutoff_ = 10000;
   cava_plan* plan_ = nullptr;
   std::vector<double> input_;
   std::vector<double> output_[2];

@@ -3,6 +3,7 @@
 #include <cava/cavacore.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace lattice::dsp {
 
@@ -15,14 +16,18 @@ CavaAnalyzer::~CavaAnalyzer() {
 }
 
 bool CavaAnalyzer::initialize(std::string* error) {
+  const int nyquist = static_cast<int>(sample_rate_ / 2);
   if (bars_ == 0 || bars_ > 512 || sample_rate_ == 0 ||
+      autosens_ < 0 || autosens_ > 1 || !std::isfinite(noise_reduction_) ||
+      noise_reduction_ < 0.0 || noise_reduction_ > 1.0 || low_cutoff_ < 1 ||
+      high_cutoff_ <= low_cutoff_ || high_cutoff_ > nyquist ||
       (channels_ != 1 && channels_ != 2)) {
     if (error != nullptr) *error = "invalid Cava analyzer parameters";
     return false;
   }
   if (plan_ != nullptr) cava_destroy(plan_);
-  plan_ = cava_init(static_cast<int>(bars_), sample_rate_, channels_, 1, 0.35,
-                    50, 10000);
+  plan_ = cava_init(static_cast<int>(bars_), sample_rate_, channels_, autosens_,
+                    noise_reduction_, low_cutoff_, high_cutoff_);
   if (plan_ == nullptr) {
     if (error != nullptr) *error = "Cava initialization failed";
     return false;
@@ -31,6 +36,17 @@ bool CavaAnalyzer::initialize(std::string* error) {
   for (auto& output : output_) output.assign(bars_ * channels_, 0.0);
   published_.store(0, std::memory_order_release);
   return true;
+}
+
+bool CavaAnalyzer::configure(std::size_t bars, int autosens,
+                             double noise_reduction, int low_cutoff,
+                             int high_cutoff, std::string* error) {
+  bars_ = bars;
+  autosens_ = autosens;
+  noise_reduction_ = noise_reduction;
+  low_cutoff_ = low_cutoff;
+  high_cutoff_ = high_cutoff;
+  return initialize(error);
 }
 
 bool CavaAnalyzer::reconfigure(unsigned int sample_rate, int channels,

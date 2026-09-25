@@ -553,6 +553,43 @@ int run_renderer(bool continuous, bool debug, bool headless,
   if (continuous) {
     audio_capture = std::make_unique<lattice::audio::PipeWireCapture>();
     audio_capture->set_debug(debug);
+    std::size_t spectrum_samples = 256;
+    int spectrum_autosens = 1;
+    double spectrum_noise_reduction = 0.35;
+    int spectrum_low_cutoff = 50;
+    int spectrum_high_cutoff = 10000;
+    auto setting_number = [&](const std::string& key, double fallback) {
+      for (const auto& plugin : config.plugins) {
+        const auto found = plugin.settings.find(key);
+        if (found == plugin.settings.end()) continue;
+        char* end = nullptr;
+        const double value = std::strtod(found->second.c_str(), &end);
+        if (end != found->second.c_str() && *end == '\0' &&
+            std::isfinite(value))
+          return value;
+      }
+      return fallback;
+    };
+    spectrum_samples = static_cast<std::size_t>(std::clamp(
+        setting_number("sample_count", 256.0), 1.0, 512.0));
+    spectrum_autosens = setting_number("spectrum_autosens", 1.0) >= 0.5 ? 1 : 0;
+    spectrum_noise_reduction = std::clamp(
+        setting_number("spectrum_noise_reduction", 0.35), 0.0, 1.0);
+    spectrum_low_cutoff = static_cast<int>(std::max(
+        1.0, setting_number("spectrum_low_cutoff", 50.0)));
+    spectrum_high_cutoff = static_cast<int>(std::max(
+        static_cast<double>(spectrum_low_cutoff + 1),
+        setting_number("spectrum_high_cutoff", 10000.0)));
+    if (!audio_capture->configure_spectrum(
+            spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
+            spectrum_low_cutoff, spectrum_high_cutoff, &error)) {
+      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      return 1;
+    }
+    debug_log(debug, "Cava configured: %zu bins, autosens %d, noise reduction %.2f, "
+                    "cutoffs %d-%d Hz",
+              spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
+              spectrum_low_cutoff, spectrum_high_cutoff);
     if (!audio_capture->start(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;

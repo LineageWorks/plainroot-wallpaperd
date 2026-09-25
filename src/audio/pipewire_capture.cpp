@@ -87,6 +87,13 @@ bool PipeWireCapture::start(std::string* error) {
   return true;
 }
 
+bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
+                                         double noise_reduction, int low_cutoff,
+                                         int high_cutoff, std::string* error) {
+  return analyzer_.configure(sample_count, autosens, noise_reduction,
+                             low_cutoff, high_cutoff, error);
+}
+
 bool PipeWireCapture::connect_stream(std::string* error) {
   pw_properties* properties = pw_properties_new(
       PW_KEY_MEDIA_TYPE, "Audio",

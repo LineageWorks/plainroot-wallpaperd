@@ -38,6 +38,9 @@ class PipeWireCapture final {
   ~PipeWireCapture();
 
   bool start(std::string* error);
+  bool configure_spectrum(std::size_t sample_count, int autosens,
+                          double noise_reduction, int low_cutoff,
+                          int high_cutoff, std::string* error);
   void stop();
   void set_debug(bool enabled) { debug_ = enabled; }
   bool streaming() const { return streaming_.load(std::memory_order_acquire); }
