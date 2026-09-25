@@ -881,9 +881,9 @@ bool VulkanRenderer::create_solid_resources(OutputFrame& output,
   VkAttachmentDescription attachment{};
   attachment.format = output.format;
   attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
   attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
   VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkSubpassDescription subpass{};
@@ -1259,9 +1259,9 @@ bool VulkanRenderer::create_image_resources(OutputFrame& output,
   VkAttachmentDescription attachment{};
   attachment.format = output.format;
   attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
   attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
   VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
   VkSubpassDescription subpass{};
@@ -1503,6 +1503,49 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
                            nullptr, 1, &texture_to_shader);
       output.texture_uploaded = true;
+    }
+    if (!output.initialized[image_index]) {
+      VkImageMemoryBarrier to_clear{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+      to_clear.srcAccessMask = 0;
+      to_clear.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+      to_clear.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+      to_clear.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+      to_clear.image = output.images[image_index];
+      to_clear.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+      to_clear.subresourceRange.levelCount = 1;
+      to_clear.subresourceRange.layerCount = 1;
+      vkCmdPipelineBarrier(output.command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                           nullptr, 1, &to_clear);
+      const VkClearColorValue clear_color = {{0.0F, 0.0F, 0.0F, 0.0F}};
+      const VkImageSubresourceRange range = {
+          VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+      vkCmdClearColorImage(output.command_buffer, output.images[image_index],
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear_color,
+                           1, &range);
+      to_clear.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+      to_clear.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      to_clear.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+      to_clear.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+      vkCmdPipelineBarrier(output.command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0,
+                           nullptr, 0, nullptr, 1, &to_clear);
+    } else {
+      VkImageMemoryBarrier to_color{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+      to_color.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      to_color.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      to_color.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+      to_color.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+      to_color.image = output.images[image_index];
+      to_color.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+      to_color.subresourceRange.levelCount = 1;
+      to_color.subresourceRange.layerCount = 1;
+      vkCmdPipelineBarrier(output.command_buffer,
+                           VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                           VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0,
+                           nullptr, 0, nullptr, 1, &to_color);
     }
     VkRenderPassBeginInfo render_pass_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_pass_begin.renderPass = output.render_pass;
