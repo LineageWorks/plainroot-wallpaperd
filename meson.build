@@ -72,6 +72,7 @@ wallpaperd = executable(
     'src/render/render_commands.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/text/text_atlas.cpp',
+    'src/ui/ui_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     wallpaper_shader_targets,
@@ -107,6 +108,14 @@ layout_tests = executable(
 )
 
 test('layout engine', layout_tests)
+
+ui_scene_tests = executable(
+  'lattice-wallpaperd-ui-scene-tests',
+  ['tests/ui_scene_test.cpp', 'src/ui/ui_scene.cpp',
+   'src/layout/layout.cpp', 'src/render/render_commands.cpp'],
+)
+
+test('ui scene', ui_scene_tests)
 
 text_tests = executable(
   'lattice-wallpaperd-text-tests',
