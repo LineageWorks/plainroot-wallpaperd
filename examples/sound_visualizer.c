@@ -11,6 +11,10 @@ struct visualizer_state {
   float gap;
   float corner_radius;
   float color[4];
+  float x;
+  float y;
+  float width;
+  float height;
   int centered;
 };
 
@@ -48,6 +52,10 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   state->color[1] = 0.8F;
   state->color[2] = 1.0F;
   state->color[3] = 1.0F;
+  state->x = -1.0F;
+  state->y = -1.0F;
+  state->width = 860.0F;
+  state->height = 200.0F;
   state->centered = 1;
   return state;
 }
@@ -84,6 +92,16 @@ static int configure_instance(void* instance,
       state->color[2] = number_setting(value, -1.0F);
     } else if (strcmp(key, "color_a") == 0) {
       state->color[3] = number_setting(value, -1.0F);
+    } else if (strcmp(key, "x") == 0) {
+      state->x = number_setting(value, -1.0F);
+      state->centered = 0;
+    } else if (strcmp(key, "y") == 0) {
+      state->y = number_setting(value, -1.0F);
+      state->centered = 0;
+    } else if (strcmp(key, "width") == 0) {
+      state->width = number_setting(value, -1.0F);
+    } else if (strcmp(key, "height") == 0) {
+      state->height = number_setting(value, -1.0F);
     } else if (strcmp(key, "center") == 0) {
       state->centered = strcmp(value, "true") == 0 || strcmp(value, "1") == 0;
     }
@@ -91,6 +109,12 @@ static int configure_instance(void* instance,
   for (size_t i = 0; i < 4; ++i)
     if (!isfinite(state->color[i]) || state->color[i] < 0.0F || state->color[i] > 1.0F)
       return 0;
+  if (!isfinite(state->width) || state->width <= 0.0F ||
+      !isfinite(state->height) || state->height <= 0.0F ||
+      (state->centered == 0 &&
+       (!isfinite(state->x) || !isfinite(state->y) || state->x < 0.0F ||
+        state->y < 0.0F)))
+    return 0;
   return 1;
 }
 
@@ -204,14 +228,14 @@ static int render_view(void* plugin_instance, void* view_instance,
   command.output_global = view->output_global;
   command.surface_handle = view->surface_handle;
   memcpy(command.color, state->color, sizeof(state->color));
-  command.x = state->centered && view->output_width > 860
-                  ? (float)(view->output_width - 860) * 0.5F
-                  : 20.0F;
-  command.y = state->centered && view->output_height > 200
-                  ? (float)(view->output_height - 200) * 0.5F
-                  : 20.0F;
-  command.width = 860.0F;
-  command.height = 200.0F;
+  command.x = state->centered && view->output_width > state->width
+                  ? ((float)view->output_width - state->width) * 0.5F
+                  : (state->centered ? 0.0F : state->x);
+  command.y = state->centered && view->output_height > state->height
+                  ? ((float)view->output_height - state->height) * 0.5F
+                  : (state->centered ? 0.0F : state->y);
+  command.width = state->width;
+  command.height = state->height;
   command.bar_count = state->bar_count;
   command.bar_gap = state->gap;
   command.corner_radius = state->corner_radius;
