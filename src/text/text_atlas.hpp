@@ -34,7 +34,9 @@ class TextAtlas final {
   TextAtlas(const TextAtlas&) = delete;
   TextAtlas& operator=(const TextAtlas&) = delete;
 
-  bool available() const { return face_ != nullptr && hb_font_ != nullptr; }
+  bool available() const { return !faces_.empty(); }
+  bool configure(const std::vector<std::string>& font_paths,
+                 std::string* error);
   bool layout(const render::RenderCommand& command,
               std::vector<TextQuad>* quads);
   std::uint64_t generation() const { return generation_; }
@@ -52,12 +54,17 @@ class TextAtlas final {
     float v1 = 0.0F;
   };
 
-  bool ensure_glyph(std::uint32_t size, std::uint32_t glyph_id,
+  bool ensure_glyph(std::uint32_t size, std::uint32_t face_index,
+                    std::uint32_t glyph_id,
                     Glyph* glyph);
+  void release_faces();
 
   void* library_ = nullptr;
-  void* face_ = nullptr;
-  void* hb_font_ = nullptr;
+  struct FontFace {
+    void* face = nullptr;
+    void* hb_font = nullptr;
+  };
+  std::vector<FontFace> faces_;
   std::unordered_map<std::uint64_t, Glyph> glyphs_;
   std::vector<std::uint8_t> pixels_;
   std::uint32_t pack_x_ = 1;

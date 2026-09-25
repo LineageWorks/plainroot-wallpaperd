@@ -23,6 +23,7 @@ struct WallpaperConfig {
   WallpaperSettings defaults;
   std::map<std::string, WallpaperSettings> outputs;
   std::vector<PluginSpec> plugins;
+  std::vector<std::string> fonts;
 
   const WallpaperSettings& for_output(const std::string& name) const;
 };

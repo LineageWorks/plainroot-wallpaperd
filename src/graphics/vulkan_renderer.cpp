@@ -494,6 +494,7 @@ bool VulkanRenderer::create_command_pool(std::string* error) {
 }
 
 bool VulkanRenderer::create_text_atlas(std::string* error) {
+  if (!text_atlas_.configure(config_->fonts, error)) return false;
   VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   image_info.imageType = VK_IMAGE_TYPE_2D;
   image_info.format = VK_FORMAT_R8G8B8A8_UNORM;

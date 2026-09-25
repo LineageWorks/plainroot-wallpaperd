@@ -24,6 +24,7 @@ void test_defaults_and_output_inheritance() {
   const auto path = write_config(
       "inheritance.lua",
       "return {\n"
+      "  fonts = { 'fonts/Primary.ttf', 'fonts/Fallback.ttf' },\n"
       "  default = { background = { r = 0.2, g = 0.3, b = 0.4, a = 1 }, "
       "audio_reactive = true, audio_gain = 2 },\n"
       "  plugins = { { path = 'effects/ambient.so', settings = { mode = 'pulse', "
@@ -37,6 +38,9 @@ void test_defaults_and_output_inheritance() {
   assert(lattice::config::WallpaperConfigLoader::load_file(
       path.string(), &config, &error));
   assert(error.empty());
+  assert(config.fonts.size() == 2);
+  assert(config.fonts[0] == (path.parent_path() / "fonts/Primary.ttf").string());
+  assert(config.fonts[1] == (path.parent_path() / "fonts/Fallback.ttf").string());
   assert(std::abs(config.defaults.clear_color[0] - 0.2F) < 0.001F);
   assert(config.defaults.audio_reactive);
   assert(std::abs(config.defaults.audio_gain - 2.0F) < 0.001F);

@@ -144,10 +144,10 @@ rendered, and destroyed. This example uses the test module produced in
 `builddir` and is intended for development validation only.
 
 The plugin render ABI currently supports solid colors, rectangles, and text.
-Text is shaped with HarfBuzz, rasterized with the system DejaVu Sans font, and
+Text is shaped with HarfBuzz, rasterized through a configured font chain, and
 kept in a persistent glyph cache before being emitted as alpha-covered
-rectangles backed by a shared GPU glyph atlas. New glyphs are uploaded only
-when they first appear.
+rectangles backed by a shared GPU glyph atlas. Missing glyphs fall back to the
+next configured font. New glyphs are uploaded only when they first appear.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about
@@ -177,6 +177,11 @@ outputs = {
 },
 }
 ```
+
+The optional root-level `fonts` array selects the primary font and fallback
+fonts for plugin text. Relative paths are resolved from the configuration
+file. If it is omitted, the daemon searches common DejaVu Sans, Sans Mono, and
+Serif locations.
 
 Output names are the compositor-provided connector names. Unconfigured
 outputs inherit `default`; geometry, scale, and transform remain controlled by

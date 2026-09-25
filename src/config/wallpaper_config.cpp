@@ -127,6 +127,7 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
     if (error != nullptr) *error = "configuration output is null";
     return false;
   }
+  config->fonts.clear();
   lua_State* lua = luaL_newstate();
   if (lua == nullptr) {
     if (error != nullptr) *error = "unable to create Lua state";
@@ -150,6 +151,36 @@ bool WallpaperConfigLoader::load_file(const std::string& path,
   }
 
   const int root = lua_absindex(lua, -1);
+  lua_getfield(lua, root, "fonts");
+  if (!lua_isnil(lua, -1)) {
+    if (!lua_istable(lua, -1)) {
+      if (error != nullptr) *error = "fonts must be an array of paths";
+      lua_close(lua);
+      return false;
+    }
+    const int fonts_table = lua_absindex(lua, -1);
+    const std::size_t font_count = lua_rawlen(lua, fonts_table);
+    for (std::size_t index = 1; index <= font_count; ++index) {
+      lua_rawgeti(lua, fonts_table, static_cast<lua_Integer>(index));
+      if (!lua_isstring(lua, -1)) {
+        if (error != nullptr) *error = "fonts must contain path strings";
+        lua_close(lua);
+        return false;
+      }
+      const char* font_path = lua_tostring(lua, -1);
+      if (font_path == nullptr || font_path[0] == '\0') {
+        if (error != nullptr) *error = "font paths must not be empty";
+        lua_close(lua);
+        return false;
+      }
+      std::filesystem::path resolved(font_path);
+      if (resolved.is_relative())
+        resolved = std::filesystem::path(path).parent_path() / resolved;
+      config->fonts.push_back(std::filesystem::weakly_canonical(resolved).string());
+      lua_pop(lua, 1);
+    }
+  }
+  lua_pop(lua, 1);
   lua_getfield(lua, root, "default");
   if (lua_isnil(lua, -1)) {
     lua_pop(lua, 1);
