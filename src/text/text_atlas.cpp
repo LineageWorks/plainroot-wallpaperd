@@ -197,7 +197,9 @@ bool TextAtlas::layout(const render::RenderCommand& command,
       if (glyph.width != 0 && glyph.rows != 0) {
         TextQuad quad;
         quad.x = pen_x + glyph.left + positions[index].x_offset / 64.0F;
-        quad.y = baseline - glyph.top - positions[index].y_offset / 64.0F;
+        // Vulkan's pixel-space rectangles use a bottom-origin y coordinate.
+        // Place the glyph bitmap's bottom on the requested baseline.
+        quad.y = baseline + positions[index].y_offset / 64.0F;
         quad.width = static_cast<float>(glyph.width);
         quad.height = static_cast<float>(glyph.rows);
         quad.uv = {glyph.u0, glyph.v0, glyph.u1, glyph.v1};
