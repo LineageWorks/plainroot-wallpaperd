@@ -114,6 +114,18 @@ Meaningful changes must be tested and committed. Before each commit:
 
 Preserve unrelated user changes. Do not mix cleanup with features or fixes.
 
+### AI credit
+
+When an AI agent materially contributes to a commit, preserve the human Git
+author and add this trailer to the commit message:
+
+```text
+AI-Assisted-By: Codex (GPT-5)
+```
+
+Use the actual agent name when a different agent performs the work. This is a
+general project rule and applies to every AI-assisted commit in this project.
+
 ## Definition of the first useful milestone
 
 The first milestone is complete when one daemon process can render a valid
