@@ -83,6 +83,16 @@ The same reload can be requested through the runtime PID file:
 ./builddir/lattice-wallpaperd --reload
 ```
 
+The PID file also supports simple service-management commands:
+
+```sh
+./builddir/lattice-wallpaperd --status
+./builddir/lattice-wallpaperd --stop
+```
+
+`--status` returns `0` when running and `3` when stopped. `--stop` is
+idempotent and waits for graceful termination.
+
 The background color can be configured with a Lua file:
 
 ```sh

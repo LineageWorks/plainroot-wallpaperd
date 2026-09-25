@@ -138,6 +138,56 @@ int reload_running_instance() {
   return 0;
 }
 
+bool read_running_pid(pid_t* pid) {
+  FILE* file = std::fopen(runtime_file("pid").c_str(), "r");
+  if (file == nullptr) return false;
+  long value = 0;
+  const bool parsed = std::fscanf(file, "%ld", &value) == 1;
+  std::fclose(file);
+  if (!parsed || value <= 0) return false;
+  *pid = static_cast<pid_t>(value);
+  return true;
+}
+
+int status_running_instance() {
+  pid_t pid = 0;
+  if (read_running_pid(&pid) &&
+      (kill(pid, 0) == 0 || errno == EPERM)) {
+    std::printf("lattice-wallpaperd is running (pid %ld)\n",
+                static_cast<long>(pid));
+    return 0;
+  }
+  std::remove(runtime_file("pid").c_str());
+  std::puts("lattice-wallpaperd is not running");
+  return 3;
+}
+
+int stop_running_instance() {
+  pid_t pid = 0;
+  if (!read_running_pid(&pid) || kill(pid, 0) != 0) {
+    std::remove(runtime_file("pid").c_str());
+    std::puts("lattice-wallpaperd is not running");
+    return 0;
+  }
+  if (kill(pid, SIGTERM) != 0) {
+    std::fprintf(stderr, "lattice-wallpaperd: unable to stop process %ld\n",
+                 static_cast<long>(pid));
+    return 1;
+  }
+  for (int attempt = 0; attempt < 100; ++attempt) {
+    if (kill(pid, 0) != 0 && errno == ESRCH) {
+      std::remove(runtime_file("pid").c_str());
+      std::printf("lattice-wallpaperd stopped (pid %ld)\n",
+                  static_cast<long>(pid));
+      return 0;
+    }
+    usleep(20'000);
+  }
+  std::fprintf(stderr, "lattice-wallpaperd: process %ld did not stop\n",
+               static_cast<long>(pid));
+  return 1;
+}
+
 void debug_log(bool enabled, const char* format, ...) {
   if (!enabled) return;
   std::fputs("lattice-wallpaperd: debug: ", stderr);
@@ -443,6 +493,12 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "--reload") == 0)
     return reload_running_instance();
 
+  if (argc > 1 && std::strcmp(argv[1], "--status") == 0)
+    return status_running_instance();
+
+  if (argc > 1 && std::strcmp(argv[1], "--stop") == 0)
+    return stop_running_instance();
+
   if (argc > 1 && std::strcmp(argv[1], "--list-outputs") == 0) {
     return list_outputs();
   }
@@ -497,6 +553,6 @@ int main(int argc, char** argv) {
 
   std::puts("lattice-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
-  std::puts("--render-frame, --run [--headless], or --reload");
+  std::puts("--render-frame, --run [--headless], --reload, --status, or --stop");
   return 0;
 }
