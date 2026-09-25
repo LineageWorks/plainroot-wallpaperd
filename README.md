@@ -122,10 +122,9 @@ and present it on every output. Absolute paths can point directly into the
 system wallpaper directory; relative paths are resolved from the configuration
 file:
 
-Solid-color backgrounds can react to the Cava spectrum by enabling
-`audio_reactive`; `audio_gain` controls the brightness response from 0 to 10.
-This first effect applies to color backgrounds and leaves image wallpapers
-unchanged:
+Backgrounds can react to the Cava spectrum by enabling `audio_reactive`;
+`audio_gain` controls the brightness response from 0 to 10. The current effect
+brightens both solid-color and image wallpapers:
 
 ```lua
 return {

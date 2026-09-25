@@ -39,7 +39,8 @@ struct VulkanRenderer::OutputFrame {
   VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
   std::vector<VkImageView> swapchain_views;
   std::vector<VkFramebuffer> framebuffers;
-  std::array<float, 2> texture_scale{1.0F, 1.0F};
+  // xy: center-crop scale, z: scene brightness, w: reserved.
+  std::array<float, 4> scene_parameters{1.0F, 1.0F, 1.0F, 0.0F};
   bool texture_uploaded = false;
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   bool audio_reactive = false;
@@ -425,9 +426,9 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
     const double target_aspect = static_cast<double>(output->extent.width) /
                                  static_cast<double>(output->extent.height);
     if (source_aspect > target_aspect)
-      output->texture_scale[0] = static_cast<float>(target_aspect / source_aspect);
+      output->scene_parameters[0] = static_cast<float>(target_aspect / source_aspect);
     else if (source_aspect < target_aspect)
-      output->texture_scale[1] = static_cast<float>(source_aspect / target_aspect);
+      output->scene_parameters[1] = static_cast<float>(source_aspect / target_aspect);
   }
 
   std::uint32_t image_count = std::max(2u, capabilities.minImageCount);
@@ -760,7 +761,7 @@ bool VulkanRenderer::create_image_resources(OutputFrame& output,
   layout_info.pSetLayouts = &output.descriptor_set_layout;
   VkPushConstantRange push_constants{};
   push_constants.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-  push_constants.size = sizeof(output.texture_scale);
+  push_constants.size = sizeof(output.scene_parameters);
   layout_info.pushConstantRangeCount = 1;
   layout_info.pPushConstantRanges = &push_constants;
   result = vkCreatePipelineLayout(device_, &layout_info, nullptr, &output.pipeline_layout);
@@ -901,9 +902,13 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     vkCmdBindDescriptorSets(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             output.pipeline_layout, 0, 1, &output.descriptor_set,
                             0, nullptr);
+    const double level = output.audio_reactive
+                             ? std::clamp(audio_level_ * output.audio_gain, 0.0, 1.0)
+                             : 0.0;
+    output.scene_parameters[2] = static_cast<float>(1.0 + level);
     vkCmdPushConstants(output.command_buffer, output.pipeline_layout,
                        VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       sizeof(output.texture_scale), output.texture_scale.data());
+                       sizeof(output.scene_parameters), output.scene_parameters.data());
     VkViewport viewport{0, 0, static_cast<float>(output.extent.width),
                         static_cast<float>(output.extent.height), 0, 1};
     VkRect2D scissor{{0, 0}, output.extent};
