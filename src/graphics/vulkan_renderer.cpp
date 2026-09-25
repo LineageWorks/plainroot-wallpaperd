@@ -151,6 +151,16 @@ VulkanRenderer::~VulkanRenderer() {
   shutdown();
 }
 
+void VulkanRenderer::update_plugin_commands(
+    const render::RenderCommandList& commands) {
+  plugin_clear_color_valid_ = false;
+  for (const auto& command : commands.commands()) {
+    if (command.type != render::CommandType::clear_color) continue;
+    plugin_clear_color_ = command.color;
+    plugin_clear_color_valid_ = true;
+  }
+}
+
 void VulkanRenderer::shutdown() {
   if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
   for (auto& output : outputs_) destroy_output_frame(*output);
@@ -977,11 +987,14 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                              ? std::clamp(audio_level_ * output.audio_gain, 0.0, 1.0)
                              : 0.0;
     const float brightness = static_cast<float>(1.0 + level);
+    const auto& base_color = plugin_clear_color_valid_
+                                 ? plugin_clear_color_
+                                 : output.clear_color;
     const VkClearColorValue color = {{
-        std::min(output.clear_color[0] * brightness, 1.0F),
-        std::min(output.clear_color[1] * brightness, 1.0F),
-        std::min(output.clear_color[2] * brightness, 1.0F),
-        output.clear_color[3]}};
+        std::min(base_color[0] * brightness, 1.0F),
+        std::min(base_color[1] * brightness, 1.0F),
+        std::min(base_color[2] * brightness, 1.0F),
+        base_color[3]}};
     const VkImageSubresourceRange range = {
         VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdClearColorImage(output.command_buffer, output.images[image_index],

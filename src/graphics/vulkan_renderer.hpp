@@ -4,6 +4,7 @@
 #include "../assets/image.hpp"
 #include "../config/wallpaper_config.hpp"
 #include "../scene/audio_reactive_scene.hpp"
+#include "../render/render_commands.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -32,6 +33,7 @@ class VulkanRenderer final {
   void update_scene(const scene::SceneFrame& frame) {
     audio_level_ = frame.audio_level;
   }
+  void update_plugin_commands(const render::RenderCommandList& commands);
   bool reconcile(std::string* error);
   void shutdown();
   bool render_frame(std::string* error);
@@ -64,6 +66,8 @@ class VulkanRenderer final {
   std::uint32_t queue_family_ = 0;
   VkCommandPool command_pool_ = VK_NULL_HANDLE;
   double audio_level_ = 0.0;
+  bool plugin_clear_color_valid_ = false;
+  std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
   std::vector<std::unique_ptr<OutputFrame>> outputs_;
 };
 

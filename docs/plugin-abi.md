@@ -94,7 +94,9 @@ plugin code does not control the host's Wayland dispatch or frame pacing.
 Render callbacks emit backend-neutral commands into a host-owned command list.
 The initial command is `clear_color`; more commands will be added only through
 versioned command types. Plugins do not receive Vulkan handles or command
-buffers.
+buffers. The initial Vulkan bridge consumes `clear_color` for solid-color
+wallpaper outputs; targeted plugin surfaces and image/geometry commands will be
+added through later command versions.
 
 ## Configuration
 

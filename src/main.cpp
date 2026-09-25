@@ -499,6 +499,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      error.c_str());
         return 1;
       }
+      renderer.update_plugin_commands(plugin_commands);
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer.render_frame(&error)) {
           std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
