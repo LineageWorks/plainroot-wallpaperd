@@ -45,6 +45,7 @@ class VulkanRenderer final {
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
   bool create_staging_buffer(OutputFrame& output, std::string* error);
+  bool create_image_resources(OutputFrame& output, std::string* error);
   bool render_output(OutputFrame& output, std::string* error);
   void destroy_output_frame(OutputFrame& output);
   void fail(std::string* error, const char* operation, VkResult result) const;

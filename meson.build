@@ -28,6 +28,7 @@ jpeg_dep = dependency('libjpeg', version: '>= 3.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
+subdir('shaders')
 xdg_shell_xml = files(
   wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
 )
@@ -60,6 +61,7 @@ wallpaperd = executable(
     'src/graphics/vulkan_renderer.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
+    wallpaper_shader_targets,
     xdg_shell_code,
     layer_shell_header,
     layer_shell_code,
