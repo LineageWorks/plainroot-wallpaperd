@@ -1,0 +1,78 @@
+#include "../src/config/wallpaper_config.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace {
+
+std::filesystem::path write_config(const std::string& name,
+                                   const std::string& contents) {
+  const auto directory = std::filesystem::temp_directory_path() /
+                         "lattice-wallpaperd-config-tests";
+  std::filesystem::create_directories(directory);
+  const auto path = directory / name;
+  std::ofstream file(path);
+  assert(file);
+  file << contents;
+  return path;
+}
+
+void test_defaults_and_output_inheritance() {
+  const auto path = write_config(
+      "inheritance.lua",
+      "return {\n"
+      "  default = { background = { r = 0.2, g = 0.3, b = 0.4, a = 1 }, "
+      "audio_reactive = true, audio_gain = 2 },\n"
+      "  outputs = { ['HDMI-A-1'] = { image = 'wallpaper.png', "
+      "audio_gain = 4 } }\n"
+      "}\n");
+
+  lattice::config::WallpaperConfig config;
+  std::string error;
+  assert(lattice::config::WallpaperConfigLoader::load_file(
+      path.string(), &config, &error));
+  assert(error.empty());
+  assert(std::abs(config.defaults.clear_color[0] - 0.2F) < 0.001F);
+  assert(config.defaults.audio_reactive);
+  assert(std::abs(config.defaults.audio_gain - 2.0F) < 0.001F);
+
+  const auto& output = config.for_output("HDMI-A-1");
+  assert(output.image_path == (path.parent_path() / "wallpaper.png").string());
+  assert(output.audio_reactive);
+  assert(std::abs(output.audio_gain - 4.0F) < 0.001F);
+  assert(&config.for_output("eDP-1") == &config.defaults);
+}
+
+void test_invalid_value_is_rejected() {
+  const auto path = write_config(
+      "invalid.lua",
+      "return { default = { audio_gain = 11 } }\n");
+
+  lattice::config::WallpaperConfig config;
+  std::string error;
+  assert(!lattice::config::WallpaperConfigLoader::load_file(
+      path.string(), &config, &error));
+  assert(error.find("audio_gain") != std::string::npos);
+}
+
+void test_non_table_is_rejected() {
+  const auto path = write_config("not-a-table.lua", "return true\n");
+
+  lattice::config::WallpaperConfig config;
+  std::string error;
+  assert(!lattice::config::WallpaperConfigLoader::load_file(
+      path.string(), &config, &error));
+  assert(error == "configuration must return a table");
+}
+
+}  // namespace
+
+int main() {
+  test_defaults_and_output_inheritance();
+  test_invalid_value_is_rejected();
+  test_non_table_is_rejected();
+  return 0;
+}

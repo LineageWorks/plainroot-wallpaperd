@@ -75,3 +75,11 @@ wallpaperd = executable(
 )
 
 test('dependency smoke test', wallpaperd, args: ['--check-dependencies'])
+
+config_tests = executable(
+  'lattice-wallpaperd-config-tests',
+  ['tests/config_test.cpp', 'src/config/wallpaper_config.cpp'],
+  dependencies: [lua_dep],
+)
+
+test('configuration parsing', config_tests)
