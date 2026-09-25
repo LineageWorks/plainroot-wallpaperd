@@ -17,11 +17,16 @@ cava_dep = dependency(
   version: '>= 0.10.6',
   not_found_message: 'Cava development files are required for lattice-wallpaperd',
 )
+lua_dep = dependency(
+  'lua',
+  version: '>= 5.4',
+  not_found_message: 'Lua 5.4 development files are required for lattice-wallpaperd',
+)
 
 wallpaperd = executable(
   'lattice-wallpaperd',
   'src/main.cpp',
-  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep],
+  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep],
   install: true,
 )
 
