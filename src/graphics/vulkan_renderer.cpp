@@ -753,13 +753,13 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   for (auto& candidate : outputs_)
     if (candidate->surface == surface) output = candidate.get();
   if (output == nullptr) return false;
+  const auto& output_info = surfaces_.outputs().outputs().at(global_name);
+  const auto& settings = config_->for_output(output_info.name);
+  output->clear_color = settings.clear_color;
+  output->audio_reactive = settings.audio_reactive;
+  output->audio_gain = settings.audio_gain;
   if (!output->plugin_surface) {
     output->surface_generation = surfaces_.surfaces().at(global_name).generation;
-    const auto& output_info = surfaces_.outputs().outputs().at(global_name);
-    const auto& settings = config_->for_output(output_info.name);
-    output->clear_color = settings.clear_color;
-    output->audio_reactive = settings.audio_reactive;
-    output->audio_gain = settings.audio_gain;
     const auto image = images_.find(global_name);
     output->image = image == images_.end() ? nullptr : &image->second;
   }
