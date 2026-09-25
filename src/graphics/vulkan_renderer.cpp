@@ -39,6 +39,7 @@ struct VulkanRenderer::OutputFrame {
   VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
   std::vector<VkImageView> swapchain_views;
   std::vector<VkFramebuffer> framebuffers;
+  std::array<float, 2> texture_scale{1.0F, 1.0F};
   bool texture_uploaded = false;
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   const assets::LoadedImage* image = nullptr;
@@ -414,6 +415,16 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
     output->extent.height = std::clamp(info.height, capabilities.minImageExtent.height,
                                        capabilities.maxImageExtent.height);
   }
+  if (output->image != nullptr) {
+    const double source_aspect = static_cast<double>(output->image->width) /
+                                 static_cast<double>(output->image->height);
+    const double target_aspect = static_cast<double>(output->extent.width) /
+                                 static_cast<double>(output->extent.height);
+    if (source_aspect > target_aspect)
+      output->texture_scale[0] = static_cast<float>(target_aspect / source_aspect);
+    else if (source_aspect < target_aspect)
+      output->texture_scale[1] = static_cast<float>(source_aspect / target_aspect);
+  }
 
   std::uint32_t image_count = std::max(2u, capabilities.minImageCount);
   if (capabilities.maxImageCount != 0)
@@ -743,6 +754,11 @@ bool VulkanRenderer::create_image_resources(OutputFrame& output,
   VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   layout_info.setLayoutCount = 1;
   layout_info.pSetLayouts = &output.descriptor_set_layout;
+  VkPushConstantRange push_constants{};
+  push_constants.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  push_constants.size = sizeof(output.texture_scale);
+  layout_info.pushConstantRangeCount = 1;
+  layout_info.pPushConstantRanges = &push_constants;
   result = vkCreatePipelineLayout(device_, &layout_info, nullptr, &output.pipeline_layout);
   if (result != VK_SUCCESS) {
     vkDestroyShaderModule(device_, fragment_module, nullptr);
@@ -881,6 +897,9 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     vkCmdBindDescriptorSets(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             output.pipeline_layout, 0, 1, &output.descriptor_set,
                             0, nullptr);
+    vkCmdPushConstants(output.command_buffer, output.pipeline_layout,
+                       VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof(output.texture_scale), output.texture_scale.data());
     VkViewport viewport{0, 0, static_cast<float>(output.extent.width),
                         static_cast<float>(output.extent.height), 0, 1};
     VkRect2D scissor{{0, 0}, output.extent};
