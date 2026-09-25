@@ -167,25 +167,31 @@ static int render_view(void* plugin_instance, void* view_instance,
   double spectrum_peak = 0.0;
   for (uint32_t i = 0; i < state->bar_count; ++i) {
     double value = 0.0;
-    uint32_t samples = 0;
     if (source_bins != 0) {
-      const uint32_t source = state->bar_count <= 1 || source_bins <= 1
-                                  ? 0
-                                  : (uint32_t)(((uint64_t)i * (source_bins - 1)) /
-                                               (state->bar_count - 1));
-      for (uint32_t channel = 0; channel < channels; ++channel) {
-        const uint32_t index = channel * source_bins + source;
-        if (context->frame->spectrum != NULL &&
-            index < context->frame->spectrum_count) {
-          const double sample = context->frame->spectrum[index];
-          if (isfinite(sample)) {
-            value += fmax(0.0, fmin(1.0, sample));
-            ++samples;
+      const uint32_t begin = (uint32_t)(((uint64_t)i * source_bins) /
+                                        state->bar_count);
+      const uint32_t end = (uint32_t)(((uint64_t)(i + 1) * source_bins) /
+                                      state->bar_count);
+      for (uint32_t source = begin; source < (end > begin ? end : begin + 1);
+           ++source) {
+        double band_value = 0.0;
+        uint32_t samples = 0;
+        for (uint32_t channel = 0; channel < channels; ++channel) {
+          const uint32_t index = channel * source_bins + source;
+          if (context->frame->spectrum != NULL &&
+              index < context->frame->spectrum_count) {
+            const double sample = context->frame->spectrum[index];
+            if (isfinite(sample)) {
+              band_value += fmax(0.0, fmin(1.0, sample));
+              ++samples;
+            }
           }
         }
+        if (samples != 0)
+          value = fmax(value, band_value / (double)samples);
       }
     }
-    bars[i] = samples != 0 ? display_level(value / (double)samples) : 0.0;
+    bars[i] = display_level(value);
     if (bars[i] > spectrum_peak) spectrum_peak = bars[i];
   }
   if (spectrum_peak <= 0.0001 && context->frame->audio_level > 0.0001) {
