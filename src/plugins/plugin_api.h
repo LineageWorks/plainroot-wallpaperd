@@ -29,11 +29,34 @@ typedef struct lattice_plugin_surface_v1 {
   void* handle;
 } lattice_plugin_surface_v1;
 
+enum {
+  LATTICE_PLUGIN_LAYER_BACKGROUND = 0,
+  LATTICE_PLUGIN_LAYER_BOTTOM = 1,
+  LATTICE_PLUGIN_LAYER_TOP = 2,
+  LATTICE_PLUGIN_LAYER_OVERLAY = 3,
+};
+
+enum {
+  LATTICE_PLUGIN_ANCHOR_TOP = 1u << 0,
+  LATTICE_PLUGIN_ANCHOR_RIGHT = 1u << 1,
+  LATTICE_PLUGIN_ANCHOR_BOTTOM = 1u << 2,
+  LATTICE_PLUGIN_ANCHOR_LEFT = 1u << 3,
+};
+
+typedef struct lattice_plugin_surface_options_v1 {
+  uint32_t struct_size;
+  uint32_t layer;
+  uint32_t anchors;
+  int32_t exclusive_zone;
+  uint32_t keyboard_interactivity;
+} lattice_plugin_surface_options_v1;
+
 typedef void (*lattice_plugin_log_fn)(const lattice_plugin_host_v1* host,
                                       uint32_t level, const char* message);
 typedef int (*lattice_plugin_create_surface_fn)(
     const lattice_plugin_host_v1* host, const char* plugin_id,
     const char* view_id, uint32_t output_global,
+    const lattice_plugin_surface_options_v1* options,
     lattice_plugin_surface_v1* surface);
 typedef void (*lattice_plugin_destroy_surface_fn)(
     const lattice_plugin_host_v1* host, lattice_plugin_surface_v1* surface);
@@ -62,12 +85,14 @@ struct lattice_plugin_view_context_v1 {
   const lattice_plugin_host_v1* host;
   const char* plugin_id;
   const char* view_id;
+  const lattice_plugin_surface_options_v1* surface_options;
 };
 
 typedef struct lattice_plugin_view_v1 {
   uint32_t struct_size;
   const char* id;
   uint32_t capabilities;
+  lattice_plugin_surface_options_v1 surface_options;
   lattice_plugin_view_create_fn create;
   lattice_plugin_view_destroy_fn destroy;
 } lattice_plugin_view_v1;

@@ -37,7 +37,9 @@ WallpaperSurfaceManager::~WallpaperSurfaceManager() {
 }
 
 void* WallpaperSurfaceManager::create_plugin_surface(
-    std::uint32_t output_global_name, const char* plugin_id, const char* view_id) {
+    std::uint32_t output_global_name, const char* plugin_id, const char* view_id,
+    std::uint32_t layer, std::uint32_t anchors, std::int32_t exclusive_zone,
+    std::uint32_t keyboard_interactivity) {
   if (outputs_.output_object(output_global_name) == nullptr ||
       plugin_id == nullptr || view_id == nullptr)
     return nullptr;
@@ -52,23 +54,28 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   state->view_id = view_id;
   state->surface = wl_compositor_create_surface(outputs_.compositor());
   if (state->surface == nullptr) return nullptr;
+  zwlr_layer_shell_v1_layer layer_role = ZWLR_LAYER_SHELL_V1_LAYER_TOP;
+  if (layer == 0) layer_role = ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
+  else if (layer == 1) layer_role = ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
+  else if (layer == 3) layer_role = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
   state->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
       outputs_.layer_shell(), state->surface,
-      outputs_.output_object(output_global_name), ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+      outputs_.output_object(output_global_name), layer_role,
       state->view_id.c_str());
   if (state->layer_surface == nullptr) {
     wl_surface_destroy(state->surface);
     return nullptr;
   }
   zwlr_layer_surface_v1_add_listener(state->layer_surface, &listener, state.get());
-  zwlr_layer_surface_v1_set_anchor(
-      state->layer_surface, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
-          ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT |
-          ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
-          ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-  zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, 0);
+  zwlr_layer_surface_v1_set_anchor(state->layer_surface, anchors);
+  zwlr_layer_surface_v1_set_exclusive_zone(state->layer_surface, exclusive_zone);
+  const auto keyboard = keyboard_interactivity == 2
+                            ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND
+                            : keyboard_interactivity == 1
+                                  ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
+                                  : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE;
   zwlr_layer_surface_v1_set_keyboard_interactivity(
-      state->layer_surface, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+      state->layer_surface, keyboard);
   wl_surface_commit(state->surface);
   void* handle = state.get();
   plugin_surfaces_.emplace(handle, std::move(state));

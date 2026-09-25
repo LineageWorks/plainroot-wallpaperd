@@ -16,6 +16,12 @@ Wayland surface role, preferred layer, input policy, and render/update hooks.
 The host owns compositor connections and scheduling; the plugin owns view
 state and its feature-specific behavior.
 
+View descriptors declare default layer-shell options: background, bottom, top,
+or overlay layer; top/right/bottom/left anchors; exclusive zone; and keyboard
+interactivity. A view receives an opaque surface handle through the host when
+it requests a surface for an output. The handle cannot be used to access
+private Wayland objects directly.
+
 ## Boundary rules
 
 - The ABI is C-compatible and uses fixed-width integer types.

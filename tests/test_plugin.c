@@ -37,8 +37,13 @@ static void destroy_view(void* plugin_instance, void* view_instance) {
   free(view_instance);
 }
 
+static const lattice_plugin_surface_options_v1 view_options = {
+    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_TOP,
+    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_LEFT, 0, 0};
+
 static const lattice_plugin_view_v1 views[] = {
-    {sizeof(lattice_plugin_view_v1), "test-view", 0, create_view, destroy_view},
+    {sizeof(lattice_plugin_view_v1), "test-view", 0, view_options, create_view,
+     destroy_view},
 };
 
 static const lattice_plugin_descriptor_v1 descriptor = {

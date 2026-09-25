@@ -49,7 +49,10 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
   for (uint32_t index = 0; index < descriptor->view_count; ++index) {
     const auto& view = descriptor->views[index];
     if (view.struct_size < view_required_size || !nonempty(view.id) ||
-        view.create == nullptr || view.destroy == nullptr) {
+        view.create == nullptr || view.destroy == nullptr ||
+        view.surface_options.struct_size < sizeof(lattice_plugin_surface_options_v1) ||
+        view.surface_options.layer > LATTICE_PLUGIN_LAYER_OVERLAY ||
+        view.surface_options.keyboard_interactivity > 2) {
       if (error != nullptr) *error = "plugin view descriptor is invalid";
       return false;
     }
@@ -129,7 +132,7 @@ bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
   for (uint32_t index = 0; index < descriptor.view_count; ++index) {
     const lattice_plugin_view_context_v1 context = {
         sizeof(lattice_plugin_view_context_v1), host, descriptor.id,
-        descriptor.views[index].id};
+        descriptor.views[index].id, &descriptor.views[index].surface_options};
     void* view = descriptor.views[index].create(instance_, &context);
     if (view == nullptr) {
       if (error != nullptr)

@@ -22,6 +22,7 @@ class WaylandPluginHost final {
   static int create_surface(const lattice_plugin_host_v1* host,
                             const char* plugin_id, const char* view_id,
                             std::uint32_t output_global,
+                            const lattice_plugin_surface_options_v1* options,
                             lattice_plugin_surface_v1* surface);
   static void destroy_surface(const lattice_plugin_host_v1* host,
                               lattice_plugin_surface_v1* surface);

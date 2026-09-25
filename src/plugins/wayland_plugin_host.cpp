@@ -45,13 +45,22 @@ int WaylandPluginHost::create_surface(const lattice_plugin_host_v1* host,
                                       const char* plugin_id,
                                       const char* view_id,
                                       std::uint32_t output_global,
+                                      const lattice_plugin_surface_options_v1* options,
                                       lattice_plugin_surface_v1* surface) {
   if (host == nullptr || host->user_data == nullptr || surface == nullptr ||
-      surface->struct_size < sizeof(lattice_plugin_surface_v1))
+      surface->struct_size < sizeof(lattice_plugin_surface_v1) || options == nullptr ||
+      options->struct_size < sizeof(lattice_plugin_surface_options_v1) ||
+      options->layer > LATTICE_PLUGIN_LAYER_OVERLAY ||
+      (options->anchors & ~(LATTICE_PLUGIN_ANCHOR_TOP |
+                            LATTICE_PLUGIN_ANCHOR_RIGHT |
+                            LATTICE_PLUGIN_ANCHOR_BOTTOM |
+                            LATTICE_PLUGIN_ANCHOR_LEFT)) != 0 ||
+      options->keyboard_interactivity > 2)
     return 0;
   auto* self = static_cast<WaylandPluginHost*>(host->user_data);
   surface->handle = self->surfaces_.create_plugin_surface(
-      output_global, plugin_id, view_id);
+      output_global, plugin_id, view_id, options->layer, options->anchors,
+      options->exclusive_zone, options->keyboard_interactivity);
   return surface->handle != nullptr;
 }
 
