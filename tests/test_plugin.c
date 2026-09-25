@@ -76,20 +76,45 @@ static int render_view(void* plugin_instance, void* view_instance,
   (void)view_instance;
   if (context == NULL || context->frame == NULL || context->emit == NULL)
     return 0;
-  const lattice_plugin_render_command_v1 command = {
-      sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_CLEAR_COLOR,
-      0, test_surface_handle,
-      {0.1F, 0.2F, 0.3F, 1.0F}, 0.0F, 0.0F, 0.0F, 0.0F, NULL, 0.0F};
+  lattice_plugin_render_command_v1 command = {0};
+  command.struct_size = sizeof(command);
+  command.type = LATTICE_PLUGIN_RENDER_CLEAR_COLOR;
+  command.surface_handle = test_surface_handle;
+  command.color[0] = 0.1F;
+  command.color[1] = 0.2F;
+  command.color[2] = 0.3F;
+  command.color[3] = 1.0F;
   if (!context->emit(context, &command)) return 0;
-  const lattice_plugin_render_command_v1 rectangle = {
-      sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_RECTANGLE,
-      0, test_surface_handle,
-      {0.8F, 0.1F, 0.2F, 1.0F}, 40.0F, 10.0F, 200.0F, 60.0F, NULL, 0.0F};
+  lattice_plugin_render_command_v1 rectangle = {0};
+  rectangle.struct_size = sizeof(rectangle);
+  rectangle.type = LATTICE_PLUGIN_RENDER_RECTANGLE;
+  rectangle.surface_handle = test_surface_handle;
+  rectangle.color[0] = 0.8F;
+  rectangle.color[1] = 0.1F;
+  rectangle.color[2] = 0.2F;
+  rectangle.color[3] = 1.0F;
+  rectangle.x = 40.0F;
+  rectangle.y = 10.0F;
+  rectangle.width = 200.0F;
+  rectangle.height = 60.0F;
+  rectangle.clip_enabled = 1;
+  rectangle.clip_x = 20.0F;
+  rectangle.clip_y = 5.0F;
+  rectangle.clip_width = 240.0F;
+  rectangle.clip_height = 70.0F;
   if (!context->emit(context, &rectangle)) return 0;
-  const lattice_plugin_render_command_v1 text = {
-      sizeof(lattice_plugin_render_command_v1), LATTICE_PLUGIN_RENDER_TEXT,
-      0, test_surface_handle,
-      {1.0F, 1.0F, 1.0F, 1.0F}, 18.0F, 18.0F, 0.0F, 0.0F, "Lattice", 24.0F};
+  lattice_plugin_render_command_v1 text = {0};
+  text.struct_size = sizeof(text);
+  text.type = LATTICE_PLUGIN_RENDER_TEXT;
+  text.surface_handle = test_surface_handle;
+  text.color[0] = 1.0F;
+  text.color[1] = 1.0F;
+  text.color[2] = 1.0F;
+  text.color[3] = 1.0F;
+  text.x = 18.0F;
+  text.y = 18.0F;
+  text.text = "Lattice";
+  text.font_size = 24.0F;
   return context->emit(context, &text);
 }
 

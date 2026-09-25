@@ -69,8 +69,12 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
 
 int emit_render_command(const lattice_plugin_render_context_v1* context,
                         const lattice_plugin_render_command_v1* command) {
+  constexpr std::size_t required_command_size =
+      offsetof(lattice_plugin_render_command_v1, font_size) + sizeof(float);
+  constexpr std::size_t clip_command_size =
+      offsetof(lattice_plugin_render_command_v1, clip_height) + sizeof(float);
   if (context == nullptr || command == nullptr || context->user_data == nullptr ||
-      command->struct_size < sizeof(lattice_plugin_render_command_v1) ||
+      command->struct_size < required_command_size ||
       (command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR &&
        command->type != LATTICE_PLUGIN_RENDER_RECTANGLE &&
        command->type != LATTICE_PLUGIN_RENDER_TEXT))
@@ -91,6 +95,13 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
   translated.height = command->height;
   translated.text = command->text != nullptr ? command->text : "";
   translated.font_size = command->font_size;
+  if (command->struct_size >= clip_command_size && command->clip_enabled != 0) {
+    translated.has_clip = true;
+    translated.clip_x = command->clip_x;
+    translated.clip_y = command->clip_y;
+    translated.clip_width = command->clip_width;
+    translated.clip_height = command->clip_height;
+  }
   auto* commands = static_cast<lattice::render::RenderCommandList*>(
       context->user_data);
   return commands->emit(translated) ? 1 : 0;

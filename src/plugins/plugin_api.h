@@ -77,6 +77,12 @@ typedef struct lattice_plugin_render_command_v1 {
   float height;
   const char* text;
   float font_size;
+  /* Optional pixel-space clip rectangle for rectangle and text commands. */
+  uint32_t clip_enabled;
+  float clip_x;
+  float clip_y;
+  float clip_width;
+  float clip_height;
 } lattice_plugin_render_command_v1;
 
 typedef struct lattice_plugin_render_context_v1 {

@@ -25,6 +25,11 @@ bool RenderCommandList::emit(const RenderCommand& command) {
        !std::isfinite(command.font_size) || command.font_size < 1.0F ||
        command.font_size > 512.0F))
     return false;
+  if (command.has_clip &&
+      (!std::isfinite(command.clip_x) || !std::isfinite(command.clip_y) ||
+       !std::isfinite(command.clip_width) || !std::isfinite(command.clip_height) ||
+       command.clip_width <= 0.0F || command.clip_height <= 0.0F))
+    return false;
   commands_.push_back(command);
   return true;
 }

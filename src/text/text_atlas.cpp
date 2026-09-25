@@ -112,6 +112,11 @@ bool TextAtlas::layout(const render::RenderCommand& command,
       quad.height = static_cast<float>(glyph.rows);
       quad.uv = {glyph.u0, glyph.v0, glyph.u1, glyph.v1};
       quad.color = command.color;
+      quad.has_clip = command.has_clip;
+      quad.clip_x = command.clip_x;
+      quad.clip_y = command.clip_y;
+      quad.clip_width = command.clip_width;
+      quad.clip_height = command.clip_height;
       quads->push_back(quad);
     }
     pen_x += positions[index].x_advance / 64.0F;

@@ -24,6 +24,11 @@ struct RenderCommand {
   float height = 0.0F;
   std::string text;
   float font_size = 0.0F;
+  bool has_clip = false;
+  float clip_x = 0.0F;
+  float clip_y = 0.0F;
+  float clip_width = 0.0F;
+  float clip_height = 0.0F;
 };
 
 class RenderCommandList final {

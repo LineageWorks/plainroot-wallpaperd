@@ -113,6 +113,12 @@ ID limits the command to one output. A surface handle takes precedence over
 output targeting. Further image and geometry commands will be added through
 later versioned command types.
 
+Rectangle and text commands may include an optional pixel-space clip rectangle.
+The host intersects it with the output bounds and applies it only to that
+primitive. A clip with a non-positive width or height is rejected. The clip
+fields are an additive extension to the command structure; older plugins that
+report the original structure size continue to render without clipping.
+
 ## Configuration
 
 Plugin configuration is namespaced by plugin id and validated before publish.

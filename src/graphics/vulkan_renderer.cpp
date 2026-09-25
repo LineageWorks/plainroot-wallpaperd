@@ -1515,6 +1515,23 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     VkRect2D scissor{{0, 0}, output.extent};
     vkCmdSetViewport(output.command_buffer, 0, 1, &viewport);
     vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
+    const auto set_draw_scissor = [&](bool has_clip, float x, float y,
+                                      float width, float height) {
+      if (!has_clip) {
+        vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
+        return false;
+      }
+      const auto left = std::max(0.0F, x);
+      const auto top = std::max(0.0F, y);
+      const auto right = std::min(static_cast<float>(output.extent.width), x + width);
+      const auto bottom = std::min(static_cast<float>(output.extent.height), y + height);
+      VkRect2D clipped{
+          {static_cast<std::int32_t>(left), static_cast<std::int32_t>(top)},
+          {right > left ? static_cast<std::uint32_t>(right - left) : 0,
+           bottom > top ? static_cast<std::uint32_t>(bottom - top) : 0}};
+      vkCmdSetScissor(output.command_buffer, 0, 1, &clipped);
+      return clipped.extent.width == 0 || clipped.extent.height == 0;
+    };
     const auto draw_text_quads = [&](const std::vector<text::TextQuad>& quads) {
       if (output.text_pipeline == VK_NULL_HANDLE || quads.empty()) return;
       vkCmdBindPipeline(output.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -1524,6 +1541,9 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                               output.text_pipeline_layout, 0, 1,
                               &output.text_descriptor_set, 0, nullptr);
       for (const auto& quad : quads) {
+        if (set_draw_scissor(quad.has_clip, quad.clip_x, quad.clip_y,
+                             quad.clip_width, quad.clip_height))
+          continue;
         const float rectangle[12] = {
             2.0F * quad.x / static_cast<float>(output.extent.width) - 1.0F,
             1.0F - 2.0F * (quad.y + quad.height) /
@@ -1538,6 +1558,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
             sizeof(rectangle), rectangle);
         vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       }
+      vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     };
     const auto draw_target_text = [&]() {
       if (output.plugin_handle != nullptr) {
@@ -1585,6 +1606,9 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                          0, sizeof(base_rect), base_rect);
       vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
       const auto draw_rectangle = [&](const render::RenderCommand& command) {
+        if (set_draw_scissor(command.has_clip, command.clip_x, command.clip_y,
+                             command.clip_width, command.clip_height))
+          return;
         const float x = 2.0F * command.x / static_cast<float>(output.extent.width) - 1.0F;
         const float y = 1.0F -
                         2.0F * (command.y + command.height) /
@@ -1600,6 +1624,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                            0, sizeof(rectangle), rectangle);
         vkCmdDraw(output.command_buffer, 3, 1, 0, 0);
+        vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
       };
       if (output.plugin_handle != nullptr) {
         const auto it = plugin_surface_rectangles_.find(output.plugin_handle);

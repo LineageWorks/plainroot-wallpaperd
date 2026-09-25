@@ -77,6 +77,8 @@ int main(int argc, char** argv) {
   assert(commands.commands()[1].type == lattice::render::CommandType::rectangle);
   assert(commands.commands()[1].width == 200.0F);
   assert(commands.commands()[1].height == 60.0F);
+  assert(commands.commands()[1].has_clip);
+  assert(commands.commands()[1].clip_width == 240.0F);
   assert(commands.commands()[2].type == lattice::render::CommandType::text);
   assert(commands.commands()[2].text == "Lattice");
   assert(commands.commands()[2].font_size == 24.0F);
@@ -89,6 +91,14 @@ int main(int argc, char** argv) {
   invalid_rectangle.width = 0.0F;
   invalid_rectangle.height = 10.0F;
   assert(!invalid_commands.emit(invalid_rectangle));
+  lattice::render::RenderCommand clipped_rectangle;
+  clipped_rectangle.type = lattice::render::CommandType::rectangle;
+  clipped_rectangle.width = 10.0F;
+  clipped_rectangle.height = 10.0F;
+  clipped_rectangle.has_clip = true;
+  clipped_rectangle.clip_width = 0.0F;
+  clipped_rectangle.clip_height = 10.0F;
+  assert(!invalid_commands.emit(clipped_rectangle));
 
   const lattice_plugin_host_v1 empty_host = {
       sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,

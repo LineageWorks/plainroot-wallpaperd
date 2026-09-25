@@ -17,6 +17,11 @@ struct TextQuad {
   float height = 0.0F;
   std::array<float, 4> uv{0.0F, 0.0F, 0.0F, 0.0F};
   std::array<float, 4> color{1.0F, 1.0F, 1.0F, 1.0F};
+  bool has_clip = false;
+  float clip_x = 0.0F;
+  float clip_y = 0.0F;
+  float clip_width = 0.0F;
+  float clip_height = 0.0F;
 };
 
 class TextAtlas final {
