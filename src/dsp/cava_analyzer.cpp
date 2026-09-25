@@ -51,10 +51,10 @@ void CavaAnalyzer::process(std::span<const float> interleaved_samples) {
         max_samples_per_call, (complete_samples - offset) / channel_count);
     const std::size_t value_count = sample_count * channel_count;
     for (std::size_t i = 0; i < value_count; ++i)
-      input_[i] = interleaved_samples[offset + i];
+      input_[i] = static_cast<double>(interleaved_samples[offset + i]) * 32767.0;
     const unsigned int current = published_.load(std::memory_order_relaxed);
     const unsigned int next = 1u - current;
-    cava_execute(input_.data(), static_cast<int>(sample_count),
+    cava_execute(input_.data(), static_cast<int>(value_count),
                  output_[next].data(), plan_);
     published_.store(next, std::memory_order_release);
   }
