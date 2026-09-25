@@ -105,6 +105,7 @@ bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
   wl_surface_commit(state->surface);
   surfaces_[global_name].output_global_name = global_name;
   states_.emplace(global_name, std::move(state));
+  ++revision_;
   return true;
 }
 
@@ -117,6 +118,7 @@ void WallpaperSurfaceManager::destroy_surface(std::uint32_t global_name) {
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
   states_.erase(it);
   surfaces_.erase(global_name);
+  ++revision_;
 }
 
 void WallpaperSurfaceManager::configure(void* data, zwlr_layer_surface_v1* surface,
@@ -134,6 +136,7 @@ void WallpaperSurfaceManager::configure(void* data, zwlr_layer_surface_v1* surfa
 void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
   auto* state = static_cast<SurfaceState*>(data);
   state->manager->surfaces_[state->output_global_name].closed = true;
+  ++state->manager->revision_;
 }
 
 }  // namespace lattice::wayland

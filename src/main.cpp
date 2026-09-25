@@ -15,10 +15,21 @@ extern "C" {
 }
 
 #include <cstdio>
+#include <cstdarg>
 #include <cstring>
 #include <map>
 
 namespace {
+
+void debug_log(bool enabled, const char* format, ...) {
+  if (!enabled) return;
+  std::fputs("lattice-wallpaperd: debug: ", stderr);
+  va_list arguments;
+  va_start(arguments, format);
+  std::vfprintf(stderr, format, arguments);
+  va_end(arguments);
+  std::fputc('\n', stderr);
+}
 
 int dependency_smoke_test() {
   pw_init(nullptr, nullptr);
@@ -97,7 +108,8 @@ int create_wallpaper_surfaces() {
   return 0;
 }
 
-int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config) {
+int run_renderer(bool continuous, bool debug,
+                 const lattice::config::WallpaperConfig& config) {
   lattice::wayland::OutputManager outputs;
   std::string error;
   if (!outputs.initialize(&error)) {
@@ -112,9 +124,16 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
   std::map<std::uint32_t, lattice::assets::LoadedImage> images;
   const auto load_images = [&]() -> bool {
     images.clear();
+    debug_log(debug, "loading images for %zu output(s)", outputs.outputs().size());
     for (const auto& [global_name, output] : outputs.outputs()) {
       const auto& settings = config.for_output(output.name);
-      if (settings.image_path.empty()) continue;
+      if (settings.image_path.empty()) {
+        debug_log(debug, "output %u (%s): solid color fallback", global_name,
+                  output.name.c_str());
+        continue;
+      }
+      debug_log(debug, "output %u (%s): loading %s", global_name,
+                output.name.c_str(), settings.image_path.c_str());
       lattice::assets::LoadedImage image;
       std::string image_error;
       if (!lattice::assets::load_image(settings.image_path, &image, &image_error)) {
@@ -133,18 +152,28 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
+  debug_log(debug, "Vulkan renderer initialized for %zu output(s)",
+            outputs.outputs().size());
   std::uint64_t output_revision = outputs.revision();
+  std::uint64_t surface_revision = surfaces.revision();
   do {
     if (!renderer.render_frame(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     if (!continuous) break;
+    debug_log(debug, "waiting for Wayland events");
     if (wl_display_dispatch(outputs.display()) < 0) {
       std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
       return 1;
     }
-    if (outputs.revision() == output_revision) continue;
+    const bool output_changed = outputs.revision() != output_revision;
+    const bool surface_changed = surfaces.revision() != surface_revision;
+    debug_log(debug, "Wayland event received: output revision %llu, surface revision %llu",
+              static_cast<unsigned long long>(outputs.revision()),
+              static_cast<unsigned long long>(surfaces.revision()));
+    if (!output_changed && !surface_changed) continue;
+    debug_log(debug, "rebuilding wallpaper resources after lifecycle change");
     renderer.shutdown();
     if (!surfaces.sync(&error) || !load_images() ||
         !renderer.initialize(&error)) {
@@ -152,6 +181,9 @@ int run_renderer(bool continuous, const lattice::config::WallpaperConfig& config
       return 1;
     }
     output_revision = outputs.revision();
+    surface_revision = surfaces.revision();
+    debug_log(debug, "wallpaper resources rebuilt for %zu output(s)",
+              outputs.outputs().size());
   } while (continuous);
   return 0;
 }
@@ -178,6 +210,12 @@ bool load_config_argument(int argc, char** argv,
     return true;
   }
   return lattice::config::WallpaperConfigLoader::load_file(path, config, error);
+}
+
+bool has_argument(int argc, char** argv, const char* wanted) {
+  for (int i = 1; i < argc; ++i)
+    if (std::strcmp(argv[i], wanted) == 0) return true;
+  return false;
 }
 
 }  // namespace
@@ -207,7 +245,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    return run_renderer(true, config);
+    return run_renderer(true, has_argument(argc, argv, "--debug"), config);
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
@@ -217,7 +255,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    return run_renderer(false, config);
+    return run_renderer(false, has_argument(argc, argv, "--debug"), config);
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--check-config") == 0) {

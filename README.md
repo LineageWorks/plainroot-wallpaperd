@@ -55,6 +55,13 @@ Use `--run` to keep the wallpaper surfaces alive until the process is
 interrupted. The daemon waits for Wayland events and rebuilds its surfaces and
 Vulkan swapchains when outputs are added, removed, resized, or scaled.
 
+Pass `--debug` to show output lifecycle, image loading, and Vulkan rebuild
+messages:
+
+```sh
+./builddir/lattice-wallpaperd --run --debug --config config.lua
+```
+
 The background color can be configured with a Lua file:
 
 ```sh
