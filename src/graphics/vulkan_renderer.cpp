@@ -122,15 +122,21 @@ std::uint32_t find_memory_type(VkPhysicalDevice physical_device,
   return std::numeric_limits<std::uint32_t>::max();
 }
 
-VkCompositeAlphaFlagBitsKHR choose_composite_alpha(VkCompositeAlphaFlagsKHR supported) {
-  constexpr std::array<VkCompositeAlphaFlagBitsKHR, 4> choices = {
-      VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
-      VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+VkCompositeAlphaFlagBitsKHR choose_composite_alpha(
+    VkCompositeAlphaFlagsKHR supported, bool transparent) {
+  constexpr std::array<VkCompositeAlphaFlagBitsKHR, 3> transparent_choices = {
       VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+      VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
       VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
   };
-  for (const auto choice : choices)
-    if ((supported & choice) != 0) return choice;
+  constexpr std::array<VkCompositeAlphaFlagBitsKHR, 1> opaque_choices = {
+      VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR};
+  if (transparent) {
+    for (const auto choice : transparent_choices)
+      if ((supported & choice) != 0) return choice;
+  } else if ((supported & opaque_choices[0]) != 0) {
+    return opaque_choices[0];
+  }
   return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 }
 
@@ -839,7 +845,7 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   swapchain_info.preTransform = capabilities.currentTransform;
   swapchain_info.compositeAlpha = choose_composite_alpha(
-      capabilities.supportedCompositeAlpha);
+      capabilities.supportedCompositeAlpha, output->plugin_surface);
   swapchain_info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
   swapchain_info.clipped = VK_TRUE;
   result = vkCreateSwapchainKHR(device_, &swapchain_info, nullptr,
