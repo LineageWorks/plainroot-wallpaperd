@@ -196,9 +196,9 @@ bool TextAtlas::layout(const render::RenderCommand& command,
       if (glyph.width != 0 && glyph.rows != 0) {
         TextQuad quad;
         quad.x = pen_x + glyph.left + positions[index].x_offset / 64.0F;
-        // Vulkan's pixel-space rectangles use a bottom-origin y coordinate.
-        // The command origin is the bottom of the text line box.
-        quad.y = command.y + positions[index].y_offset / 64.0F;
+        // Text commands place y on the baseline. FreeType's bitmap_top is
+        // the distance from that baseline to the top of the glyph bitmap.
+        quad.y = command.y - glyph.top + positions[index].y_offset / 64.0F;
         quad.width = static_cast<float>(glyph.width);
         quad.height = static_cast<float>(glyph.rows);
         quad.uv = {glyph.u0, glyph.v0, glyph.u1, glyph.v1};

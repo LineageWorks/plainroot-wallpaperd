@@ -27,7 +27,9 @@ int main() {
   std::vector<lattice::text::TextQuad> descender_quads;
   assert(atlas.layout(command, &descender_quads));
   assert(!descender_quads.empty());
-  for (const auto& quad : descender_quads)
-    assert(quad.y >= command.y - 1.0F);
+  for (const auto& quad : descender_quads) {
+    assert(quad.y <= command.y);
+    assert(quad.y + quad.height > command.y - command.font_size);
+  }
   return 0;
 }

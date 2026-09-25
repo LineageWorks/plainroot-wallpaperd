@@ -76,7 +76,7 @@ typedef struct lattice_plugin_render_command_v1 {
   void* surface_handle;
   float color[4];
   float x;
-  /* Text uses output pixel coordinates with y at the bottom of the line box. */
+  /* Text uses output pixel coordinates with y on the glyph baseline. */
   float y;
   float width;
   float height;
