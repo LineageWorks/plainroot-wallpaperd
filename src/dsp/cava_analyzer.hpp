@@ -1,0 +1,41 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <span>
+#include <string>
+#include <vector>
+
+struct cava_plan;
+
+namespace lattice::dsp {
+
+class CavaAnalyzer final {
+ public:
+  CavaAnalyzer(std::size_t bars = 32, unsigned int sample_rate = 48000,
+               int channels = 2);
+  CavaAnalyzer(const CavaAnalyzer&) = delete;
+  CavaAnalyzer& operator=(const CavaAnalyzer&) = delete;
+  ~CavaAnalyzer();
+
+  bool initialize(std::string* error);
+  void process(std::span<const float> interleaved_samples);
+  std::vector<double> latest() const;
+
+  std::size_t bars() const { return bars_; }
+  unsigned int sample_rate() const { return sample_rate_; }
+  int channels() const { return channels_; }
+
+ private:
+  static constexpr std::size_t max_samples_per_call = 4096;
+
+  std::size_t bars_;
+  unsigned int sample_rate_;
+  int channels_;
+  cava_plan* plan_ = nullptr;
+  std::vector<double> input_;
+  std::vector<double> output_[2];
+  std::atomic<unsigned int> published_{0};
+};
+
+}  // namespace lattice::dsp

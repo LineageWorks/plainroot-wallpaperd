@@ -1,0 +1,61 @@
+#include "cava_analyzer.hpp"
+
+#include <cava/cavacore.h>
+
+#include <algorithm>
+
+namespace lattice::dsp {
+
+CavaAnalyzer::CavaAnalyzer(std::size_t bars, unsigned int sample_rate,
+                           int channels)
+    : bars_(bars), sample_rate_(sample_rate), channels_(channels) {}
+
+CavaAnalyzer::~CavaAnalyzer() {
+  if (plan_ != nullptr) cava_destroy(plan_);
+}
+
+bool CavaAnalyzer::initialize(std::string* error) {
+  if (bars_ == 0 || bars_ > 512 || sample_rate_ == 0 ||
+      (channels_ != 1 && channels_ != 2)) {
+    if (error != nullptr) *error = "invalid Cava analyzer parameters";
+    return false;
+  }
+  if (plan_ != nullptr) cava_destroy(plan_);
+  plan_ = cava_init(static_cast<int>(bars_), sample_rate_, channels_, 0, 0.77,
+                    50, 10000);
+  if (plan_ == nullptr) {
+    if (error != nullptr) *error = "Cava initialization failed";
+    return false;
+  }
+  input_.resize(max_samples_per_call * static_cast<std::size_t>(channels_));
+  for (auto& output : output_) output.assign(bars_ * channels_, 0.0);
+  published_.store(0, std::memory_order_release);
+  return true;
+}
+
+void CavaAnalyzer::process(std::span<const float> interleaved_samples) {
+  if (plan_ == nullptr || channels_ <= 0) return;
+  const std::size_t channel_count = static_cast<std::size_t>(channels_);
+  const std::size_t complete_samples =
+      interleaved_samples.size() - (interleaved_samples.size() % channel_count);
+  for (std::size_t offset = 0; offset < complete_samples;
+       offset += max_samples_per_call * channel_count) {
+    const std::size_t sample_count = std::min(
+        max_samples_per_call, (complete_samples - offset) / channel_count);
+    const std::size_t value_count = sample_count * channel_count;
+    for (std::size_t i = 0; i < value_count; ++i)
+      input_[i] = interleaved_samples[offset + i];
+    const unsigned int current = published_.load(std::memory_order_relaxed);
+    const unsigned int next = 1u - current;
+    cava_execute(input_.data(), static_cast<int>(sample_count),
+                 output_[next].data(), plan_);
+    published_.store(next, std::memory_order_release);
+  }
+}
+
+std::vector<double> CavaAnalyzer::latest() const {
+  const unsigned int current = published_.load(std::memory_order_acquire);
+  return output_[current];
+}
+
+}  // namespace lattice::dsp

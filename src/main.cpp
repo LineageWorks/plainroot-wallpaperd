@@ -1,4 +1,3 @@
-#include <cava/cavacore.h>
 #include <pipewire/pipewire.h>
 #include <vulkan/vulkan.h>
 #include <wayland-client-core.h>
@@ -8,6 +7,7 @@
 #include "graphics/vulkan_renderer.hpp"
 #include "config/wallpaper_config.hpp"
 #include "assets/image.hpp"
+#include "dsp/cava_analyzer.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -235,14 +235,22 @@ int dependency_smoke_test() {
     return 1;
   }
 
-  struct cava_plan* plan = cava_init(32, 48000, 2, 0, 0.77, 50, 10000);
-  if (plan == nullptr) {
-    std::fprintf(stderr, "lattice-wallpaperd: Cava initialization failed\n");
+  lattice::dsp::CavaAnalyzer analyzer;
+  std::string dsp_error;
+  if (!analyzer.initialize(&dsp_error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", dsp_error.c_str());
     lua_close(lua);
     pw_deinit();
     return 1;
   }
-  cava_destroy(plan);
+  std::vector<float> silent_audio(1024, 0.0F);
+  analyzer.process(silent_audio);
+  if (analyzer.latest().size() != analyzer.bars() * analyzer.channels()) {
+    std::fprintf(stderr, "lattice-wallpaperd: Cava analyzer output failed\n");
+    lua_close(lua);
+    pw_deinit();
+    return 1;
+  }
 
   lua_close(lua);
   pw_deinit();
