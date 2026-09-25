@@ -28,12 +28,8 @@ class VulkanRenderer final {
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
-  void update_configuration(const config::WallpaperConfig& config) {
-    config_ = &config;
-  }
-  void update_scene(const scene::SceneFrame& frame) {
-    audio_level_ = frame.audio_level;
-  }
+  void update_configuration(const config::WallpaperConfig& config);
+  void update_scene(const scene::SceneFrame& frame);
   void update_plugin_commands(const render::RenderCommandList& commands);
   bool reconcile(std::string* error);
   void shutdown();
@@ -86,6 +82,7 @@ class VulkanRenderer final {
   std::vector<text::TextQuad> plugin_text_quads_;
   std::map<std::uint32_t, std::vector<text::TextQuad>> plugin_output_text_quads_;
   std::map<void*, std::vector<text::TextQuad>> plugin_surface_text_quads_;
+  std::vector<render::RenderCommand> plugin_command_snapshot_;
   text::TextAtlas text_atlas_;
   VkImage text_atlas_image_ = VK_NULL_HANDLE;
   VkDeviceMemory text_atlas_memory_ = VK_NULL_HANDLE;

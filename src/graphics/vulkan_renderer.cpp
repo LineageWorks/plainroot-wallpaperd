@@ -51,6 +51,8 @@ struct VulkanRenderer::OutputFrame {
   // xy: center-crop scale, z: scene brightness, w: reserved.
   std::array<float, 4> scene_parameters{1.0F, 1.0F, 1.0F, 0.0F};
   bool texture_uploaded = false;
+  bool dirty = true;
+  bool frame_submitted = false;
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
   bool audio_reactive = false;
   float audio_gain = 1.0F;
@@ -148,6 +150,23 @@ bool read_shader(const char* name, std::vector<std::uint32_t>* code,
   return false;
 }
 
+bool render_command_equal(const render::RenderCommand& left,
+                          const render::RenderCommand& right) {
+  return left.type == right.type && left.output_global == right.output_global &&
+         left.surface_handle == right.surface_handle && left.color == right.color &&
+         left.x == right.x && left.y == right.y && left.width == right.width &&
+         left.height == right.height && left.text == right.text &&
+         left.font_size == right.font_size && left.has_clip == right.has_clip &&
+         left.clip_x == right.clip_x && left.clip_y == right.clip_y &&
+         left.clip_width == right.clip_width && left.clip_height == right.clip_height;
+}
+
+bool render_commands_equal(const std::vector<render::RenderCommand>& left,
+                           const std::vector<render::RenderCommand>& right) {
+  if (left.size() != right.size()) return false;
+  return std::equal(left.begin(), left.end(), right.begin(), render_command_equal);
+}
+
 }  // namespace
 
 VulkanRenderer::VulkanRenderer(
@@ -160,8 +179,21 @@ VulkanRenderer::~VulkanRenderer() {
   shutdown();
 }
 
+void VulkanRenderer::update_configuration(const config::WallpaperConfig& config) {
+  config_ = &config;
+  for (auto& output : outputs_) output->dirty = true;
+}
+
+void VulkanRenderer::update_scene(const scene::SceneFrame& frame) {
+  if (audio_level_ == frame.audio_level) return;
+  audio_level_ = frame.audio_level;
+  for (auto& output : outputs_) output->dirty = true;
+}
+
 void VulkanRenderer::update_plugin_commands(
     const render::RenderCommandList& commands) {
+  if (render_commands_equal(plugin_command_snapshot_, commands.commands())) return;
+  plugin_command_snapshot_ = commands.commands();
   plugin_clear_color_valid_ = false;
   plugin_output_colors_.clear();
   plugin_surface_colors_.clear();
@@ -171,6 +203,7 @@ void VulkanRenderer::update_plugin_commands(
   plugin_text_quads_.clear();
   plugin_output_text_quads_.clear();
   plugin_surface_text_quads_.clear();
+  for (auto& output : outputs_) output->dirty = true;
   for (const auto& command : commands.commands()) {
     if (command.type == render::CommandType::text) {
       std::vector<text::TextQuad> quads;
@@ -1441,6 +1474,7 @@ bool VulkanRenderer::create_image_resources(OutputFrame& output,
 }
 
 bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
+  output.frame_submitted = false;
   VkResult result = vkWaitForFences(device_, 1, &output.in_flight, VK_TRUE,
                                     std::numeric_limits<std::uint64_t>::max());
   if (result != VK_SUCCESS) {
@@ -1709,6 +1743,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     present.pImageIndices = &image_index;
     result = vkQueuePresentKHR(queue_, &present);
     output.initialized[image_index] = true;
+    output.frame_submitted = true;
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR &&
         result != VK_ERROR_OUT_OF_DATE_KHR) {
       fail(error, "vkQueuePresentKHR", result);
@@ -1806,8 +1841,11 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
 
 bool VulkanRenderer::render_frame(std::string* error) {
   if (!upload_text_atlas(error)) return false;
-  for (auto& output : outputs_)
+  for (auto& output : outputs_) {
+    if (!output->dirty) continue;
     if (!render_output(*output, error)) return false;
+    if (output->frame_submitted) output->dirty = false;
+  }
   return true;
 }
 
