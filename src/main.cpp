@@ -24,8 +24,11 @@ extern "C" {
 #include <cstdlib>
 #include <filesystem>
 #include <fcntl.h>
+#include <cmath>
+#include <chrono>
 #include <map>
 #include <set>
+#include <thread>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -39,6 +42,8 @@ void request_reload(int signal_number) {
   if (signal_number == SIGHUP) reload_requested = 1;
   if (signal_number == SIGINT || signal_number == SIGTERM) stop_requested = 1;
 }
+
+bool has_argument(int argc, char** argv, const char* wanted);
 
 std::string runtime_file(const char* suffix) {
   const char* runtime_directory = std::getenv("XDG_RUNTIME_DIR");
@@ -255,6 +260,45 @@ int dependency_smoke_test() {
 
   lua_close(lua);
   pw_deinit();
+  return 0;
+}
+
+int audio_test(bool debug) {
+  stop_requested = 0;
+  std::signal(SIGINT, request_reload);
+  std::signal(SIGTERM, request_reload);
+  lattice::audio::PipeWireCapture capture;
+  capture.set_debug(debug);
+  std::string error;
+  if (!capture.start(&error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    return 1;
+  }
+  std::printf("lattice-wallpaperd: audio test running; press Ctrl-C to stop\n");
+  std::uint64_t last_sequence = 0;
+  while (stop_requested == 0) {
+    const auto snapshot = capture.latest_snapshot();
+    if (snapshot.sequence != last_sequence) {
+      last_sequence = snapshot.sequence;
+      float waveform_peak = 0.0F;
+      for (const float value : snapshot.waveform)
+        waveform_peak = std::max(waveform_peak, std::abs(value));
+      double spectrum_peak = 0.0;
+      for (const double value : snapshot.spectrum)
+        spectrum_peak = std::max(spectrum_peak, value);
+      std::printf("audio: state=%s sequence=%llu timestamp=%llu peak=%0.3f "
+                  "spectrum=%0.3f%s%s\n",
+                  capture.streaming() ? "streaming" : "waiting",
+                  static_cast<unsigned long long>(snapshot.sequence),
+                  static_cast<unsigned long long>(snapshot.timestamp_ns),
+                  waveform_peak, spectrum_peak,
+                  snapshot.silent ? " silent" : "",
+                  snapshot.underrun ? " underrun" : "");
+      std::fflush(stdout);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  capture.stop();
   return 0;
 }
 
@@ -508,6 +552,9 @@ int main(int argc, char** argv) {
     return dependency_smoke_test();
   }
 
+  if (argc > 1 && std::strcmp(argv[1], "--audio-test") == 0)
+    return audio_test(has_argument(argc, argv, "--debug"));
+
   if (argc > 1 && std::strcmp(argv[1], "--reload") == 0)
     return reload_running_instance();
 
@@ -571,6 +618,6 @@ int main(int argc, char** argv) {
 
   std::puts("lattice-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
-  std::puts("--render-frame, --run [--headless], --reload, --status, or --stop");
+  std::puts("--render-frame, --run [--headless], --audio-test, --reload, --status, or --stop");
   return 0;
 }

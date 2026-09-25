@@ -56,6 +56,16 @@ interrupted. The daemon waits for Wayland events and reconciles only affected
 surfaces and Vulkan swapchains when outputs are added, removed, resized, or
 scaled.
 
+Test the PipeWire and Cava audio path independently of Wayland rendering:
+
+```sh
+./builddir/lattice-wallpaperd --audio-test --debug
+```
+
+The diagnostic reports stream state, snapshot sequence, capture timestamp,
+waveform peak, spectrum peak, silence, and underrun state. Press Ctrl-C to
+stop it.
+
 Pass `--debug` to show output lifecycle, image loading, and Vulkan rebuild
 messages:
 
