@@ -61,6 +61,7 @@ wallpaperd = executable(
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
     'src/graphics/vulkan_renderer.cpp',
+    'src/scene/audio_reactive_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     wallpaper_shader_targets,

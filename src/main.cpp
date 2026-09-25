@@ -8,6 +8,7 @@
 #include "config/wallpaper_config.hpp"
 #include "assets/image.hpp"
 #include "audio/pipewire_capture.hpp"
+#include "scene/audio_reactive_scene.hpp"
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -421,6 +422,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
   debug_log(debug, "Vulkan renderer initialized for %zu output(s)",
             outputs.outputs().size());
   std::unique_ptr<lattice::audio::PipeWireCapture> audio_capture;
+  lattice::scene::AudioReactiveScene scene;
   if (continuous) {
     audio_capture = std::make_unique<lattice::audio::PipeWireCapture>();
     audio_capture->set_debug(debug);
@@ -438,10 +440,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!continuous || surfaces.ready_for_frame()) {
       if (audio_capture) {
         const auto snapshot = audio_capture->latest_snapshot();
-        double spectrum_peak = 0.0;
-        for (const double value : snapshot.spectrum)
-          spectrum_peak = std::max(spectrum_peak, value);
-        renderer.update_audio_level(std::clamp(spectrum_peak, 0.0, 1.0));
+        renderer.update_scene(scene.update(snapshot));
       }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer.render_frame(&error)) {

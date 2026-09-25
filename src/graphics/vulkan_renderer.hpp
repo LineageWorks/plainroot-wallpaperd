@@ -3,6 +3,7 @@
 #include "../wayland/wallpaper_surfaces.hpp"
 #include "../assets/image.hpp"
 #include "../config/wallpaper_config.hpp"
+#include "../scene/audio_reactive_scene.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -28,7 +29,9 @@ class VulkanRenderer final {
   void update_configuration(const config::WallpaperConfig& config) {
     config_ = &config;
   }
-  void update_audio_level(double level) { audio_level_ = level; }
+  void update_scene(const scene::SceneFrame& frame) {
+    audio_level_ = frame.audio_level;
+  }
   bool reconcile(std::string* error);
   void shutdown();
   bool render_frame(std::string* error);
