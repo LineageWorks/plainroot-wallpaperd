@@ -1,9 +1,13 @@
 #include "../src/plugins/plugin_api.h"
 
+#include <string.h>
 #include <stdlib.h>
 
 static void* test_surface_handle = NULL;
 static const lattice_plugin_host_v1* test_host = NULL;
+static uint32_t test_output_global = 0;
+static const char* test_output_name = "";
+static const char* test_text = "Lattice";
 
 static void* create_instance(const lattice_plugin_host_v1* host) {
   (void)host;
@@ -21,6 +25,11 @@ static int configure_instance(void* instance,
   for (uint32_t index = 0; index < setting_count; ++index) {
     if (settings[index].key == NULL || settings[index].value == NULL)
       return 0;
+    if (strcmp(settings[index].key, "text") == 0) {
+      test_text = settings[index].value;
+    } else if (strcmp(settings[index].key, "output") == 0) {
+      test_output_name = settings[index].value;
+    }
   }
   return 1;
 }
@@ -34,11 +43,25 @@ static void* create_view(void* plugin_instance,
       context->host->output_count(context->host) == 0)
     return NULL;
   if (context->host->create_surface != NULL) {
-    lattice_plugin_output_v1 output = {sizeof(lattice_plugin_output_v1), 0, NULL,
-                                       0, 0, 0};
-    if (context->host->get_output == NULL ||
-        !context->host->get_output(context->host, 0, &output))
-      return NULL;
+    lattice_plugin_output_v1 output = {sizeof(lattice_plugin_output_v1), 0,
+                                       NULL, 0, 0, 0};
+    int found = 0;
+    for (uint32_t index = 0; index < context->host->output_count(context->host);
+         ++index) {
+      if (context->host->get_output == NULL ||
+          !context->host->get_output(context->host, index, &output))
+        return NULL;
+      if (output.name != NULL && strcmp(output.name, test_output_name) == 0) {
+        found = 1;
+        break;
+      }
+    }
+    if (!found) {
+      if (context->host->get_output == NULL ||
+          !context->host->get_output(context->host, 0, &output))
+        return NULL;
+    }
+    test_output_global = output.global_name;
     lattice_plugin_surface_v1 surface = {sizeof(lattice_plugin_surface_v1), NULL};
     if (!context->host->create_surface(
             context->host, context->plugin_id, context->view_id,
@@ -113,7 +136,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   text.color[3] = 1.0F;
   text.x = 18.0F;
   text.y = 18.0F;
-  text.text = "Lattice";
+  text.text = test_text;
   text.font_size = 24.0F;
   return context->emit(context, &text);
 }
