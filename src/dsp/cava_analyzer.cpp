@@ -33,6 +33,13 @@ bool CavaAnalyzer::initialize(std::string* error) {
   return true;
 }
 
+bool CavaAnalyzer::reconfigure(unsigned int sample_rate, int channels,
+                               std::string* error) {
+  sample_rate_ = sample_rate;
+  channels_ = channels;
+  return initialize(error);
+}
+
 void CavaAnalyzer::process(std::span<const float> interleaved_samples) {
   if (plan_ == nullptr || channels_ <= 0) return;
   const std::size_t channel_count = static_cast<std::size_t>(channels_);

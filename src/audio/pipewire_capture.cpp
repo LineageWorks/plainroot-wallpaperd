@@ -5,6 +5,7 @@
 #include <pipewire/pipewire.h>
 #include <pipewire/stream.h>
 #include <pipewire/thread-loop.h>
+#include <pipewire/loop.h>
 #include <spa/param/audio/raw-utils.h>
 #include <spa/param/audio/raw.h>
 #include <spa/param/param.h>
@@ -35,10 +36,12 @@ bool PipeWireCapture::start(std::string* error) {
     return false;
   }
   pw_init(nullptr, nullptr);
+  pw_initialized_ = true;
   loop_ = pw_thread_loop_new("lattice-audio", nullptr);
   if (loop_ == nullptr) {
     if (error != nullptr) *error = "unable to create PipeWire thread loop";
     pw_deinit();
+    pw_initialized_ = false;
     return false;
   }
   context_ = pw_context_new(pw_thread_loop_get_loop(loop_), nullptr, 0);
@@ -58,7 +61,14 @@ bool PipeWireCapture::start(std::string* error) {
     stop();
     return false;
   }
-  if (!connect_stream(error)) {
+  pw_thread_loop_lock(loop_);
+  reconnect_source_ = pw_loop_add_event(
+      pw_thread_loop_get_loop(loop_), on_reconnect_event, this);
+  const bool connected = connect_stream(error);
+  pw_thread_loop_unlock(loop_);
+  if (reconnect_source_ == nullptr || !connected) {
+    if (error != nullptr && reconnect_source_ == nullptr)
+      *error = "unable to create PipeWire reconnect event";
     stop();
     return false;
   }
@@ -68,7 +78,6 @@ bool PipeWireCapture::start(std::string* error) {
 }
 
 bool PipeWireCapture::connect_stream(std::string* error) {
-  pw_thread_loop_lock(loop_);
   pw_properties* properties = pw_properties_new(
       PW_KEY_MEDIA_TYPE, "Audio",
       PW_KEY_MEDIA_CATEGORY, "Capture",
@@ -77,7 +86,6 @@ bool PipeWireCapture::connect_stream(std::string* error) {
       nullptr);
   stream_ = pw_stream_new(core_, "lattice-wallpaperd audio capture", properties);
   if (stream_ == nullptr) {
-    pw_thread_loop_unlock(loop_);
     if (error != nullptr) *error = "unable to create PipeWire capture stream";
     return false;
   }
@@ -115,7 +123,6 @@ bool PipeWireCapture::connect_stream(std::string* error) {
       static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT |
                                    PW_STREAM_FLAG_MAP_BUFFERS),
       params, 1);
-  pw_thread_loop_unlock(loop_);
   if (result < 0) {
     if (error != nullptr)
       *error = "unable to connect PipeWire capture stream: " +
@@ -134,6 +141,10 @@ void PipeWireCapture::stop() {
       pw_stream_destroy(stream_);
       stream_ = nullptr;
     }
+    if (reconnect_source_ != nullptr) {
+      pw_loop_destroy_source(pw_thread_loop_get_loop(loop_), reconnect_source_);
+      reconnect_source_ = nullptr;
+    }
     pw_core_disconnect(core_);
     core_ = nullptr;
     pw_thread_loop_unlock(loop_);
@@ -149,7 +160,10 @@ void PipeWireCapture::stop() {
   }
   if (initialized_) log_state("PipeWire capture stopped");
   initialized_ = false;
-  pw_deinit();
+  if (pw_initialized_) {
+    pw_deinit();
+    pw_initialized_ = false;
+  }
 }
 
 void PipeWireCapture::on_stream_destroy(void* data) {
@@ -171,13 +185,16 @@ void PipeWireCapture::on_stream_state_changed(void* data,
     if (error != nullptr) std::fprintf(stderr, " (%s)", error);
     std::fputc('\n', stderr);
   }
+  if ((state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) &&
+      capture->reconnect_source_ != nullptr)
+    pw_loop_signal_event(pw_thread_loop_get_loop(capture->loop_),
+                         capture->reconnect_source_);
 }
 
 void PipeWireCapture::on_stream_param_changed(void* data, std::uint32_t id,
                                               const struct spa_pod* param) {
-  (void)data;
-  (void)id;
-  (void)param;
+  if (id == SPA_PARAM_Format && param != nullptr)
+    static_cast<PipeWireCapture*>(data)->handle_format(param);
 }
 
 void PipeWireCapture::on_stream_process(void* data) {
@@ -186,6 +203,53 @@ void PipeWireCapture::on_stream_process(void* data) {
 
 void PipeWireCapture::on_stream_drained(void* data) {
   (void)data;
+}
+
+void PipeWireCapture::on_reconnect_event(void* data, std::uint64_t count) {
+  (void)count;
+  auto* capture = static_cast<PipeWireCapture*>(data);
+  if (capture->stream_ != nullptr) {
+    pw_stream_disconnect(capture->stream_);
+    pw_stream_destroy(capture->stream_);
+    capture->stream_ = nullptr;
+  }
+  std::string error;
+  if (!capture->connect_stream(&error)) {
+    capture->streaming_.store(false, std::memory_order_release);
+    if (capture->debug_)
+      std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire reconnect failed: %s\n",
+                   error.c_str());
+    return;
+  }
+  capture->log_state("PipeWire capture reconnected");
+}
+
+void PipeWireCapture::handle_format(const struct spa_pod* param) {
+  spa_audio_info_raw format{};
+  if (spa_format_audio_raw_parse(param, &format) < 0) return;
+  if (format.format != SPA_AUDIO_FORMAT_F32 || format.channels == 0 ||
+      format.channels > 2 || format.rate == 0) {
+    if (debug_)
+      std::fprintf(stderr,
+                   "lattice-wallpaperd: debug: unsupported PipeWire audio format\n");
+    return;
+  }
+  if (format.rate == negotiated_rate_ &&
+      format.channels == negotiated_channels_)
+    return;
+  std::string error;
+  if (!analyzer_.reconfigure(format.rate, static_cast<int>(format.channels),
+                             &error)) {
+    if (debug_)
+      std::fprintf(stderr, "lattice-wallpaperd: debug: Cava reconfigure failed: %s\n",
+                   error.c_str());
+    return;
+  }
+  negotiated_rate_ = format.rate;
+  negotiated_channels_ = format.channels;
+  if (debug_)
+    std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
+                 negotiated_rate_, negotiated_channels_);
 }
 
 void PipeWireCapture::process() {
@@ -208,15 +272,16 @@ void PipeWireCapture::process() {
   std::size_t offset = 0;
   while (offset < available) {
     const std::size_t count = std::min<std::size_t>(
-        conversion_buffer_.size() / channels, available - offset);
+        conversion_buffer_.size() / negotiated_channels_, available - offset);
     for (std::size_t frame = 0; frame < count; ++frame) {
       const auto* values = reinterpret_cast<const float*>(source +
           (offset + frame) * stride);
-      conversion_buffer_[frame * channels] = values[0];
-      conversion_buffer_[frame * channels + 1] = values[1];
+      conversion_buffer_[frame * negotiated_channels_] = values[0];
+      if (negotiated_channels_ == 2)
+        conversion_buffer_[frame * negotiated_channels_ + 1] = values[1];
     }
     analyzer_.process(std::span<const float>(conversion_buffer_.data(),
-                                             count * channels));
+                                             count * negotiated_channels_));
     offset += count;
   }
   pw_stream_queue_buffer(stream_, buffer);

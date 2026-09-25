@@ -14,6 +14,7 @@
 struct pw_context;
 struct pw_core;
 struct pw_thread_loop;
+struct spa_source;
 struct spa_hook;
 struct spa_pod;
 
@@ -40,8 +41,10 @@ class PipeWireCapture final {
                                       const struct spa_pod* param);
   static void on_stream_process(void* data);
   static void on_stream_drained(void* data);
+  static void on_reconnect_event(void* data, std::uint64_t count);
 
   bool connect_stream(std::string* error);
+  void handle_format(const struct spa_pod* param);
   void process();
   void log_state(const char* message) const;
 
@@ -49,12 +52,16 @@ class PipeWireCapture final {
   pw_context* context_ = nullptr;
   pw_core* core_ = nullptr;
   pw_stream* stream_ = nullptr;
+  spa_source* reconnect_source_ = nullptr;
   spa_hook* stream_listener_ = nullptr;
   lattice::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
   std::atomic<bool> streaming_{false};
   bool debug_ = false;
+  bool pw_initialized_ = false;
   bool initialized_ = false;
+  unsigned int negotiated_rate_ = 48000;
+  unsigned int negotiated_channels_ = 2;
 };
 
 }  // namespace lattice::audio
