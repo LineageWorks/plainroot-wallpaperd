@@ -63,11 +63,24 @@ messages:
 ./builddir/lattice-wallpaperd --run --debug --config config.lua
 ```
 
+Use `--headless` to detach `--run` from the terminal. Logs are written to
+`$XDG_RUNTIME_DIR/lattice-wallpaperd.log` when that directory is available.
+
+```sh
+./builddir/lattice-wallpaperd --run --headless --config config.lua
+```
+
 While running with a configuration file, send `SIGHUP` to reload the Lua
 configuration and its images without restarting the daemon:
 
 ```sh
 kill -HUP $(pidof lattice-wallpaperd)
+```
+
+The same reload can be requested through the runtime PID file:
+
+```sh
+./builddir/lattice-wallpaperd --reload
 ```
 
 The background color can be configured with a Lua file:

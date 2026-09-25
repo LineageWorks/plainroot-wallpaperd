@@ -20,15 +20,122 @@ extern "C" {
 #include <cerrno>
 #include <csignal>
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fcntl.h>
 #include <map>
 #include <set>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 namespace {
 
 volatile std::sig_atomic_t reload_requested = 0;
+volatile std::sig_atomic_t stop_requested = 0;
 
 void request_reload(int signal_number) {
   if (signal_number == SIGHUP) reload_requested = 1;
+  if (signal_number == SIGINT || signal_number == SIGTERM) stop_requested = 1;
+}
+
+std::string runtime_file(const char* suffix) {
+  const char* runtime_directory = std::getenv("XDG_RUNTIME_DIR");
+  const std::string directory =
+      runtime_directory != nullptr && runtime_directory[0] != '\0'
+          ? runtime_directory
+          : "/tmp";
+  return directory + "/lattice-wallpaperd." + suffix;
+}
+
+bool daemonize(std::string* error) {
+  const pid_t first_fork = fork();
+  if (first_fork < 0) {
+    if (error != nullptr) *error = "unable to detach: fork failed";
+    return false;
+  }
+  if (first_fork > 0) std::exit(0);
+  if (setsid() < 0) {
+    if (error != nullptr) *error = "unable to detach: setsid failed";
+    return false;
+  }
+  const pid_t second_fork = fork();
+  if (second_fork < 0) {
+    if (error != nullptr) *error = "unable to detach: second fork failed";
+    return false;
+  }
+  if (second_fork > 0) std::exit(0);
+  umask(0);
+  if (chdir("/") != 0) {
+    if (error != nullptr) *error = "unable to detach: chdir failed";
+    return false;
+  }
+  const int input = open("/dev/null", O_RDONLY);
+  const std::string log_path = runtime_file("log");
+  const int log = open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+  if (input < 0 || log < 0 || dup2(input, STDIN_FILENO) < 0 ||
+      dup2(log, STDOUT_FILENO) < 0 || dup2(log, STDERR_FILENO) < 0) {
+    if (error != nullptr) *error = "unable to detach: standard stream setup failed";
+    return false;
+  }
+  close(input);
+  close(log);
+  return true;
+}
+
+class PidFile final {
+ public:
+  bool create(std::string* error) {
+    path_ = runtime_file("pid");
+    FILE* existing = std::fopen(path_.c_str(), "r");
+    if (existing != nullptr) {
+      long pid = 0;
+      const bool parsed = std::fscanf(existing, "%ld", &pid) == 1;
+      std::fclose(existing);
+      if (parsed && pid > 0 && (kill(static_cast<pid_t>(pid), 0) == 0 ||
+                               errno == EPERM)) {
+        if (error != nullptr) *error = "lattice-wallpaperd is already running";
+        return false;
+      }
+      std::remove(path_.c_str());
+    }
+    FILE* file = std::fopen(path_.c_str(), "w");
+    if (file == nullptr) {
+      if (error != nullptr) *error = "unable to create PID file: " + path_;
+      return false;
+    }
+    std::fprintf(file, "%ld\n", static_cast<long>(getpid()));
+    std::fclose(file);
+    active_ = true;
+    return true;
+  }
+
+  ~PidFile() {
+    if (active_) std::remove(path_.c_str());
+  }
+
+ private:
+  std::string path_;
+  bool active_ = false;
+};
+
+int reload_running_instance() {
+  const std::string path = runtime_file("pid");
+  FILE* file = std::fopen(path.c_str(), "r");
+  if (file == nullptr) {
+    std::fprintf(stderr, "lattice-wallpaperd: no running instance found\n");
+    return 1;
+  }
+  long pid = 0;
+  const bool parsed = std::fscanf(file, "%ld", &pid) == 1;
+  std::fclose(file);
+  if (!parsed || pid <= 0 || kill(static_cast<pid_t>(pid), SIGHUP) != 0) {
+    if (errno == ESRCH) std::remove(path.c_str());
+    std::fprintf(stderr, "lattice-wallpaperd: unable to reload running instance\n");
+    return 1;
+  }
+  std::printf("lattice-wallpaperd: reload requested\n");
+  return 0;
 }
 
 void debug_log(bool enabled, const char* format, ...) {
@@ -136,10 +243,24 @@ int create_wallpaper_surfaces() {
   return 0;
 }
 
-int run_renderer(bool continuous, bool debug,
+int run_renderer(bool continuous, bool debug, bool headless,
                  lattice::config::WallpaperConfig config,
                  const std::string& config_path) {
-  if (continuous && !config_path.empty()) std::signal(SIGHUP, request_reload);
+  std::string detach_error;
+  if (headless && !daemonize(&detach_error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
+    return 1;
+  }
+  PidFile pid_file;
+  if (continuous && !pid_file.create(&detach_error)) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
+    return 1;
+  }
+  if (continuous) {
+    std::signal(SIGINT, request_reload);
+    std::signal(SIGTERM, request_reload);
+    if (!config_path.empty()) std::signal(SIGHUP, request_reload);
+  }
   lattice::wayland::OutputManager outputs;
   outputs.set_debug(debug);
   std::string error;
@@ -211,6 +332,7 @@ int run_renderer(bool continuous, bool debug,
       std::fprintf(stderr, "lattice-wallpaperd: Wayland event dispatch failed\n");
       return 1;
     }
+    if (stop_requested != 0) break;
     if (reload_requested != 0) {
       reload_requested = 0;
       lattice::config::WallpaperConfig replacement;
@@ -294,8 +416,10 @@ bool load_config_argument(int argc, char** argv,
     }
     return true;
   }
-  if (loaded_path != nullptr) *loaded_path = path;
-  return lattice::config::WallpaperConfigLoader::load_file(path, config, error);
+  const std::string absolute_path = std::filesystem::absolute(path).string();
+  if (loaded_path != nullptr) *loaded_path = absolute_path;
+  return lattice::config::WallpaperConfigLoader::load_file(
+      absolute_path, config, error);
 }
 
 bool has_argument(int argc, char** argv, const char* wanted) {
@@ -316,6 +440,9 @@ int main(int argc, char** argv) {
     return dependency_smoke_test();
   }
 
+  if (argc > 1 && std::strcmp(argv[1], "--reload") == 0)
+    return reload_running_instance();
+
   if (argc > 1 && std::strcmp(argv[1], "--list-outputs") == 0) {
     return list_outputs();
   }
@@ -333,6 +460,7 @@ int main(int argc, char** argv) {
       return 1;
     }
     return run_renderer(true, has_argument(argc, argv, "--debug"),
+                        has_argument(argc, argv, "--headless"),
                         std::move(config), config_path);
   }
 
@@ -344,7 +472,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    return run_renderer(false, has_argument(argc, argv, "--debug"),
+    return run_renderer(false, has_argument(argc, argv, "--debug"), false,
                         std::move(config), config_path);
   }
 
@@ -369,6 +497,6 @@ int main(int argc, char** argv) {
 
   std::puts("lattice-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
-  std::puts("--render-frame, or --run");
+  std::puts("--render-frame, --run [--headless], or --reload");
   return 0;
 }
