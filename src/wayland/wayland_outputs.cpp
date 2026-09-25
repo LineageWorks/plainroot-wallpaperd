@@ -125,11 +125,10 @@ void OutputManager::output_mode(void* data, wl_output*, std::uint32_t flags,
                                 std::int32_t refresh) {
   auto* state = static_cast<OutputState*>(data);
   auto& info = state->manager->outputs_[state->global_name];
-  if ((flags & WL_OUTPUT_MODE_CURRENT) == 0) return;
   info.width = width;
   info.height = height;
   info.refresh_millihertz = refresh;
-  info.current_mode = true;
+  info.current_mode = (flags & WL_OUTPUT_MODE_CURRENT) != 0;
 }
 
 void OutputManager::output_done(void* data, wl_output*) {

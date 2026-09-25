@@ -56,8 +56,16 @@ int list_outputs() {
   }
 
   for (const auto& [global_name, output] : manager.outputs()) {
-    std::printf("%u: %s (%dx%d, scale %d)\n", global_name,
-                output.name.empty() ? "unnamed" : output.name.c_str(),
+    const std::string fallback_name =
+        output.make.empty() && output.model.empty()
+            ? "output-" + std::to_string(global_name)
+            : output.make.empty()
+                  ? output.model
+                  : output.model.empty() ? output.make
+                                         : output.make + " " + output.model;
+    const std::string& display_name =
+        output.name.empty() ? fallback_name : output.name;
+    std::printf("%u: %s (%dx%d, scale %d)\n", global_name, display_name.c_str(),
                 output.width, output.height, output.scale);
   }
   return 0;
