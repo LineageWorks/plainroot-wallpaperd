@@ -93,6 +93,7 @@ bool PipeWireCapture::connect_stream(std::string* error) {
       PW_KEY_MEDIA_CATEGORY, "Capture",
       PW_KEY_MEDIA_ROLE, "DSP",
       PW_KEY_NODE_NAME, "lattice-wallpaperd-audio",
+      PW_KEY_TARGET_OBJECT, "@DEFAULT_AUDIO_SINK@.monitor",
       nullptr);
   stream_ = pw_stream_new(core_, "lattice-wallpaperd audio capture", properties);
   if (stream_ == nullptr) {
