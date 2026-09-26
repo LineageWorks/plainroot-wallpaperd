@@ -148,8 +148,8 @@ bool read_shader(const char* name, std::vector<std::uint32_t>* code,
       "/proc/self/exe", filesystem_error);
   if (!filesystem_error) candidates.push_back(executable.parent_path() / "shaders" / name);
   candidates.push_back(std::filesystem::current_path() / "shaders" / name);
-  candidates.emplace_back("/usr/share/lattice-wallpaperd/shaders/" +
-                          std::string(name));
+  candidates.emplace_back(std::filesystem::path(LATTICE_WALLPAPERD_SHADER_DIR) /
+                          name);
   for (const auto& path : candidates) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) continue;

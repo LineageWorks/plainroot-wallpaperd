@@ -1,0 +1,15 @@
+[Unit]
+Description=Lattice Wayland wallpaper and ambient-scene daemon
+Documentation=man:lattice-wallpaperd
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/lattice-wallpaperd --run --config %h/.config/lattice-wallpaperd/config.lua
+Restart=on-failure
+RestartSec=2s
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=graphical-session.target

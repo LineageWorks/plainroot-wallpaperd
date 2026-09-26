@@ -4,7 +4,7 @@ wallpaper_vertex_shader = custom_target(
   output: 'wallpaper.vert.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
   install: true,
-  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install_dir: shader_install_dir,
 )
 wallpaper_fragment_shader = custom_target(
   'wallpaper-fragment-shader',
@@ -12,7 +12,7 @@ wallpaper_fragment_shader = custom_target(
   output: 'wallpaper.frag.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
   install: true,
-  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install_dir: shader_install_dir,
 )
 wallpaper_shader_targets = [wallpaper_vertex_shader, wallpaper_fragment_shader]
 solid_vertex_shader = custom_target(
@@ -21,7 +21,7 @@ solid_vertex_shader = custom_target(
   output: 'solid.vert.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
   install: true,
-  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install_dir: shader_install_dir,
 )
 solid_fragment_shader = custom_target(
   'solid-fragment-shader',
@@ -29,17 +29,17 @@ solid_fragment_shader = custom_target(
   output: 'solid.frag.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
   install: true,
-  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install_dir: shader_install_dir,
 )
 wallpaper_shader_targets += [solid_vertex_shader, solid_fragment_shader]
 text_vertex_shader = custom_target(
   'text-vertex-shader', input: 'text.vert', output: 'text.vert.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
-  install: true, install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install: true, install_dir: shader_install_dir,
 )
 text_fragment_shader = custom_target(
   'text-fragment-shader', input: 'text.frag', output: 'text.frag.spv',
   command: [find_program('glslc'), '-o', '@OUTPUT@', '@INPUT@'],
-  install: true, install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'shaders',
+  install: true, install_dir: shader_install_dir,
 )
 wallpaper_shader_targets += [text_vertex_shader, text_fragment_shader]

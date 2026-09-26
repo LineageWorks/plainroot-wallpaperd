@@ -19,6 +19,37 @@ for later extraction into sibling projects under the parent directory.
    separated so they can later become shared libraries without redesigning the
    application around them.
 
+## Current implementation state
+
+- The daemon is a single-process Wayland application using layer-shell,
+  Vulkan, PipeWire, Lua 5.4, and required Cava DSP support.
+- Wallpaper surfaces occupy the background layer. Plugin views own their
+  layer-shell surfaces and are configured as part of the plugin lifecycle;
+  views are not loaded as separate modules.
+- PipeWire captures the default sink monitor through WirePlumber's
+  `PW_KEY_STREAM_CAPTURE_SINK` and `PW_KEY_STREAM_MONITOR` properties.
+- Cava configuration is applied from plugin settings. `sample_count` selects
+  analyzer resolution up to 2048 bins, while `bar_count` selects the number of
+  rendered bars up to 512. Cava processing is performed in 4096-frame chunks.
+- The visualizer aggregates complete frequency bands into bars, supports
+  configurable geometry and colors, restores the amplitude-based gradient, and
+  renders on the background layer by default.
+- Configuration can inherit visualizer settings from a separate Lua file using
+  `dofile`; persistent desktop settings should eventually move to the shared
+  settings daemon rather than remain duplicated in application files.
+- Output add/remove and PipeWire reconnect paths are implemented and emit
+  debug diagnostics when enabled. Runtime integration still requires a live
+  Wayland compositor and is skipped in headless test environments.
+
+## Installation state
+
+Meson installs the executable, Vulkan SPIR-V shaders, the sound visualizer
+plugin, examples, developer documentation, and a generated user systemd unit.
+The service runs in the foreground under systemd and reads
+`%h/.config/lattice-wallpaperd/config.lua`; it must run inside a graphical
+Wayland user session. Shader lookup is compiled against the configured Meson
+prefix, with development-tree and current-directory fallbacks retained.
+
 ## Runtime architecture
 
 The daemon should own one Wayland connection, one graphics runtime, and one

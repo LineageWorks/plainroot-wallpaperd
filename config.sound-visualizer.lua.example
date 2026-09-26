@@ -7,7 +7,7 @@ return {
   },
   plugins = {
     {
-      path = "builddir/liblattice-sound-visualizer.so",
+      path = "/usr/lib/lattice-wallpaperd/plugins/liblattice-sound-visualizer.so",
       settings = {
         output = "HDMI-A-1",
         center = true,

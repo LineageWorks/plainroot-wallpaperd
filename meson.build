@@ -33,6 +33,9 @@ harfbuzz_dep = dependency('harfbuzz', version: '>= 2.6')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
+shader_install_dir = get_option('prefix') / get_option('datadir') / 'lattice-wallpaperd' / 'shaders'
+plugin_install_dir = get_option('libdir') / 'lattice-wallpaperd' / 'plugins'
+wallpaperd_cpp_args = ['-DLATTICE_WALLPAPERD_SHADER_DIR="' + shader_install_dir + '"']
 subdir('shaders')
 xdg_shell_xml = files(
   wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
@@ -82,6 +85,7 @@ wallpaperd = executable(
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
                  png_dep, jpeg_dep, freetype_dep, harfbuzz_dep, dl_dep],
+  cpp_args: wallpaperd_cpp_args,
   install: true,
 )
 
@@ -137,7 +141,29 @@ sound_visualizer_plugin = shared_module(
   'lattice-sound-visualizer',
   'examples/sound_visualizer.c',
   include_directories: include_directories('src'),
-  install: false,
+  install: true,
+  install_dir: plugin_install_dir,
+)
+
+install_data(
+  'config.lua.example',
+  'config.sound-visualizer.lua.example',
+  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'examples',
+)
+install_data(
+  'README.md',
+  'docs/plugin-abi.md',
+  'docs/runtime-testing.md',
+  install_dir: get_option('datadir') / 'doc' / 'lattice-wallpaperd',
+)
+systemd_service_config = configuration_data()
+systemd_service_config.set('BINDIR', get_option('prefix') / get_option('bindir'))
+configure_file(
+  input: 'systemd/lattice-wallpaperd.service.in',
+  output: 'lattice-wallpaperd.service',
+  configuration: systemd_service_config,
+  install: true,
+  install_dir: get_option('datadir') / 'systemd' / 'user',
 )
 
 plugin_loader_tests = executable(

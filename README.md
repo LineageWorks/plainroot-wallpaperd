@@ -28,6 +28,28 @@ meson compile -C builddir
 meson test -C builddir --print-errorlogs
 ```
 
+Install the daemon, Vulkan shaders, built-in visualizer plugin, examples, and
+the user systemd unit with the configured Meson prefix:
+
+```sh
+meson install -C builddir
+```
+
+The installed plugin is placed under `lib/lattice-wallpaperd/plugins`, and
+shaders under `share/lattice-wallpaperd/shaders`. Copy an example into the
+user configuration directory before enabling the service:
+
+```sh
+install -Dm644 /usr/share/lattice-wallpaperd/examples/config.lua.example \
+  ~/.config/lattice-wallpaperd/config.lua
+systemctl --user daemon-reload
+systemctl --user enable --now lattice-wallpaperd.service
+```
+
+The service stays in the foreground so systemd supervises the real daemon
+process. It expects a Wayland user session and reads
+`~/.config/lattice-wallpaperd/config.lua`.
+
 The executable currently provides dependency checking, output discovery,
 layer-shell surface creation, and the first Vulkan presentation path.
 
