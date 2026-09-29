@@ -50,8 +50,12 @@ The service stays in the foreground so systemd supervises the real daemon
 process. It expects a Wayland user session and reads
 `~/.config/lattice-wallpaperd/config.lua`.
 
-The executable currently provides dependency checking, output discovery,
-layer-shell surface creation, and the first Vulkan presentation path.
+The example path above assumes a `/usr` install prefix. For another prefix,
+replace `/usr/share` with that prefix's share directory.
+
+The executable provides dependency checking, output discovery, background
+layer-shell surfaces, Vulkan presentation, Lua configuration, plugin-owned
+views, PipeWire capture, and Cava spectrum data.
 
 When a Wayland session is available, output discovery can be inspected with:
 
@@ -98,13 +102,15 @@ messages:
 
 Use `--headless` to detach `--run` from the terminal. Logs are written to
 `$XDG_RUNTIME_DIR/lattice-wallpaperd.log` when that directory is available.
+Without `--headless`, `--run` remains attached to the terminal and debug
+messages are printed to standard error.
 
 ```sh
 ./builddir/lattice-wallpaperd --run --headless --config config.lua
 ```
 
 While running with a configuration file, send `SIGHUP` to reload the Lua
-configuration and its images without restarting the daemon:
+configuration, plugins, and assets without restarting the daemon:
 
 ```sh
 kill -HUP $(pidof lattice-wallpaperd)
@@ -133,7 +139,10 @@ The background color can be configured with a Lua file:
 ./builddir/lattice-wallpaperd --run --config config.lua
 ```
 
-See [config.lua.example](config.lua.example) for the initial schema.
+See [config.lua.example](config.lua.example) for the initial schema and
+[config.sound-visualizer.lua.example](config.sound-visualizer.lua.example) for
+the PipeWire/Cava visualizer path. The visualizer example is also the
+reference for `sample_count`, `bar_count`, and spectrum tuning.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:

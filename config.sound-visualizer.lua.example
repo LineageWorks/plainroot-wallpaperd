@@ -1,5 +1,7 @@
 -- Audio-reactive bars example. The plugin receives the Cava spectrum produced
 -- by lattice-wallpaperd's required PipeWire audio path.
+-- This example assumes the default Meson install prefix is /usr. If a
+-- different prefix is used, adjust the plugin path accordingly.
 return {
   default = {
     image = false,
@@ -12,6 +14,13 @@ return {
         output = "HDMI-A-1",
         center = true,
         bar_count = 24,
+        -- Host-side Cava analysis settings. sample_count is the analyzer
+        -- resolution; bar_count is the number of rendered bars.
+        sample_count = 2048,
+        spectrum_autosens = 1,
+        spectrum_noise_reduction = 0.77,
+        spectrum_low_cutoff = 50,
+        spectrum_high_cutoff = 10000,
         gap = 4,
         corner_radius = 6,
         color_r = 0.25,

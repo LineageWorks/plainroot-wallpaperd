@@ -1,21 +1,24 @@
 return {
-  -- System wallpapers are stored under /usr/share/backgrounds.
+  -- Replace these paths with images installed on your system. System
+  -- wallpapers are commonly stored under /usr/share/backgrounds.
   -- Plugin modules are loaded before the configured scene is published.
   plugins = {
     -- {
-    --   path = "/usr/lib/lattice/plugins/example.so",
+    --   -- The example fixture is built in builddir and is not installed.
+    --   path = "builddir/liblattice-example-plugin.so",
     --   settings = { mode = "ambient", gain = 1.0 },
     -- },
   },
   default = {
-    image = "/usr/share/backgrounds/wallpaper.png",
+    -- Set image to a real file, or false for a solid-color background.
+    image = false,
     audio_reactive = false,
     audio_gain = 1.0,
     background = { r = 0.025, g = 0.035, b = 0.060, a = 1.0 },
   },
   outputs = {
     ["eDP-1"] = {
-      image = "/usr/share/backgrounds/laptop.png",
+      -- image = "/usr/share/backgrounds/laptop.png",
     },
     ["HDMI-A-1"] = {
       image = false,

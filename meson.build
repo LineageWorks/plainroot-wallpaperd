@@ -152,6 +152,7 @@ install_data(
 )
 install_data(
   'README.md',
+  'docs/current-state.md',
   'docs/plugin-abi.md',
   'docs/runtime-testing.md',
   install_dir: get_option('datadir') / 'doc' / 'lattice-wallpaperd',

@@ -40,8 +40,10 @@ surface ownership and presentation separate from plugin command generation.
 - Plugin callbacks must not block the Wayland dispatch thread.
 - High-rate audio and render data use typed host interfaces, not serialized
   configuration or ad-hoc globals.
-- A plugin must tolerate a failed optional service and report a precise error
-  to the host.
+- A plugin must report unavailable host services precisely. Required services
+  such as the daemon's PipeWire/Cava audio path must fail configuration
+  preparation clearly; optional plugin features may disable themselves when
+  their service is unavailable.
 
 ## Module entry point
 
@@ -120,7 +122,9 @@ background and is not a draw-order primitive;
 an output ID of `0` with no surface handle means all outputs, while a nonzero
 ID limits the command to one output. A surface handle takes precedence over
 output targeting. Further image and geometry commands will be added through
-later versioned command types.
+later versioned command types. The built-in sound visualizer demonstrates the
+complete spectrum-bars path and keeps its view in the same plugin module as
+its lifecycle and configuration.
 
 Rectangle and text commands may include an optional pixel-space clip rectangle.
 The host intersects it with the output bounds and applies it only to that
