@@ -4,9 +4,10 @@
 #include "../assets/image.hpp"
 #include "../config/wallpaper_config.hpp"
 #include "../scene/audio_reactive_scene.hpp"
-#include "../render/render_commands.hpp"
 #include "../text/text_atlas.hpp"
 #include "vulkan_context.hpp"
+
+#include <lattice/render/render.h>
 
 #include <vulkan/vulkan.h>
 
@@ -35,7 +36,7 @@ class VulkanRenderer final {
   void update_assets(
       const std::map<std::uint32_t, assets::LoadedImage>& images);
   void update_scene(const scene::SceneFrame& frame);
-  void update_plugin_commands(const render::RenderCommandList& commands);
+  void update_plugin_commands(const render::CommandList& commands);
   bool reconcile(std::string* error);
   bool needs_recreate() const { return needs_recreate_; }
   void shutdown();
@@ -71,14 +72,14 @@ class VulkanRenderer final {
   double audio_level_ = 0.0;
   bool plugin_clear_color_valid_ = false;
   std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
-  std::map<std::uint32_t, std::array<float, 4>> plugin_output_colors_;
+  std::map<std::uint64_t, std::array<float, 4>> plugin_output_colors_;
   std::map<void*, std::array<float, 4>> plugin_surface_colors_;
   struct PreparedPluginCommand {
-    render::RenderCommand command;
+    render::Command command{};
     std::vector<text::TextQuad> text_quads;
   };
   std::vector<PreparedPluginCommand> plugin_commands_;
-  std::vector<render::RenderCommand> plugin_command_snapshot_;
+  render::CommandList plugin_command_snapshot_;
   text::TextAtlas text_atlas_;
   VkImage text_atlas_image_ = VK_NULL_HANDLE;
   VkDeviceMemory text_atlas_memory_ = VK_NULL_HANDLE;

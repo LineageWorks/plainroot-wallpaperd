@@ -2,8 +2,10 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -80,23 +82,18 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
        command->type != LATTICE_PLUGIN_RENDER_TEXT &&
        command->type != LATTICE_PLUGIN_RENDER_SPECTRUM_BARS))
     return 0;
-  lattice::render::RenderCommand translated;
-  translated.type = command->type == LATTICE_PLUGIN_RENDER_CLEAR_COLOR
-                        ? lattice::render::CommandType::clear_color
-                        : command->type == LATTICE_PLUGIN_RENDER_RECTANGLE
-                              ? lattice::render::CommandType::rectangle
-                              : command->type == LATTICE_PLUGIN_RENDER_TEXT
-                                    ? lattice::render::CommandType::text
-                                    : lattice::render::CommandType::spectrum_bars;
-  translated.output_global = command->output_global;
-  translated.surface_handle = command->surface_handle;
-  for (std::size_t index = 0; index < translated.color.size(); ++index)
-    translated.color[index] = command->color[index];
+  lattice_render_command_v1 translated{};
+  translated.struct_size = sizeof(translated);
+  translated.type = command->type;
+  translated.target_id = command->output_global;
+  translated.user_tag = command->surface_handle;
+  std::copy(std::begin(command->color), std::end(command->color),
+            std::begin(translated.color));
   translated.x = command->x;
   translated.y = command->y;
   translated.width = command->width;
   translated.height = command->height;
-  translated.text = command->text != nullptr ? command->text : "";
+  translated.text = command->text;
   translated.font_size = command->font_size;
   if (command->struct_size >= clip_command_size && command->clip_enabled != 0) {
     translated.has_clip = true;
@@ -107,18 +104,17 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
   }
   const std::size_t bars_size =
       offsetof(lattice_plugin_render_command_v1, spectrum_count) + sizeof(uint32_t);
-  if (translated.type == lattice::render::CommandType::spectrum_bars &&
+  if (translated.type == LATTICE_PLUGIN_RENDER_SPECTRUM_BARS &&
       command->struct_size >= bars_size && command->spectrum != nullptr &&
       command->bar_count > 0 && command->spectrum_count >= command->bar_count) {
     translated.bar_count = command->bar_count;
     translated.bar_channel = command->bar_channel;
     translated.bar_gap = command->bar_gap;
     translated.corner_radius = command->corner_radius;
-    translated.spectrum.assign(command->spectrum,
-                               command->spectrum + command->bar_count);
+    translated.spectrum = command->spectrum;
+    translated.spectrum_count = command->spectrum_count;
   }
-  auto* commands = static_cast<lattice::render::RenderCommandList*>(
-      context->user_data);
+  auto* commands = static_cast<lattice::render::CommandList*>(context->user_data);
   return commands->emit(translated) ? 1 : 0;
 }
 
@@ -203,7 +199,7 @@ bool PluginInstance::update(const lattice_plugin_frame_v1& frame,
 }
 
 bool PluginInstance::render(const lattice_plugin_frame_v1& frame,
-                            render::RenderCommandList* commands,
+                            render::CommandList* commands,
                             std::string* error) {
   if (commands == nullptr) {
     if (error != nullptr) *error = "plugin render command list is null";
@@ -345,7 +341,7 @@ bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
 }
 
 bool PluginRuntime::render(const lattice_plugin_frame_v1& frame,
-                           render::RenderCommandList* commands,
+                           render::CommandList* commands,
                            std::string* error) {
   for (const auto& instance : instances_) {
     if (!instance->render(frame, commands, error)) return false;

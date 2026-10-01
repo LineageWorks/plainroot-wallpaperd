@@ -74,7 +74,6 @@ wallpaperd = executable(
     'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',
     'src/plugins/wayland_plugin_host.cpp',
-    'src/render/render_commands.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/text/text_atlas.cpp',
     'src/ui/ui_scene.cpp',
@@ -118,7 +117,7 @@ test('layout engine', layout_tests)
 ui_scene_tests = executable(
   'lattice-wallpaperd-ui-scene-tests',
   ['tests/ui_scene_test.cpp', 'src/ui/ui_scene.cpp',
-   'src/layout/layout.cpp', 'src/render/render_commands.cpp'],
+   'src/layout/layout.cpp'],
   dependencies: [render_dep],
 )
 
@@ -126,8 +125,7 @@ test('ui scene', ui_scene_tests)
 
 text_tests = executable(
   'lattice-wallpaperd-text-tests',
-  ['tests/text_test.cpp', 'src/text/text_atlas.cpp',
-   'src/render/render_commands.cpp'],
+  ['tests/text_test.cpp', 'src/text/text_atlas.cpp'],
   dependencies: [freetype_dep, harfbuzz_dep, render_dep],
 )
 
@@ -172,8 +170,7 @@ configure_file(
 
 plugin_loader_tests = executable(
   'lattice-wallpaperd-plugin-loader-tests',
-  ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp',
-   'src/render/render_commands.cpp'],
+  ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp'],
   dependencies: [dl_dep, render_dep],
 )
 

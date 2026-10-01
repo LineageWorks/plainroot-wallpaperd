@@ -125,9 +125,10 @@ bool TextAtlas::ensure_glyph(std::uint32_t size, std::uint32_t face_index,
   return true;
 }
 
-bool TextAtlas::layout(const render::RenderCommand& command,
+bool TextAtlas::layout(const render::Command& command,
                        std::vector<TextQuad>* quads) {
-  if (!available() || quads == nullptr || command.text.empty() ||
+  const std::string_view text = command.text != nullptr ? command.text : "";
+  if (!available() || quads == nullptr || text.empty() ||
       command.font_size < 1.0F || command.font_size > 512.0F)
     return false;
   const auto size = static_cast<std::uint32_t>(command.font_size);
@@ -138,23 +139,23 @@ bool TextAtlas::layout(const render::RenderCommand& command,
     std::uint32_t face_index = 0;
   };
   std::vector<CodepointRun> runs;
-  const auto* bytes = reinterpret_cast<const unsigned char*>(command.text.data());
+  const auto* bytes = reinterpret_cast<const unsigned char*>(text.data());
   std::size_t offset = 0;
-  while (offset < command.text.size()) {
+  while (offset < text.size()) {
     const std::size_t start = offset;
     std::uint32_t codepoint = bytes[offset++];
-    if (codepoint >= 0xC0 && codepoint < 0xE0 && offset < command.text.size()) {
+    if (codepoint >= 0xC0 && codepoint < 0xE0 && offset < text.size()) {
       const auto continuation = bytes[offset++];
       codepoint = ((codepoint & 0x1F) << 6) | (continuation & 0x3F);
     } else if (codepoint >= 0xE0 && codepoint < 0xF0 &&
-               offset + 1 < command.text.size()) {
+               offset + 1 < text.size()) {
       const auto continuation_one = bytes[offset++];
       const auto continuation_two = bytes[offset++];
       codepoint = ((codepoint & 0x0F) << 12) |
                   ((continuation_one & 0x3F) << 6) |
                   (continuation_two & 0x3F);
     } else if (codepoint >= 0xF0 && codepoint < 0xF8 &&
-               offset + 2 < command.text.size()) {
+               offset + 2 < text.size()) {
       const auto continuation_one = bytes[offset++];
       const auto continuation_two = bytes[offset++];
       const auto continuation_three = bytes[offset++];
@@ -181,8 +182,8 @@ bool TextAtlas::layout(const render::RenderCommand& command,
     hb_font_set_scale(hb_font, static_cast<int>(size * 64),
                       static_cast<int>(size * 64));
     hb_buffer_t* buffer = hb_buffer_create();
-    hb_buffer_add_utf8(buffer, command.text.data(),
-                       static_cast<int>(command.text.size()),
+    hb_buffer_add_utf8(buffer, text.data(),
+                       static_cast<int>(text.size()),
                        static_cast<unsigned int>(run.byte_start),
                        static_cast<int>(run.byte_end - run.byte_start));
     hb_buffer_guess_segment_properties(buffer);
@@ -202,7 +203,8 @@ bool TextAtlas::layout(const render::RenderCommand& command,
         quad.width = static_cast<float>(glyph.width);
         quad.height = static_cast<float>(glyph.rows);
         quad.uv = {glyph.u0, glyph.v0, glyph.u1, glyph.v1};
-        quad.color = command.color;
+        std::copy(std::begin(command.color), std::end(command.color),
+                  quad.color.begin());
         quad.has_clip = command.has_clip;
         quad.clip_x = command.clip_x;
         quad.clip_y = command.clip_y;

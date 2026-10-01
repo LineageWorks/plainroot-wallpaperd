@@ -59,18 +59,19 @@ void Node::layout(layout::Rect bounds, std::vector<layout::Rect>* damage) {
   collect_visual_damage(damage);
 }
 
-bool Node::emit_primitive(render::RenderCommandList* commands,
+bool Node::emit_primitive(render::CommandList* commands,
                           std::uint32_t output_global, void* surface_handle,
                           const layout::Rect* clip) const {
   if (commands == nullptr || !visual_.visible) return true;
   if (!valid_color(visual_.rectangle_color) || !valid_color(visual_.text_color))
     return false;
   if (visual_.draw_rectangle) {
-    render::RenderCommand rectangle;
-    rectangle.type = render::CommandType::rectangle;
-    rectangle.output_global = output_global;
-    rectangle.surface_handle = surface_handle;
-    rectangle.color = visual_.rectangle_color;
+    render::Command rectangle{};
+    rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
+    rectangle.target_id = output_global;
+    rectangle.user_tag = surface_handle;
+    std::copy(visual_.rectangle_color.begin(), visual_.rectangle_color.end(),
+              rectangle.color);
     rectangle.x = bounds().x;
     rectangle.y = bounds().y;
     rectangle.width = bounds().width;
@@ -85,11 +86,11 @@ bool Node::emit_primitive(render::RenderCommandList* commands,
     if (!commands->emit(rectangle)) return false;
   }
   if (visual_.text != nullptr && visual_.text[0] != '\0') {
-    render::RenderCommand text;
-    text.type = render::CommandType::text;
-    text.output_global = output_global;
-    text.surface_handle = surface_handle;
-    text.color = visual_.text_color;
+    render::Command text{};
+    text.type = LATTICE_RENDER_COMMAND_TEXT;
+    text.target_id = output_global;
+    text.user_tag = surface_handle;
+    std::copy(visual_.text_color.begin(), visual_.text_color.end(), text.color);
     text.x = bounds().x;
     text.y = bounds().y;
     text.text = visual_.text;
@@ -106,7 +107,7 @@ bool Node::emit_primitive(render::RenderCommandList* commands,
   return true;
 }
 
-bool Node::emit_node(render::RenderCommandList* commands,
+bool Node::emit_node(render::CommandList* commands,
                      std::uint32_t output_global, void* surface_handle,
                      const layout::Rect* clip) const {
   if (!visual_.visible) return true;
@@ -131,7 +132,7 @@ bool Node::emit_node(render::RenderCommandList* commands,
   return true;
 }
 
-bool Node::emit(render::RenderCommandList* commands, std::uint32_t output_global,
+bool Node::emit(render::CommandList* commands, std::uint32_t output_global,
                 void* surface_handle) {
   return emit_node(commands, output_global, surface_handle, nullptr);
 }
@@ -149,14 +150,14 @@ void Scene::layout(layout::Rect bounds) {
   background_dirty_ = false;
 }
 
-bool Scene::render(render::RenderCommandList* commands,
+bool Scene::render(render::CommandList* commands,
                    std::uint32_t output_global, void* surface_handle) {
   if (commands == nullptr || !valid_color(background_)) return false;
-  render::RenderCommand background;
-  background.type = render::CommandType::clear_color;
-  background.output_global = output_global;
-  background.surface_handle = surface_handle;
-  background.color = background_;
+  render::Command background{};
+  background.type = LATTICE_RENDER_COMMAND_CLEAR_COLOR;
+  background.target_id = output_global;
+  background.user_tag = surface_handle;
+  std::copy(background_.begin(), background_.end(), background.color);
   return commands->emit(background) &&
          root_.emit(commands, output_global, surface_handle);
 }

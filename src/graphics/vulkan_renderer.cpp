@@ -7,8 +7,10 @@
 #include <cstring>
 #include <fstream>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <sstream>
+#include <string_view>
 
 namespace lattice::graphics {
 
@@ -150,24 +152,39 @@ bool read_shader(const char* name, std::vector<std::uint32_t>* code,
   return false;
 }
 
-bool render_command_equal(const render::RenderCommand& left,
-                          const render::RenderCommand& right) {
-  return left.type == right.type && left.output_global == right.output_global &&
-         left.surface_handle == right.surface_handle && left.color == right.color &&
+bool render_command_equal(const render::Command& left,
+                          const render::Command& right) {
+  const std::string_view left_text = left.text != nullptr ? left.text : "";
+  const std::string_view right_text = right.text != nullptr ? right.text : "";
+  return left.type == right.type && left.target_id == right.target_id &&
+         left.user_tag == right.user_tag &&
+         std::equal(std::begin(left.color), std::end(left.color),
+                    std::begin(right.color)) &&
          left.x == right.x && left.y == right.y && left.width == right.width &&
-         left.height == right.height && left.text == right.text &&
+         left.height == right.height && left_text == right_text &&
          left.font_size == right.font_size && left.has_clip == right.has_clip &&
          left.clip_x == right.clip_x && left.clip_y == right.clip_y &&
          left.clip_width == right.clip_width && left.clip_height == right.clip_height &&
          left.bar_count == right.bar_count && left.bar_channel == right.bar_channel &&
          left.bar_gap == right.bar_gap && left.corner_radius == right.corner_radius &&
-         left.spectrum == right.spectrum;
+         left.spectrum_count == right.spectrum_count &&
+         (left.spectrum_count == 0 ||
+          (left.spectrum != nullptr && right.spectrum != nullptr &&
+           std::equal(left.spectrum, left.spectrum + left.spectrum_count,
+                      right.spectrum)));
 }
 
-bool render_commands_equal(const std::vector<render::RenderCommand>& left,
-                           const std::vector<render::RenderCommand>& right) {
+bool render_commands_equal(const render::CommandList& left,
+                           const render::CommandList& right) {
   if (left.size() != right.size()) return false;
-  return std::equal(left.begin(), left.end(), right.begin(), render_command_equal);
+  for (std::size_t index = 0; index < left.size(); ++index) {
+    render::Command left_command{};
+    render::Command right_command{};
+    if (!left.get(index, &left_command) || !right.get(index, &right_command) ||
+        !render_command_equal(left_command, right_command))
+      return false;
+  }
+  return true;
 }
 
 template <typename Output>
@@ -193,22 +210,22 @@ void union_damage(Output& output, float left, float top, float right,
 }
 
 template <typename Output>
-bool command_targets_output(const render::RenderCommand& command,
+bool command_targets_output(const render::Command& command,
                             const Output& output) {
-  if (command.surface_handle != nullptr)
-    return output.plugin_handle == command.surface_handle;
+  if (command.user_tag != nullptr)
+    return output.plugin_handle == command.user_tag;
   if (output.plugin_handle != nullptr) return false;
-  return command.output_global == 0 || command.output_global == output.global_name;
+  return command.target_id == 0 || command.target_id == output.global_name;
 }
 
 template <typename Output>
-void mark_command_damage(const render::RenderCommand& command, Output& output) {
+void mark_command_damage(const render::Command& command, Output& output) {
   if (!command_targets_output(command, output)) return;
-  if (command.type == render::CommandType::clear_color) {
+  if (command.type == LATTICE_RENDER_COMMAND_CLEAR_COLOR) {
     mark_full_damage(output);
     return;
   }
-  if (command.type == render::CommandType::text) {
+  if (command.type == LATTICE_RENDER_COMMAND_TEXT) {
     if (command.has_clip)
       union_damage(output, command.clip_x, command.clip_y,
                    command.clip_x + command.clip_width,
@@ -261,38 +278,49 @@ void VulkanRenderer::update_scene(const scene::SceneFrame& frame) {
 }
 
 void VulkanRenderer::update_plugin_commands(
-    const render::RenderCommandList& commands) {
-  if (render_commands_equal(plugin_command_snapshot_, commands.commands())) return;
-  for (const auto& command : plugin_command_snapshot_)
+    const render::CommandList& commands) {
+  if (render_commands_equal(plugin_command_snapshot_, commands)) return;
+  for (std::size_t index = 0; index < plugin_command_snapshot_.size(); ++index) {
+    render::Command command{};
+    if (!plugin_command_snapshot_.get(index, &command)) continue;
     for (auto& output : outputs_) mark_command_damage(command, *output);
-  for (const auto& command : commands.commands())
+  }
+  plugin_commands_.clear();
+  plugin_command_snapshot_.clear();
+  for (std::size_t index = 0; index < commands.size(); ++index) {
+    render::Command command{};
+    if (!commands.get(index, &command)) continue;
     for (auto& output : outputs_) mark_command_damage(command, *output);
-  plugin_command_snapshot_ = commands.commands();
+    plugin_command_snapshot_.emit(command);
+  }
   plugin_clear_color_valid_ = false;
   plugin_output_colors_.clear();
   plugin_surface_colors_.clear();
-  plugin_commands_.clear();
-  for (const auto& command : commands.commands()) {
+  for (std::size_t index = 0; index < plugin_command_snapshot_.size(); ++index) {
+    render::Command command{};
+    if (!plugin_command_snapshot_.get(index, &command)) continue;
     PreparedPluginCommand prepared;
     prepared.command = command;
-    if (command.type == render::CommandType::text) {
+    if (command.type == LATTICE_RENDER_COMMAND_TEXT) {
       if (!text_atlas_.layout(command, &prepared.text_quads)) continue;
     }
-    if (command.type == render::CommandType::clear_color) {
-      if (command.surface_handle != nullptr) {
-        plugin_surface_colors_[command.surface_handle] = command.color;
-      } else if (command.output_global == 0) {
-        plugin_clear_color_ = command.color;
+    std::array<float, 4> color{};
+    std::copy(std::begin(command.color), std::end(command.color), color.begin());
+    if (command.type == LATTICE_RENDER_COMMAND_CLEAR_COLOR) {
+      if (command.user_tag != nullptr) {
+        plugin_surface_colors_[command.user_tag] = color;
+      } else if (command.target_id == 0) {
+        plugin_clear_color_ = color;
         plugin_clear_color_valid_ = true;
       } else {
-        plugin_output_colors_[command.output_global] = command.color;
+        plugin_output_colors_[command.target_id] = color;
       }
       plugin_commands_.push_back(std::move(prepared));
       continue;
     }
-    if (command.type != render::CommandType::rectangle &&
-        command.type != render::CommandType::text &&
-        command.type != render::CommandType::spectrum_bars)
+    if (command.type != LATTICE_RENDER_COMMAND_RECTANGLE &&
+        command.type != LATTICE_RENDER_COMMAND_TEXT &&
+        command.type != LATTICE_RENDER_COMMAND_SPECTRUM_BARS)
       continue;
     plugin_commands_.push_back(std::move(prepared));
   }
@@ -1628,7 +1656,7 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       }
       vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     };
-    const auto draw_rectangle = [&](const render::RenderCommand& command) {
+    const auto draw_rectangle = [&](const render::Command& command) {
       if (set_draw_scissor(command.has_clip, command.clip_x, command.clip_y,
                            command.clip_width, command.clip_height))
         return;
@@ -1653,21 +1681,24 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       vkCmdDraw(output.command_buffer, 6, 1, 0, 0);
       vkCmdSetScissor(output.command_buffer, 0, 1, &scissor);
     };
-    const auto draw_spectrum_bars = [&](const render::RenderCommand& command) {
-      if (command.bar_count == 0 || command.spectrum.size() < command.bar_count) return;
+    const auto draw_spectrum_bars = [&](const render::Command& command) {
+      if (command.bar_count == 0 || command.spectrum == nullptr ||
+          command.spectrum_count < command.bar_count)
+        return;
       const float usable_width = command.width - command.bar_gap *
           static_cast<float>(command.bar_count - 1);
       const float bar_width = usable_width / static_cast<float>(command.bar_count);
       if (bar_width <= 0.0F) return;
       for (std::uint32_t index = 0; index < command.bar_count; ++index) {
         const double value = std::clamp(command.spectrum[index], 0.0, 1.0);
-        render::RenderCommand bar;
-        bar.type = render::CommandType::rectangle;
-        bar.output_global = command.output_global;
-        bar.surface_handle = command.surface_handle;
+        render::Command bar{};
+        bar.type = LATTICE_RENDER_COMMAND_RECTANGLE;
+        bar.target_id = command.target_id;
+        bar.user_tag = command.user_tag;
         // Match the legacy visualizer's amplitude-based gradient: quiet bars
         // are deep blue and energetic bars become brighter cyan.
-        bar.color = command.color;
+        std::copy(std::begin(command.color), std::end(command.color),
+                  std::begin(bar.color));
         bar.color[0] *= 0.18F + 0.72F * static_cast<float>(value);
         bar.color[1] *= 0.35F + 0.45F * static_cast<float>(value);
         bar.color[2] *= 1.0F - static_cast<float>(value);
@@ -1688,13 +1719,13 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       for (const auto& prepared : plugin_commands_) {
         const auto& command = prepared.command;
         if (!command_targets_output(command, output) ||
-            command.type == render::CommandType::clear_color)
+            command.type == LATTICE_RENDER_COMMAND_CLEAR_COLOR)
           continue;
-        if (command.type == render::CommandType::rectangle) {
+        if (command.type == LATTICE_RENDER_COMMAND_RECTANGLE) {
           if (draw_rectangles) draw_rectangle(command);
-        } else if (command.type == render::CommandType::spectrum_bars) {
+        } else if (command.type == LATTICE_RENDER_COMMAND_SPECTRUM_BARS) {
           if (draw_rectangles) draw_spectrum_bars(command);
-        } else if (command.type == render::CommandType::text) {
+        } else if (command.type == LATTICE_RENDER_COMMAND_TEXT) {
           draw_text_quads(prepared.text_quads);
         }
       }

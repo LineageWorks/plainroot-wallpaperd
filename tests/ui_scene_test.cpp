@@ -28,16 +28,21 @@ int main() {
 
   scene.layout({0.0F, 0.0F, 200.0F, 100.0F});
   assert(!scene.damage().empty());
-  lattice::render::RenderCommandList commands;
+  lattice::render::CommandList commands;
   assert(scene.render(&commands, 7));
-  assert(commands.commands().size() == 4);
-  assert(commands.commands()[0].type == lattice::render::CommandType::clear_color);
-  assert(commands.commands()[1].surface_handle == nullptr);
-  assert(commands.commands()[1].color[0] == 0.2F);
-  assert(commands.commands()[2].color[0] == 0.8F);
-  assert(commands.commands()[3].type == lattice::render::CommandType::text);
-  assert(commands.commands()[3].has_clip);
-  assert(commands.commands()[2].output_global == 7);
+  assert(commands.size() == 4);
+  lattice::render::Command command{};
+  assert(commands.get(0, &command));
+  assert(command.type == LATTICE_RENDER_COMMAND_CLEAR_COLOR);
+  assert(commands.get(1, &command));
+  assert(command.user_tag == nullptr);
+  assert(command.color[0] == 0.2F);
+  assert(commands.get(2, &command));
+  assert(command.color[0] == 0.8F);
+  assert(command.target_id == 7);
+  assert(commands.get(3, &command));
+  assert(command.type == LATTICE_RENDER_COMMAND_TEXT);
+  assert(command.has_clip);
 
   scene.clear_damage();
   scene.layout({0.0F, 0.0F, 200.0F, 100.0F});

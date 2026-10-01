@@ -1,6 +1,7 @@
 #include "../src/plugins/plugin_loader.hpp"
 
 #include <cassert>
+#include <cstring>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -88,29 +89,31 @@ int main(int argc, char** argv) {
       sound_visualizer ? spectrum : nullptr, sound_visualizer ? 48u : 0u,
       sound_visualizer ? 2u : 0u};
   assert(instance->update(frame, &error));
-  lattice::render::RenderCommandList commands;
+  lattice::render::CommandList commands;
   assert(instance->render(frame, &commands, &error));
-  assert(commands.commands().size() == 1);
+  assert(commands.size() == 1);
+  lattice::render::Command command{};
+  assert(commands.get(0, &command));
   if (sound_visualizer) {
-    assert(commands.commands()[0].type == lattice::render::CommandType::spectrum_bars);
-    assert(commands.commands()[0].bar_count == 24);
-    assert(commands.commands()[0].spectrum.size() == 24);
+    assert(command.type == LATTICE_RENDER_COMMAND_SPECTRUM_BARS);
+    assert(command.bar_count == 24);
+    assert(command.spectrum_count == 24);
   } else {
-    assert(commands.commands()[0].type == lattice::render::CommandType::text);
-    assert(commands.commands()[0].text == "Lattice");
-    assert(commands.commands()[0].font_size == 24.0F);
+    assert(command.type == LATTICE_RENDER_COMMAND_TEXT);
+    assert(std::strcmp(command.text, "Lattice") == 0);
+    assert(command.font_size == 24.0F);
   }
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);
-  lattice::render::RenderCommandList invalid_commands;
-  lattice::render::RenderCommand invalid_rectangle;
-  invalid_rectangle.type = lattice::render::CommandType::rectangle;
+  lattice::render::CommandList invalid_commands;
+  lattice::render::Command invalid_rectangle{};
+  invalid_rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
   invalid_rectangle.width = 0.0F;
   invalid_rectangle.height = 10.0F;
   assert(!invalid_commands.emit(invalid_rectangle));
-  lattice::render::RenderCommand clipped_rectangle;
-  clipped_rectangle.type = lattice::render::CommandType::rectangle;
+  lattice::render::Command clipped_rectangle{};
+  clipped_rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
   clipped_rectangle.width = 10.0F;
   clipped_rectangle.height = 10.0F;
   clipped_rectangle.has_clip = true;

@@ -1,7 +1,8 @@
 #pragma once
 
 #include "../layout/layout.hpp"
-#include "../render/render_commands.hpp"
+
+#include <lattice/render/render.h>
 
 #include <array>
 #include <cstdint>
@@ -43,15 +44,15 @@ class Node final {
   const std::vector<std::unique_ptr<Node>>& children() const { return children_; }
 
   void layout(layout::Rect bounds, std::vector<layout::Rect>* damage = nullptr);
-  bool emit(render::RenderCommandList* commands, std::uint32_t output_global,
+  bool emit(render::CommandList* commands, std::uint32_t output_global,
             void* surface_handle = nullptr);
 
  private:
   void collect_visual_damage(std::vector<layout::Rect>* damage);
-  bool emit_node(render::RenderCommandList* commands,
+  bool emit_node(render::CommandList* commands,
                  std::uint32_t output_global, void* surface_handle,
                  const layout::Rect* clip) const;
-  bool emit_primitive(render::RenderCommandList* commands,
+  bool emit_primitive(render::CommandList* commands,
                       std::uint32_t output_global, void* surface_handle,
                       const layout::Rect* clip) const;
 
@@ -72,7 +73,7 @@ class Scene final {
   Node& root() { return root_; }
   void set_background(std::array<float, 4> color);
   void layout(layout::Rect bounds);
-  bool render(render::RenderCommandList* commands,
+  bool render(render::CommandList* commands,
               std::uint32_t output_global = 0,
               void* surface_handle = nullptr);
   const std::vector<layout::Rect>& damage() const { return damage_; }

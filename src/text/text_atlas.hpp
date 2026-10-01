@@ -1,10 +1,11 @@
 #pragma once
 
-#include "../render/render_commands.hpp"
+#include <lattice/render/render.h>
 
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -37,7 +38,7 @@ class TextAtlas final {
   bool available() const { return !faces_.empty(); }
   bool configure(const std::vector<std::string>& font_paths,
                  std::string* error);
-  bool layout(const render::RenderCommand& command,
+  bool layout(const render::Command& command,
               std::vector<TextQuad>* quads);
   std::uint64_t generation() const { return generation_; }
   const std::vector<std::uint8_t>& pixels() const { return pixels_; }
