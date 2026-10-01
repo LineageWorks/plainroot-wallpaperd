@@ -39,10 +39,12 @@ bool PipeWireCapture::start(std::string* error) {
   }
   for (auto& snapshot : snapshots_) {
     snapshot.waveform.assign(waveform_samples, 0.0F);
+    snapshot.spectrum.reserve(2048 * 2);
     snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
     snapshot.spectrum_channels = analyzer_.channels();
   }
   published_snapshot_.store(0, std::memory_order_release);
+  next_snapshot_ = 1;
   sequence_ = 0;
   underrun_.store(false, std::memory_order_release);
   pw_init(nullptr, nullptr);
@@ -272,10 +274,6 @@ void PipeWireCapture::handle_format(const struct spa_pod* param) {
   }
   negotiated_rate_ = format.rate;
   negotiated_channels_ = format.channels;
-  for (auto& snapshot : snapshots_)
-    snapshot.spectrum.assign(analyzer_.bars() * analyzer_.channels(), 0.0);
-  for (auto& snapshot : snapshots_)
-    snapshot.spectrum_channels = analyzer_.channels();
   if (debug_)
     std::fprintf(stderr, "lattice-wallpaperd: debug: PipeWire format changed: %u Hz, %u channel(s)\n",
                  negotiated_rate_, negotiated_channels_);
@@ -326,9 +324,27 @@ void PipeWireCapture::process() {
 
 void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
                                        std::uint64_t timestamp_ns) {
-  const unsigned int current = published_snapshot_.load(std::memory_order_relaxed);
-  const unsigned int next = 1u - current;
+  const unsigned int current = published_snapshot_.load(std::memory_order_acquire);
+  unsigned int next = snapshot_count;
+  for (unsigned int offset = 0; offset < snapshot_count; ++offset) {
+    const unsigned int candidate = (next_snapshot_ + offset) % snapshot_count;
+    if (candidate == current) continue;
+    std::uint32_t expected = 0;
+    if (snapshot_readers_[candidate].compare_exchange_strong(
+            expected, snapshot_writer, std::memory_order_acquire,
+            std::memory_order_relaxed)) {
+      next = candidate;
+      break;
+    }
+  }
+  // Never wait in PipeWire's real-time callback. With three slots, a reader
+  // holding an older snapshot still leaves a writable slot in normal use.
+  if (next == snapshot_count) return;
   auto& snapshot = snapshots_[next];
+  const std::size_t spectrum_size = analyzer_.bars() * analyzer_.channels();
+  if (snapshot.spectrum.size() != spectrum_size)
+    snapshot.spectrum.resize(spectrum_size);
+  snapshot.spectrum_channels = analyzer_.channels();
   std::fill(snapshot.waveform.begin(), snapshot.waveform.end(), 0.0F);
   const std::size_t count = std::min(frames, waveform_samples);
   float peak = 0.0F;
@@ -345,12 +361,28 @@ void PipeWireCapture::publish_snapshot(const float* samples, std::size_t frames,
   snapshot.timestamp_ns = timestamp_ns;
   snapshot.silent = peak < 0.0001F;
   snapshot.underrun = underrun_.load(std::memory_order_acquire);
+  snapshot_readers_[next].store(0, std::memory_order_release);
   published_snapshot_.store(next, std::memory_order_release);
+  next_snapshot_ = (next + 1) % snapshot_count;
 }
 
 AudioSnapshot PipeWireCapture::latest_snapshot() const {
-  const unsigned int current = published_snapshot_.load(std::memory_order_acquire);
-  return snapshots_[current];
+  for (;;) {
+    const unsigned int current = published_snapshot_.load(std::memory_order_acquire);
+    auto state = snapshot_readers_[current].load(std::memory_order_relaxed);
+    if ((state & snapshot_writer) != 0 || state == snapshot_writer - 1) continue;
+    if (!snapshot_readers_[current].compare_exchange_weak(
+            state, state + 1, std::memory_order_acquire,
+            std::memory_order_relaxed))
+      continue;
+    if (published_snapshot_.load(std::memory_order_acquire) != current) {
+      snapshot_readers_[current].fetch_sub(1, std::memory_order_release);
+      continue;
+    }
+    AudioSnapshot result = snapshots_[current];
+    snapshot_readers_[current].fetch_sub(1, std::memory_order_release);
+    return result;
+  }
 }
 
 void PipeWireCapture::log_state(const char* message) const {

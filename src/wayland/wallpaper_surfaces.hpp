@@ -25,6 +25,7 @@ struct WallpaperSurfaceInfo {
 
 struct PluginSurfaceInfo {
   void* handle = nullptr;
+  std::string plugin_id;
   std::uint32_t output_global_name = 0;
   wl_surface* surface = nullptr;
   std::uint32_t width = 0;

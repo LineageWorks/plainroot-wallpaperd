@@ -82,8 +82,9 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   void* handle = state.get();
   plugin_surfaces_.emplace(handle, std::move(state));
   plugin_surfaces_info_[handle] = {
-      handle, output_global_name, plugin_surfaces_.at(handle)->surface, 0, 0,
-      false, false};
+      handle, plugin_id, output_global_name,
+      plugin_surfaces_.at(handle)->surface, 0, 0, false, false};
+  ++revision_;
   if (debug_)
     std::fprintf(stderr,
                  "lattice-wallpaperd: debug: plugin surface created: %s/%s "
@@ -106,6 +107,7 @@ void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
   plugin_surfaces_info_.erase(handle);
   plugin_surfaces_.erase(it);
+  ++revision_;
 }
 
 wl_surface* WallpaperSurfaceManager::surface_object(
@@ -149,6 +151,18 @@ bool WallpaperSurfaceManager::sync_plugin_surfaces(std::string* error) {
 }
 
 bool WallpaperSurfaceManager::sync(std::string* error) {
+  for (auto it = plugin_surfaces_info_.begin();
+       it != plugin_surfaces_info_.end();) {
+    const bool output_removed = outputs_.outputs().find(
+        it->second.output_global_name) == outputs_.outputs().end();
+    if (!it->second.closed && !output_removed) {
+      ++it;
+      continue;
+    }
+    void* handle = it->first;
+    ++it;
+    destroy_plugin_surface(handle);
+  }
   for (auto it = states_.begin(); it != states_.end();) {
     const auto global_name = it->first;
     const auto output = outputs_.outputs().find(global_name);
@@ -271,9 +285,12 @@ void WallpaperSurfaceManager::configure(void* data, zwlr_layer_surface_v1* surfa
   auto* state = static_cast<SurfaceState*>(data);
   zwlr_layer_surface_v1_ack_configure(surface, serial);
   auto& info = state->manager->surfaces_[state->output_global_name];
+  const bool changed = !info.configured || info.width != width ||
+                       info.height != height;
   info.width = width;
   info.height = height;
   info.configured = true;
+  if (changed) ++state->manager->revision_;
 }
 
 void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
@@ -302,9 +319,12 @@ void WallpaperSurfaceManager::plugin_surface_configure(
   auto* state = static_cast<PluginSurfaceState*>(data);
   zwlr_layer_surface_v1_ack_configure(surface, serial);
   auto& info = state->manager->plugin_surfaces_info_[state];
+  const bool changed = !info.configured || info.width != width ||
+                       info.height != height;
   info.width = width;
   info.height = height;
   info.configured = true;
+  if (changed) ++state->manager->revision_;
   if (state->manager->debug_)
     std::fprintf(stderr,
                  "lattice-wallpaperd: debug: plugin surface configured: "
@@ -324,7 +344,7 @@ void WallpaperSurfaceManager::plugin_surface_closed(
                  state->plugin_id.c_str(), state->view_id.c_str(),
                  static_cast<void*>(state));
   state->manager->plugin_surfaces_info_[state].closed = true;
-  state->manager->destroy_plugin_surface(state);
+  ++state->manager->revision_;
 }
 
 }  // namespace lattice::wayland

@@ -250,8 +250,10 @@ void mark_command_damage(const render::RenderCommand& command, Output& output) {
 VulkanRenderer::VulkanRenderer(
     wayland::WallpaperSurfaceManager& surfaces,
     const config::WallpaperConfig& config,
-    const std::map<std::uint32_t, assets::LoadedImage>& images)
-    : surfaces_(surfaces), config_(&config), images_(images) {}
+    const std::map<std::uint32_t, assets::LoadedImage>& images,
+    const std::vector<std::string>& plugin_ids)
+    : surfaces_(surfaces), config_(&config), images_(&images),
+      plugin_ids_(plugin_ids.begin(), plugin_ids.end()) {}
 
 VulkanRenderer::~VulkanRenderer() {
   shutdown();
@@ -260,6 +262,11 @@ VulkanRenderer::~VulkanRenderer() {
 void VulkanRenderer::update_configuration(const config::WallpaperConfig& config) {
   config_ = &config;
   for (auto& output : outputs_) mark_full_damage(*output);
+}
+
+void VulkanRenderer::update_assets(
+    const std::map<std::uint32_t, assets::LoadedImage>& images) {
+  images_ = &images;
 }
 
 void VulkanRenderer::update_scene(const scene::SceneFrame& frame) {
@@ -340,6 +347,7 @@ void VulkanRenderer::fail(std::string* error, const char* operation,
 }
 
 bool VulkanRenderer::initialize(std::string* error) {
+  needs_recreate_ = false;
   if (!create_instance(error) || !create_surfaces(error) ||
       !select_device(error) || !create_device(error) ||
       !create_command_pool(error) || !create_text_atlas(error) ||
@@ -419,6 +427,7 @@ bool VulkanRenderer::create_surfaces(std::string* error) {
     if (!create_surface(global_name, error)) return false;
   }
   for (const auto& [handle, info] : surfaces_.plugin_surfaces()) {
+    if (!plugin_ids_.contains(info.plugin_id)) continue;
     if (!create_plugin_surface(handle, info.output_global_name, info.surface,
                                error))
       return false;
@@ -770,8 +779,8 @@ bool VulkanRenderer::create_output_frame(std::uint32_t global_name,
   output->audio_gain = settings.audio_gain;
   if (!output->plugin_surface) {
     output->surface_generation = surfaces_.surfaces().at(global_name).generation;
-    const auto image = images_.find(global_name);
-    output->image = image == images_.end() ? nullptr : &image->second;
+    const auto image = images_->find(global_name);
+    output->image = image == images_->end() ? nullptr : &image->second;
   }
 
   VkSurfaceCapabilitiesKHR capabilities{};
@@ -1554,7 +1563,10 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
                                  std::numeric_limits<std::uint64_t>::max(),
                                  output.image_available, VK_NULL_HANDLE,
                                  &image_index);
-  if (result == VK_ERROR_OUT_OF_DATE_KHR) return true;
+  if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+    needs_recreate_ = true;
+    return true;
+  }
   if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
     fail(error, "vkAcquireNextImageKHR", result);
     return false;
@@ -1868,6 +1880,8 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
       fail(error, "vkQueuePresentKHR", result);
       return false;
     }
+    if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR)
+      needs_recreate_ = true;
     return true;
   }
   VkImageMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -1955,6 +1969,8 @@ bool VulkanRenderer::render_output(OutputFrame& output, std::string* error) {
     fail(error, "vkQueuePresentKHR", result);
     return false;
   }
+  if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR)
+    needs_recreate_ = true;
   return true;
 }
 
@@ -1972,7 +1988,12 @@ bool VulkanRenderer::render_frame(std::string* error) {
 }
 
 void VulkanRenderer::destroy_output_frame(OutputFrame& output) {
-  if (device_ == VK_NULL_HANDLE) return;
+  if (device_ == VK_NULL_HANDLE) {
+    if (instance_ != VK_NULL_HANDLE && output.surface != VK_NULL_HANDLE)
+      vkDestroySurfaceKHR(instance_, output.surface, nullptr);
+    output = {};
+    return;
+  }
   for (const auto framebuffer : output.framebuffers)
     if (framebuffer != VK_NULL_HANDLE)
       vkDestroyFramebuffer(device_, framebuffer, nullptr);

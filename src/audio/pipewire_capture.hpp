@@ -72,8 +72,12 @@ class PipeWireCapture final {
   lattice::dsp::CavaAnalyzer analyzer_;
   std::array<float, 4096 * 2> conversion_buffer_{};
   static constexpr std::size_t waveform_samples = 512;
-  AudioSnapshot snapshots_[2];
+  static constexpr unsigned int snapshot_count = 3;
+  static constexpr std::uint32_t snapshot_writer = 1u << 31;
+  AudioSnapshot snapshots_[snapshot_count];
+  mutable std::atomic<std::uint32_t> snapshot_readers_[snapshot_count]{};
   std::atomic<unsigned int> published_snapshot_{0};
+  unsigned int next_snapshot_ = 0;
   std::uint64_t sequence_ = 0;
   std::atomic<bool> streaming_{false};
   std::atomic<bool> underrun_{false};

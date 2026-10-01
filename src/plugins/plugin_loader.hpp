@@ -85,6 +85,7 @@ class PluginRuntime final {
       const lattice_plugin_host_v1* host, std::string* error);
 
   std::size_t size() const { return instances_.size(); }
+  std::vector<std::string> plugin_ids() const;
   bool update(const lattice_plugin_frame_v1& frame, std::string* error);
   bool render(const lattice_plugin_frame_v1& frame,
               render::RenderCommandList* commands, std::string* error);

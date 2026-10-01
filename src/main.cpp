@@ -505,23 +505,29 @@ int run_renderer(bool continuous, bool debug, bool headless,
                    name.c_str());
   }
   std::map<std::uint32_t, lattice::assets::LoadedImage> images;
-  const auto load_images = [&]() -> bool {
-    for (auto it = images.begin(); it != images.end();) {
+  const auto load_images = [&](const lattice::config::WallpaperConfig& settings_config,
+                               std::map<std::uint32_t,
+                                        lattice::assets::LoadedImage>* destination)
+      -> bool {
+    if (destination == nullptr) return false;
+    auto& target = *destination;
+    for (auto it = target.begin(); it != target.end();) {
       if (outputs.outputs().find(it->first) == outputs.outputs().end() ||
-          config.for_output(outputs.outputs().at(it->first).name).image_path.empty())
-        it = images.erase(it);
+          settings_config.for_output(outputs.outputs().at(it->first).name)
+              .image_path.empty())
+        it = target.erase(it);
       else
         ++it;
     }
     debug_log(debug, "loading images for %zu output(s)", outputs.outputs().size());
     for (const auto& [global_name, output] : outputs.outputs()) {
-      const auto& settings = config.for_output(output.name);
+      const auto& settings = settings_config.for_output(output.name);
       if (settings.image_path.empty()) {
         debug_log(debug, "output %u (%s): solid color fallback", global_name,
                   output.name.c_str());
         continue;
       }
-      if (images.find(global_name) != images.end()) {
+      if (target.find(global_name) != target.end()) {
         debug_log(debug, "output %u (%s): preserving loaded image", global_name,
                   output.name.c_str());
         continue;
@@ -535,14 +541,14 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      output.name.c_str(), image_error.c_str());
         return false;
       }
-      images.emplace(global_name, std::move(image));
+      target.emplace(global_name, std::move(image));
     }
     return true;
   };
-  if (!load_images()) return 1;
-  lattice::graphics::VulkanRenderer renderer(
-      surfaces, config, images);
-  if (!renderer.initialize(&error)) {
+  if (!load_images(config, &images)) return 1;
+  auto renderer = std::make_unique<lattice::graphics::VulkanRenderer>(
+      surfaces, config, images, plugin_runtime->plugin_ids());
+  if (!renderer->initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
   }
@@ -665,7 +671,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
         for (const double value : snapshot.spectrum)
           input.audio_level = std::max(input.audio_level, value);
         const auto scene_frame = scene.update(input);
-        renderer.update_scene(scene_frame);
+        renderer->update_scene(scene_frame);
         plugin_frame.timestamp_ns = snapshot.timestamp_ns;
         plugin_frame.audio_level = scene_frame.audio_level;
         plugin_frame.spectrum = snapshot.spectrum.data();
@@ -683,11 +689,24 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      error.c_str());
         return 1;
       }
-      renderer.update_plugin_commands(plugin_commands);
+      renderer->update_plugin_commands(plugin_commands);
       if (!continuous || surfaces.request_frame_callbacks()) {
-        if (!renderer.render_frame(&error)) {
+        if (!renderer->render_frame(&error)) {
           std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
           return 1;
+        }
+        if (renderer->needs_recreate()) {
+          renderer->shutdown();
+          if (!surfaces.sync(&error) || !load_images(config, &images) ||
+              !renderer->initialize(&error)) {
+            std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+            return 1;
+          }
+          output_revision = outputs.revision();
+          surface_revision = surfaces.revision();
+          known_outputs.clear();
+          for (const auto& [global_name, output] : outputs.outputs())
+            known_outputs.emplace(global_name, output.name);
         }
       } else {
         std::fprintf(stderr,
@@ -726,16 +745,34 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      reload_error.c_str());
         continue;
       }
-      debug_log(debug, "reloading configuration from %s", config_path.c_str());
-      config = std::move(replacement);
-      plugin_runtime = std::move(replacement_plugins);
-      renderer.update_configuration(config);
-      renderer.shutdown();
-      if (!load_images() || !renderer.initialize(&error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
-                     error.c_str());
-        return 1;
+      std::map<std::uint32_t, lattice::assets::LoadedImage> replacement_images;
+      if (!load_images(replacement, &replacement_images)) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: configuration reload failed while loading images\n");
+        continue;
       }
+      auto replacement_renderer =
+          std::make_unique<lattice::graphics::VulkanRenderer>(
+              surfaces, replacement, replacement_images,
+              replacement_plugins->plugin_ids());
+      if (!replacement_renderer->initialize(&reload_error)) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
+
+      // Prepare the complete replacement renderer while the active runtime is
+      // still intact. Only retire the old Vulkan resources after preparation
+      // succeeds, and retire them before destroying their plugin surfaces.
+      renderer->shutdown();
+      std::swap(config, replacement);
+      images.swap(replacement_images);
+      replacement_renderer->update_configuration(config);
+      replacement_renderer->update_assets(images);
+      renderer = std::move(replacement_renderer);
+      plugin_runtime = std::move(replacement_plugins);
+      debug_log(debug, "reloading configuration from %s", config_path.c_str());
       debug_log(debug, "configuration reload complete");
       output_revision = outputs.revision();
       surface_revision = surfaces.revision();
@@ -762,10 +799,11 @@ int run_renderer(bool continuous, bool debug, bool headless,
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
     debug_log(debug, "reconciling wallpaper resources after lifecycle change");
-    // Remove Vulkan objects for outputs that are already gone/closed before
-    // the corresponding Wayland surfaces are destroyed by sync().
-    if (!renderer.reconcile(&error) || !surfaces.sync(&error) ||
-        !load_images() || !renderer.reconcile(&error)) {
+    // Recreate swapchains after any output metadata or layer-surface change.
+    // Destroy Vulkan WSI resources before sync() destroys native surfaces.
+    renderer->shutdown();
+    if (!surfaces.sync(&error) || !load_images(config, &images) ||
+        !renderer->initialize(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }

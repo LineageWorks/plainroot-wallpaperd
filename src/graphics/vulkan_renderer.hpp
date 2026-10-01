@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 
 namespace lattice::graphics {
 
@@ -22,16 +23,20 @@ class VulkanRenderer final {
  public:
   VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
                  const config::WallpaperConfig& config,
-                 const std::map<std::uint32_t, assets::LoadedImage>& images);
+                 const std::map<std::uint32_t, assets::LoadedImage>& images,
+                 const std::vector<std::string>& plugin_ids);
   VulkanRenderer(const VulkanRenderer&) = delete;
   VulkanRenderer& operator=(const VulkanRenderer&) = delete;
   ~VulkanRenderer();
 
   bool initialize(std::string* error);
   void update_configuration(const config::WallpaperConfig& config);
+  void update_assets(
+      const std::map<std::uint32_t, assets::LoadedImage>& images);
   void update_scene(const scene::SceneFrame& frame);
   void update_plugin_commands(const render::RenderCommandList& commands);
   bool reconcile(std::string* error);
+  bool needs_recreate() const { return needs_recreate_; }
   void shutdown();
   bool render_frame(std::string* error);
 
@@ -62,7 +67,9 @@ class VulkanRenderer final {
 
   wayland::WallpaperSurfaceManager& surfaces_;
   const config::WallpaperConfig* config_ = nullptr;
-  const std::map<std::uint32_t, assets::LoadedImage>& images_;
+  const std::map<std::uint32_t, assets::LoadedImage>* images_ = nullptr;
+  std::set<std::string> plugin_ids_;
+  bool needs_recreate_ = false;
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
   VkDevice device_ = VK_NULL_HANDLE;

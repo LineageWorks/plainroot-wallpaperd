@@ -328,6 +328,14 @@ std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
   return runtime;
 }
 
+std::vector<std::string> PluginRuntime::plugin_ids() const {
+  std::vector<std::string> result;
+  result.reserve(registry_.modules().size());
+  for (const auto& module : registry_.modules())
+    result.emplace_back(module->descriptor().id);
+  return result;
+}
+
 bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
                            std::string* error) {
   for (const auto& instance : instances_) {
