@@ -68,6 +68,7 @@ wallpaperd = executable(
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
+    'src/graphics/vulkan_context.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',

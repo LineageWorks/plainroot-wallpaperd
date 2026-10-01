@@ -6,6 +6,7 @@
 #include "../scene/audio_reactive_scene.hpp"
 #include "../render/render_commands.hpp"
 #include "../text/text_atlas.hpp"
+#include "vulkan_context.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -42,14 +43,10 @@ class VulkanRenderer final {
 
  private:
   struct OutputFrame;
-  bool create_instance(std::string* error);
   bool create_surfaces(std::string* error);
   bool create_surface(std::uint32_t global_name, std::string* error);
   bool create_plugin_surface(void* handle, std::uint32_t global_name,
                              wl_surface* surface, std::string* error);
-  bool select_device(std::string* error);
-  bool create_device(std::string* error);
-  bool create_command_pool(std::string* error);
   bool create_output_frames(std::string* error);
   bool create_output_frame(std::uint32_t global_name,
                            VkSurfaceKHR surface, std::string* error);
@@ -70,12 +67,7 @@ class VulkanRenderer final {
   const std::map<std::uint32_t, assets::LoadedImage>* images_ = nullptr;
   std::set<std::string> plugin_ids_;
   bool needs_recreate_ = false;
-  VkInstance instance_ = VK_NULL_HANDLE;
-  VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
-  VkDevice device_ = VK_NULL_HANDLE;
-  VkQueue queue_ = VK_NULL_HANDLE;
-  std::uint32_t queue_family_ = 0;
-  VkCommandPool command_pool_ = VK_NULL_HANDLE;
+  VulkanContext context_;
   double audio_level_ = 0.0;
   bool plugin_clear_color_valid_ = false;
   std::array<float, 4> plugin_clear_color_{0.0F, 0.0F, 0.0F, 1.0F};
