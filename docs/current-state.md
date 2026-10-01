@@ -64,10 +64,10 @@ manual checks in the target desktop session; see `docs/runtime-testing.md`.
 ## Render library boundary
 
 The platform-independent render command model, command-list ownership, and
-validation now live in the sibling `lattice-render` shared library. Wallpaperd
-uses that command API directly from its scene, plugin, text, and Vulkan code.
-The library's versioned C API exposes no Vulkan or Wayland types. The Vulkan
-backend remains application-owned because it still depends on wallpaperd's
-Wayland surfaces, image assets, and configuration. Future extraction
-candidates include audio capture and DSP, configuration loading/validation,
-and Wayland output handling, each with a similarly narrow public boundary.
+validation live in `lattice-render`. The separate `lattice-gfx-vulkan` library
+owns Vulkan resources, shaders, swapchains, text rendering, and frame
+scheduling. Its public C API accepts host-provided surface callbacks and does
+not depend on wallpaperd or Wayland headers. Wallpaperd keeps Wayland surface
+management and adapts those surfaces into the shared renderer. Future
+extraction candidates include audio capture and DSP, configuration
+loading/validation, and Wayland output handling.

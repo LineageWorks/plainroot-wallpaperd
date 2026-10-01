@@ -42,15 +42,17 @@ meson compile -C builddir
 meson test -C builddir --print-errorlogs
 ```
 
-Install the daemon, Vulkan shaders, built-in visualizer plugin, examples, and
-the user systemd unit with the configured Meson prefix:
+Install the daemon, built-in visualizer plugin, examples, and the user systemd
+unit with the configured Meson prefix. Install `lattice-render` and
+`lattice-gfx-vulkan` with that prefix first; the shared Vulkan library owns
+shader installation:
 
 ```sh
 meson install -C builddir
 ```
 
 The installed plugin is placed under `lib/lattice-wallpaperd/plugins`, and
-shaders under `share/lattice-wallpaperd/shaders`. Copy an example into the
+shared shaders under `share/lattice-gfx-vulkan/shaders`. Copy an example into the
 user configuration directory before enabling the service:
 
 ```sh

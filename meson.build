@@ -28,16 +28,12 @@ lua_dep = dependency(
 )
 png_dep = dependency('libpng', version: '>= 1.6')
 jpeg_dep = dependency('libjpeg', version: '>= 3.0')
-freetype_dep = dependency('freetype2', version: '>= 2.10')
-harfbuzz_dep = dependency('harfbuzz', version: '>= 2.6')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
+gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
-shader_install_dir = get_option('prefix') / get_option('datadir') / 'lattice-wallpaperd' / 'shaders'
 plugin_install_dir = get_option('libdir') / 'lattice-wallpaperd' / 'plugins'
-wallpaperd_cpp_args = ['-DLATTICE_WALLPAPERD_SHADER_DIR="' + shader_install_dir + '"']
-subdir('shaders')
 xdg_shell_xml = files(
   wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
 )
@@ -69,24 +65,20 @@ wallpaperd = executable(
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
-    'src/graphics/vulkan_context.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',
     'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
-    'src/text/text_atlas.cpp',
     'src/ui/ui_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
-    wallpaper_shader_targets,
     xdg_shell_code,
     layer_shell_header,
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep, freetype_dep, harfbuzz_dep, render_dep, dl_dep],
-  cpp_args: wallpaperd_cpp_args,
+                 png_dep, jpeg_dep, render_dep, gfx_vulkan_dep, dl_dep],
   install: true,
 )
 
@@ -122,14 +114,6 @@ ui_scene_tests = executable(
 )
 
 test('ui scene', ui_scene_tests)
-
-text_tests = executable(
-  'lattice-wallpaperd-text-tests',
-  ['tests/text_test.cpp', 'src/text/text_atlas.cpp'],
-  dependencies: [freetype_dep, harfbuzz_dep, render_dep],
-)
-
-test('text atlas', text_tests)
 
 example_plugin = shared_module(
   'lattice-example-plugin',

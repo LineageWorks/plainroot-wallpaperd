@@ -5,10 +5,11 @@
 This repository is the starting project for `lattice-wallpaperd`, a Wayland
 wallpaper and ambient-scene daemon for PraxionLinux and LatticeDesktop.
 
-The first implementation stays focused on wallpaperd. The platform-independent
-render command API is now provided by the sibling `lattice-render` project;
-audio, configuration, Wayland integration, and UI remain later extraction
-targets under the parent directory.
+The first implementation stays focused on wallpaperd. The render command API
+and Vulkan renderer are provided by the sibling `lattice-render` and
+`lattice-gfx-vulkan` shared libraries. Wallpaperd owns Wayland surface
+management and adapts those surfaces to the backend; audio, configuration,
+Wayland integration, and UI remain application-owned.
 
 ## Current priorities
 
@@ -22,8 +23,8 @@ targets under the parent directory.
 
 ## Current implementation state
 
-- The daemon is a single-process Wayland application using layer-shell,
-  Vulkan, PipeWire, Lua 5.4, and required Cava DSP support.
+- The daemon is a single-process Wayland application using layer-shell, the
+  shared Vulkan backend, PipeWire, Lua 5.4, and required Cava DSP support.
 - Wallpaper surfaces occupy the background layer. Plugin views own their
   layer-shell surfaces and are configured as part of the plugin lifecycle;
   views are not loaded as separate modules.
@@ -44,8 +45,10 @@ targets under the parent directory.
 
 ## Installation state
 
-Meson installs the executable, Vulkan SPIR-V shaders, the sound visualizer
-plugin, examples, developer documentation, and a generated user systemd unit.
+Meson installs the executable, the sound visualizer plugin, examples,
+developer documentation, and a generated user systemd unit. The shared
+`lattice-gfx-vulkan` library installs Vulkan SPIR-V shaders and must be
+installed before wallpaperd.
 The service runs in the foreground under systemd and reads
 `%h/.config/lattice-wallpaperd/config.lua`; it must run inside a graphical
 Wayland user session. Shader lookup is compiled against the configured Meson
@@ -83,6 +86,9 @@ runtime remains unchanged and the error is reported clearly.
 - Keep swapchain state per output.
 - Recreate swapchains safely after resize, scale, or presentation changes.
 - Keep Vulkan types out of configuration, scene, audio, and plugin interfaces.
+- Keep backend implementation and shaders in `lattice-gfx-vulkan`; wallpaperd
+  supplies surface-provider callbacks and scene resources through its public C
+  API.
 - Use typed render commands instead of overloaded generic parameter records.
 
 Initial scene primitives should include images, gradients, rectangles, rounded
@@ -122,7 +128,7 @@ repository:
 app/       daemon lifecycle and command line
 config/    Lua loading, schema, typed models, reload
 scene/     scene graph, layout, clipping, render commands
-graphics/  Vulkan context, resources, output rendering
+graphics/  wallpaperd adapter for the shared Vulkan renderer
 wayland/   display, registry, outputs, layer-shell
 audio/     PipeWire capture and frame distribution
 dsp/       Cava integration and post-processing

@@ -769,8 +769,6 @@ int run_renderer(bool continuous, bool debug, bool headless,
       renderer->shutdown();
       std::swap(config, replacement);
       images.swap(replacement_images);
-      replacement_renderer->update_configuration(config);
-      replacement_renderer->update_assets(images);
       renderer = std::move(replacement_renderer);
       plugin_runtime = std::move(replacement_plugins);
       debug_log(debug, "reloading configuration from %s", config_path.c_str());
