@@ -1,7 +1,7 @@
 # lattice-wallpaperd
 
 The first project in the LatticeDesktop project family. This repository will
-develop the wallpaper and ambient-scene daemon before shared libraries are
+develop the wallpaper and ambient-scene daemon and consume shared libraries
 extracted for later applications.
 
 ## Required development dependencies
@@ -17,13 +17,27 @@ extracted for later applications.
 - libjpeg development files
 - FreeType development files
 - Wayland protocols development files
+- `lattice-render` 0.1.0 or newer
 
 Cava is a required dependency, not an optional feature.
 
 ## Build
 
+Build and install the sibling `lattice-render` project first so Meson can find
+its pkg-config module and shared library:
+
 ```sh
-meson setup builddir
+meson setup ../lattice-render/builddir --prefix=/usr/local
+meson compile -C ../lattice-render/builddir
+meson install -C ../lattice-render/builddir
+```
+
+Then configure wallpaperd with the same prefix if it is not already in the
+system pkg-config search path:
+
+```sh
+meson setup builddir --pkg-config-path=/usr/local/lib/pkgconfig \
+  --prefix=/usr/local
 meson compile -C builddir
 meson test -C builddir --print-errorlogs
 ```

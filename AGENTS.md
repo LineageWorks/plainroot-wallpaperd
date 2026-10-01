@@ -5,9 +5,10 @@
 This repository is the starting project for `lattice-wallpaperd`, a Wayland
 wallpaper and ambient-scene daemon for PraxionLinux and LatticeDesktop.
 
-The first implementation must stay focused on wallpaperd. Shared libraries
-for rendering, audio, configuration, Wayland integration, and UI are planned
-for later extraction into sibling projects under the parent directory.
+The first implementation stays focused on wallpaperd. The platform-independent
+render command API is now provided by the sibling `lattice-render` project;
+audio, configuration, Wayland integration, and UI remain later extraction
+targets under the parent directory.
 
 ## Current priorities
 
@@ -16,8 +17,8 @@ for later extraction into sibling projects under the parent directory.
 3. Use a project-owned PipeWire capture path and required Cava DSP support.
 4. Keep configuration typed, validated, reloadable, and transaction-safe.
 5. Keep rendering, Wayland, audio, configuration, and plugin responsibilities
-   separated so they can later become shared libraries without redesigning the
-   application around them.
+   separated so remaining subsystems can become shared libraries without
+   redesigning the application around them.
 
 ## Current implementation state
 

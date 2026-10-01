@@ -61,11 +61,12 @@ skipped when no live Wayland/PipeWire session is available. Output hotplug,
 PipeWire reconnect, installed shader lookup, and systemd behavior require
 manual checks in the target desktop session; see `docs/runtime-testing.md`.
 
-## Next extraction boundary
+## Render library boundary
 
-Keep wallpaperd stable while shared libraries are extracted later. The first
-likely candidates are graphics/render commands, audio capture and DSP,
-configuration loading/validation, and Wayland output handling. Their public
-interfaces must remain free of private Vulkan objects, Wayland objects, and
-Lua state so they can serve panels, lock screens, settings, terminals, and
-other LatticeDesktop components.
+The platform-independent render command model and validation now live in the
+sibling `lattice-render` shared library. Its versioned C API owns emitted text
+and spectrum data and exposes no Vulkan or Wayland objects. Wallpaperd keeps a
+private C++ adapter for its existing scene, plugin, and renderer code; the
+Vulkan renderer remains application-owned. Future extraction candidates
+include audio capture and DSP, configuration loading/validation, and Wayland
+output handling, each with a similarly narrow public boundary.

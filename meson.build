@@ -30,6 +30,7 @@ png_dep = dependency('libpng', version: '>= 1.6')
 jpeg_dep = dependency('libjpeg', version: '>= 3.0')
 freetype_dep = dependency('freetype2', version: '>= 2.10')
 harfbuzz_dep = dependency('harfbuzz', version: '>= 2.6')
+render_dep = dependency('lattice-render', version: '>= 0.1.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -85,7 +86,7 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep, freetype_dep, harfbuzz_dep, dl_dep],
+                 png_dep, jpeg_dep, freetype_dep, harfbuzz_dep, render_dep, dl_dep],
   cpp_args: wallpaperd_cpp_args,
   install: true,
 )
@@ -118,6 +119,7 @@ ui_scene_tests = executable(
   'lattice-wallpaperd-ui-scene-tests',
   ['tests/ui_scene_test.cpp', 'src/ui/ui_scene.cpp',
    'src/layout/layout.cpp', 'src/render/render_commands.cpp'],
+  dependencies: [render_dep],
 )
 
 test('ui scene', ui_scene_tests)
@@ -126,7 +128,7 @@ text_tests = executable(
   'lattice-wallpaperd-text-tests',
   ['tests/text_test.cpp', 'src/text/text_atlas.cpp',
    'src/render/render_commands.cpp'],
-  dependencies: [freetype_dep, harfbuzz_dep],
+  dependencies: [freetype_dep, harfbuzz_dep, render_dep],
 )
 
 test('text atlas', text_tests)
@@ -172,7 +174,7 @@ plugin_loader_tests = executable(
   'lattice-wallpaperd-plugin-loader-tests',
   ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp',
    'src/render/render_commands.cpp'],
-  dependencies: [dl_dep],
+  dependencies: [dl_dep, render_dep],
 )
 
 test('plugin loader', plugin_loader_tests, args: [example_plugin.full_path()])

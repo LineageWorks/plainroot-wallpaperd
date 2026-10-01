@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include <lattice/render/render.h>
+
 namespace lattice::render {
 
 enum class CommandType : std::uint32_t {
