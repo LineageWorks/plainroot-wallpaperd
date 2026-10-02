@@ -548,7 +548,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
   };
   if (!load_images(config, &images)) return 1;
   auto renderer = std::make_unique<lattice::graphics::VulkanRenderer>(
-      surfaces, config, images, plugin_runtime->plugin_ids());
+      surfaces, config, images);
   if (!renderer->initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
@@ -672,7 +672,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
         for (const double value : snapshot.spectrum)
           input.audio_level = std::max(input.audio_level, value);
         const auto scene_frame = scene.update(input);
-        renderer->update_scene(scene_frame);
+        if (!renderer->update_scene(scene_frame, &error)) {
+          std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+          return 1;
+        }
         plugin_frame.timestamp_ns = snapshot.timestamp_ns;
         plugin_frame.audio_level = scene_frame.audio_level;
         plugin_frame.spectrum = snapshot.spectrum.data();
@@ -690,7 +693,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      error.c_str());
         return 1;
       }
-      renderer->update_plugin_commands(plugin_commands);
+      if (!renderer->update_commands(plugin_commands, &error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+        return 1;
+      }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer->render_frame(&error)) {
           std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
@@ -754,8 +760,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
       auto replacement_renderer =
           std::make_unique<lattice::graphics::VulkanRenderer>(
-              surfaces, replacement, replacement_images,
-              replacement_plugins->plugin_ids());
+              surfaces, replacement, replacement_images);
       if (!replacement_renderer->initialize(&reload_error)) {
         std::fprintf(stderr,
                      "lattice-wallpaperd: configuration reload failed: %s\n",

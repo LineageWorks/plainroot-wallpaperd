@@ -18,7 +18,7 @@ lattice_gfx_vulkan_settings_v1 convert_settings(
     const std::string* name, const config::WallpaperSettings& source) {
   lattice_gfx_vulkan_settings_v1 result{};
   result.struct_size = sizeof(result);
-  result.output_name = name != nullptr ? name->c_str() : nullptr;
+  result.target_name = name != nullptr ? name->c_str() : nullptr;
   std::copy(source.clear_color.begin(), source.clear_color.end(),
             result.clear_color);
   result.audio_reactive = source.audio_reactive ? 1U : 0U;
@@ -31,8 +31,7 @@ lattice_gfx_vulkan_settings_v1 convert_settings(
 VulkanRenderer::VulkanRenderer(
     wayland::WallpaperSurfaceManager& surfaces,
     const config::WallpaperConfig& config,
-    const std::map<std::uint32_t, assets::LoadedImage>& images,
-    const std::vector<std::string>& plugin_ids)
+    const std::map<std::uint32_t, assets::LoadedImage>& images)
     : surfaces_(surfaces),
       renderer_(nullptr, lattice_gfx_vulkan_renderer_destroy) {
   auto default_settings = convert_settings(nullptr, config.defaults);
@@ -53,8 +52,6 @@ VulkanRenderer::VulkanRenderer(
   }
   font_paths_.reserve(config.fonts.size());
   for (const auto& path : config.fonts) font_paths_.push_back(path.c_str());
-  plugin_ids_.reserve(plugin_ids.size());
-  for (const auto& id : plugin_ids) plugin_ids_.push_back(id.c_str());
   instance_extensions_ = {VK_KHR_SURFACE_EXTENSION_NAME,
                           VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME};
 
@@ -67,8 +64,6 @@ VulkanRenderer::VulkanRenderer(
   options.image_count = image_views_.size();
   options.font_paths = font_paths_.data();
   options.font_count = font_paths_.size();
-  options.plugin_ids = plugin_ids_.data();
-  options.plugin_count = plugin_ids_.size();
   options.instance_extensions = instance_extensions_.data();
   options.instance_extension_count = instance_extensions_.size();
 
@@ -100,17 +95,27 @@ bool VulkanRenderer::initialize(std::string* error) {
   return false;
 }
 
-void VulkanRenderer::update_scene(const scene::SceneFrame& frame) {
-  if (renderer_)
-    lattice_gfx_vulkan_renderer_set_audio_level(renderer_.get(),
-                                                 frame.audio_level);
+bool VulkanRenderer::update_scene(const scene::SceneFrame& frame,
+                                  std::string* error) {
+  if (!renderer_) return false;
+  std::array<char, 512> message{};
+  if (lattice_gfx_vulkan_renderer_set_audio_level(
+          renderer_.get(), frame.audio_level, message.data(), message.size()))
+    return true;
+  write_error(error, message.data());
+  return false;
 }
 
-void VulkanRenderer::update_plugin_commands(
-    const render::CommandList& commands) {
-  if (renderer_)
-    lattice_gfx_vulkan_renderer_set_commands(renderer_.get(),
-                                              commands.native_handle());
+bool VulkanRenderer::update_commands(
+    const render::CommandList& commands, std::string* error) {
+  if (!renderer_) return false;
+  std::array<char, 512> message{};
+  if (lattice_gfx_vulkan_renderer_set_commands(
+          renderer_.get(), commands.native_handle(), message.data(),
+          message.size()))
+    return true;
+  write_error(error, message.data());
+  return false;
 }
 
 bool VulkanRenderer::reconcile(std::string* error) {
@@ -142,9 +147,11 @@ bool VulkanRenderer::render_frame(std::string* error) {
   return false;
 }
 
-size_t VulkanRenderer::target_count(void* user_data) {
+int VulkanRenderer::target_count(void* user_data, size_t* count) {
+  if (user_data == nullptr || count == nullptr) return 0;
   const auto& surfaces = static_cast<VulkanRenderer*>(user_data)->surfaces_;
-  return surfaces.surfaces().size() + surfaces.plugin_surfaces().size();
+  *count = surfaces.surfaces().size() + surfaces.plugin_surfaces().size();
+  return 1;
 }
 
 int VulkanRenderer::get_target(void* user_data, size_t index,
@@ -158,10 +165,9 @@ int VulkanRenderer::get_target(void* user_data, size_t index,
     target->target_id = item->first;
     target->user_tag = nullptr;
     const auto output = surfaces.outputs().outputs().find(item->first);
-    target->output_name = output == surfaces.outputs().outputs().end()
+    target->target_name = output == surfaces.outputs().outputs().end()
                               ? ""
                               : output->second.name.c_str();
-    target->plugin_id = "";
     target->width = item->second.width;
     target->height = item->second.height;
     target->generation = item->second.generation;
@@ -183,14 +189,14 @@ int VulkanRenderer::get_target(void* user_data, size_t index,
   target->target_id = info.output_global_name;
   target->user_tag = info.handle;
   const auto output = surfaces.outputs().outputs().find(info.output_global_name);
-  target->output_name = output == surfaces.outputs().outputs().end()
+  target->target_name = output == surfaces.outputs().outputs().end()
                             ? ""
                             : output->second.name.c_str();
-  target->plugin_id = info.plugin_id.c_str();
   target->width = info.width;
   target->height = info.height;
   target->generation = surfaces.revision();
-  target->flags = static_cast<std::uint32_t>(LATTICE_GFX_VULKAN_TARGET_PLUGIN) |
+  target->flags = static_cast<std::uint32_t>(
+                      LATTICE_GFX_VULKAN_TARGET_TRANSPARENT) |
                   (info.configured
                        ? static_cast<std::uint32_t>(
                              LATTICE_GFX_VULKAN_TARGET_CONFIGURED)
@@ -208,7 +214,7 @@ int VulkanRenderer::create_surface(
   if (target == nullptr || surface == nullptr) return 0;
   auto& manager = static_cast<VulkanRenderer*>(user_data)->surfaces_;
   wl_surface* wayland_surface = nullptr;
-  if ((target->flags & LATTICE_GFX_VULKAN_TARGET_PLUGIN) != 0) {
+  if ((target->flags & LATTICE_GFX_VULKAN_TARGET_TRANSPARENT) != 0) {
     const auto plugin = manager.plugin_surfaces().find(target->user_tag);
     if (plugin != manager.plugin_surfaces().end())
       wayland_surface = plugin->second.surface;
