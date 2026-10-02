@@ -109,13 +109,64 @@ bool VulkanRenderer::update_scene(const scene::SceneFrame& frame,
 bool VulkanRenderer::update_commands(
     const render::CommandList& commands, std::string* error) {
   if (!renderer_) return false;
-  std::array<char, 512> message{};
-  if (lattice_gfx_vulkan_renderer_set_commands(
-          renderer_.get(), commands.native_handle(), message.data(),
-          message.size()))
-    return true;
-  write_error(error, message.data());
-  return false;
+  size_t count = 0;
+  if (!target_count(this, &count)) {
+    write_error(error, "unable to enumerate Vulkan render targets");
+    return false;
+  }
+
+  for (size_t index = 0; index < count; ++index) {
+    lattice_gfx_vulkan_target_v1 target{};
+    target.struct_size = sizeof(target);
+    if (!get_target(this, index, &target)) {
+      write_error(error, "unable to read Vulkan render target");
+      return false;
+    }
+
+    render::CommandList target_commands;
+    if (!target_commands.valid()) {
+      write_error(error, "unable to allocate target render commands");
+      return false;
+    }
+    for (size_t command_index = 0; command_index < commands.size();
+         ++command_index) {
+      render::Command command{};
+      if (!commands.get(command_index, &command)) {
+        write_error(error, "unable to read render command");
+        return false;
+      }
+
+      const bool matches_target =
+          command.user_tag != nullptr
+              ? command.user_tag == target.user_tag
+              : target.user_tag == nullptr &&
+                    (command.target_id == 0 ||
+                     command.target_id == target.target_id);
+      if (matches_target) {
+        command.target_id = target.target_id;
+        command.user_tag = target.user_tag;
+        if (!target_commands.emit(command)) {
+          write_error(error, "unable to copy render command for target");
+          return false;
+        }
+      }
+    }
+
+    lattice_gfx_vulkan_frame_v1 frame{};
+    frame.struct_size = sizeof(frame);
+    frame.target_id = target.target_id;
+    frame.target_generation = target.generation;
+    frame.user_tag = target.user_tag;
+    frame.scale = 1.0F;
+    frame.commands = target_commands.native_handle();
+    std::array<char, 512> message{};
+    if (!lattice_gfx_vulkan_renderer_submit_frame(
+            renderer_.get(), &frame, message.data(), message.size())) {
+      write_error(error, message.data());
+      return false;
+    }
+  }
+  return true;
 }
 
 bool VulkanRenderer::reconcile(std::string* error) {
