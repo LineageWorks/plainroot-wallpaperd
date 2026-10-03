@@ -856,13 +856,23 @@ int run_renderer(bool continuous, bool debug, bool headless,
             std::make_unique<lattice::graphics::VulkanRenderer>(
                 surfaces, replacement_config, replacement_images);
         std::string replacement_error;
+        // A Wayland surface can have only one active Vulkan FIFO/swapchain.
+        // Retire the current renderer before preparing its replacement.
+        renderer->shutdown();
         if (!replacement_renderer->initialize(&replacement_error)) {
+          std::string restore_error;
+          if (!renderer->initialize(&restore_error)) {
+            std::fprintf(stderr,
+                         "lattice-wallpaperd: unable to prepare wallpaper update: %s\n"
+                         "lattice-wallpaperd: unable to restore the active renderer: %s\n",
+                         replacement_error.c_str(), restore_error.c_str());
+            return 1;
+          }
           std::fprintf(stderr,
                        "lattice-wallpaperd: unable to prepare wallpaper update: %s\n",
                        replacement_error.c_str());
           continue;
         }
-        renderer->shutdown();
         std::swap(config, replacement_config);
         images.swap(replacement_images);
         renderer = std::move(replacement_renderer);
