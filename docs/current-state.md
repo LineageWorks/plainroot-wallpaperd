@@ -13,7 +13,8 @@ second module loaded after the plugin.
 
 The daemon currently supports:
 
-- Lua 5.4 configuration with validation and transactional reloads.
+- Constrained Lua 5.4 configuration through `lattice-config`, with typed
+  values and transactional candidate publication.
 - Per-output images or solid-color backgrounds.
 - Output add/remove reconciliation and compositor-driven lifecycle changes.
 - Plugin-owned text and rectangle views.
@@ -50,9 +51,9 @@ reads:
 %h/.config/lattice-wallpaperd/config.lua
 ```
 
-Shared desktop settings may later move into a common settings daemon. Until
-that extraction exists, Lua remains the application-facing configuration
-boundary and `dofile` may be used to share visualizer settings deliberately.
+Shared desktop settings belong in the settings daemon. Wallpaperd uses
+`lattice-config` for constrained Lua loading and typed values; `include(path)`
+shares application configuration deliberately.
 
 ## Verification status
 

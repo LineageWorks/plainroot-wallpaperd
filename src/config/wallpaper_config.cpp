@@ -1,324 +1,236 @@
 #include "wallpaper_config.hpp"
 
-extern "C" {
-#include <lauxlib.h>
-#include <lua.h>
-#include <lualib.h>
-}
+#include <lattice/config/config.hpp>
 
 #include <cmath>
 #include <filesystem>
+#include <sstream>
 
 namespace lattice::config {
-
 namespace {
 
-bool read_color_component(lua_State* lua, const char* name, float* value,
-                          std::string* error) {
-  lua_getfield(lua, -1, name);
-  if (lua_isnil(lua, -1)) {
-    lua_pop(lua, 1);
-    return true;
-  }
-  if (!lua_isnumber(lua, -1)) {
-    if (error != nullptr) *error = std::string("background.") + name +
-                                    " must be a number";
-    lua_pop(lua, 1);
+using lattice::config::ValueView;
+
+bool is_table(ValueView value) {
+  return value.type() == LATTICE_CONFIG_VALUE_OBJECT ||
+         value.type() == LATTICE_CONFIG_VALUE_EMPTY_TABLE;
+}
+
+bool read_number(ValueView table, std::string_view name, double minimum,
+                 double maximum, double *output, std::string_view context,
+                 std::string *error) {
+  const auto value = table.get(name);
+  if (!value.valid()) return true;
+  double number = 0.0;
+  if (!value.number(&number) || !std::isfinite(number) || number < minimum ||
+      number > maximum) {
+    if (error != nullptr) {
+      *error = std::string(context) + "." + std::string(name) +
+               " must be a finite number between " + std::to_string(minimum) +
+               " and " + std::to_string(maximum);
+    }
     return false;
   }
-  const double number = lua_tonumber(lua, -1);
-  lua_pop(lua, 1);
-  if (!std::isfinite(number) || number < 0.0 || number > 1.0) {
-    if (error != nullptr) *error = std::string("background.") + name +
-                                    " must be finite and between 0 and 1";
-    return false;
-  }
-  *value = static_cast<float>(number);
+  *output = number;
   return true;
 }
 
-bool read_settings(lua_State* lua, int table_index,
-                   WallpaperSettings* settings, const std::string& context,
-                   const std::string& config_path, std::string* error) {
-  table_index = lua_absindex(lua, table_index);
-  lua_getfield(lua, table_index, "background");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_istable(lua, -1)) {
+bool read_settings(ValueView value, WallpaperSettings *settings,
+                   const std::string &context, const Document &document,
+                   std::string *error) {
+  if (!is_table(value)) {
+    if (error != nullptr) *error = context + " must be a table";
+    return false;
+  }
+  const auto background = value.get("background");
+  if (background.valid()) {
+    if (!is_table(background)) {
       if (error != nullptr) *error = context + ".background must be a table";
-      lua_pop(lua, 1);
       return false;
     }
-    const bool valid =
-        read_color_component(lua, "r", &settings->clear_color[0], error) &&
-        read_color_component(lua, "g", &settings->clear_color[1], error) &&
-        read_color_component(lua, "b", &settings->clear_color[2], error) &&
-        read_color_component(lua, "a", &settings->clear_color[3], error);
-    if (!valid) {
-      lua_pop(lua, 1);
-      return false;
+    constexpr std::array<std::string_view, 4> components{"r", "g", "b", "a"};
+    for (size_t i = 0; i < components.size(); ++i) {
+      double component = settings->clear_color[i];
+      if (!read_number(background, components[i], 0.0, 1.0, &component,
+                       context + ".background", error)) return false;
+      settings->clear_color[i] = static_cast<float>(component);
     }
   }
-  lua_pop(lua, 1);
 
-  lua_getfield(lua, table_index, "audio_reactive");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_isboolean(lua, -1)) {
-      if (error != nullptr)
-        *error = context + ".audio_reactive must be a boolean";
-      lua_pop(lua, 1);
-      return false;
-    }
-    settings->audio_reactive = lua_toboolean(lua, -1) != 0;
+  const auto reactive = value.get("audio_reactive");
+  if (reactive.valid() && !reactive.boolean(&settings->audio_reactive)) {
+    if (error != nullptr) *error = context + ".audio_reactive must be a boolean";
+    return false;
   }
-  lua_pop(lua, 1);
+  double gain = settings->audio_gain;
+  if (!read_number(value, "audio_gain", 0.0, 10.0, &gain, context, error)) return false;
+  settings->audio_gain = static_cast<float>(gain);
 
-  lua_getfield(lua, table_index, "audio_gain");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_isnumber(lua, -1)) {
-      if (error != nullptr) *error = context + ".audio_gain must be a number";
-      lua_pop(lua, 1);
-      return false;
-    }
-    const double gain = lua_tonumber(lua, -1);
-    if (!std::isfinite(gain) || gain < 0.0 || gain > 10.0) {
-      if (error != nullptr)
-        *error = context + ".audio_gain must be finite and between 0 and 10";
-      lua_pop(lua, 1);
-      return false;
-    }
-    settings->audio_gain = static_cast<float>(gain);
-  }
-  lua_pop(lua, 1);
-
-  lua_getfield(lua, table_index, "image");
-  if (!lua_isnil(lua, -1)) {
-    if (lua_isboolean(lua, -1)) {
-      if (lua_toboolean(lua, -1) != 0) {
-        if (error != nullptr)
-          *error = context + ".image must be a string or false";
-        lua_pop(lua, 1);
+  const auto image = value.get("image");
+  if (image.valid()) {
+    if (image.type() == LATTICE_CONFIG_VALUE_BOOLEAN) {
+      bool enabled = true;
+      image.boolean(&enabled);
+      if (enabled) {
+        if (error != nullptr) *error = context + ".image must be a path string or false";
         return false;
       }
       settings->image_path.clear();
       settings->image_enabled = false;
-      lua_pop(lua, 1);
-      return true;
-    }
-    if (!lua_isstring(lua, -1)) {
-      if (error != nullptr) *error = context + ".image must be a string";
-      lua_pop(lua, 1);
+    } else if (image.type() == LATTICE_CONFIG_VALUE_STRING) {
+      const std::string path(image.string());
+      if (path.empty()) {
+        if (error != nullptr) *error = context + ".image must not be empty";
+        return false;
+      }
+      settings->image_path = resolve_path(document, path);
+      settings->image_enabled = true;
+    } else {
+      if (error != nullptr) *error = context + ".image must be a path string or false";
       return false;
     }
-    const char* image_path = lua_tostring(lua, -1);
-    if (image_path == nullptr || image_path[0] == '\0') {
-      if (error != nullptr) *error = context + ".image must not be empty";
-      lua_pop(lua, 1);
-      return false;
-    }
-    std::filesystem::path resolved(image_path);
-    if (resolved.is_relative())
-      resolved = std::filesystem::path(config_path).parent_path() / resolved;
-    settings->image_path = std::filesystem::weakly_canonical(resolved).string();
-    settings->image_enabled = true;
   }
-  lua_pop(lua, 1);
+  return true;
+}
+
+bool read_path_array(ValueView value, const char *name, const Document &document,
+                     std::vector<std::string> *paths, std::string *error) {
+  value = value.get(name);
+  if (!value.valid()) return true;
+  if (value.type() != LATTICE_CONFIG_VALUE_ARRAY && !is_table(value)) {
+    if (error != nullptr) *error = std::string(name) + " must be an array of paths";
+    return false;
+  }
+  for (size_t i = 0; i < value.size(); ++i) {
+    const auto item = value.at(i);
+    if (item.type() != LATTICE_CONFIG_VALUE_STRING || item.string().empty()) {
+      if (error != nullptr) *error = std::string(name) + " must contain non-empty path strings";
+      return false;
+    }
+    paths->push_back(resolve_path(document, item.string()));
+  }
+  return true;
+}
+
+bool scalar_string(ValueView value, std::string *output) {
+  if (value.type() == LATTICE_CONFIG_VALUE_STRING) {
+    *output = value.string();
+    return true;
+  }
+  if (value.type() == LATTICE_CONFIG_VALUE_BOOLEAN) {
+    bool boolean = false;
+    value.boolean(&boolean);
+    *output = boolean ? "true" : "false";
+    return true;
+  }
+  double number = 0.0;
+  if (value.number(&number) && std::isfinite(number)) {
+    std::ostringstream stream;
+    stream << number;
+    *output = stream.str();
+    return true;
+  }
+  return false;
+}
+
+bool read_plugins(ValueView root, const Document &document,
+                  std::vector<PluginSpec> *plugins, std::string *error) {
+  const auto list = root.get("plugins");
+  if (!list.valid()) return true;
+  if (list.type() != LATTICE_CONFIG_VALUE_ARRAY && !is_table(list)) {
+    if (error != nullptr) *error = "plugins must be an array of paths or plugin tables";
+    return false;
+  }
+  for (size_t i = 0; i < list.size(); ++i) {
+    const auto item = list.at(i);
+    PluginSpec plugin;
+    if (item.type() == LATTICE_CONFIG_VALUE_STRING) {
+      plugin.path = item.string();
+    } else if (is_table(item)) {
+      const auto path = item.get("path");
+      if (path.type() != LATTICE_CONFIG_VALUE_STRING) {
+        if (error != nullptr) *error = "plugins[" + std::to_string(i + 1) + "].path must be a string";
+        return false;
+      }
+      plugin.path = path.string();
+      const auto settings = item.get("settings");
+      if (settings.valid()) {
+        if (!is_table(settings)) {
+          if (error != nullptr) *error = "plugins[" + std::to_string(i + 1) + "].settings must be a table";
+          return false;
+        }
+        for (size_t n = 0; n < settings.size(); ++n) {
+          const std::string key(settings.key_at(n));
+          std::string value_text;
+          if (!scalar_string(settings.member_at(n), &value_text)) {
+            if (error != nullptr) *error = "plugin settings must contain scalar values";
+            return false;
+          }
+          plugin.settings.emplace(key, std::move(value_text));
+        }
+      }
+    } else {
+      if (error != nullptr) *error = "plugins must contain paths or plugin tables";
+      return false;
+    }
+    if (plugin.path.empty()) {
+      if (error != nullptr) *error = "plugin path must not be empty";
+      return false;
+    }
+    plugin.path = resolve_path(document, plugin.path);
+    plugins->push_back(std::move(plugin));
+  }
   return true;
 }
 
 }  // namespace
 
-const WallpaperSettings& WallpaperConfig::for_output(
-    const std::string& name) const {
+const WallpaperSettings &WallpaperConfig::for_output(const std::string &name) const {
   const auto it = outputs.find(name);
   return it == outputs.end() ? defaults : it->second;
 }
 
-bool WallpaperConfigLoader::load_file(const std::string& path,
-                                       WallpaperConfig* config,
-                                       std::string* error) {
+bool WallpaperConfigLoader::load_file(const std::string &path,
+                                      WallpaperConfig *config,
+                                      std::string *error) {
   if (config == nullptr) {
     if (error != nullptr) *error = "configuration output is null";
     return false;
   }
-  WallpaperConfig* destination = config;
-  WallpaperConfig candidate;
-  config = &candidate;
-  config->fonts.clear();
-  lua_State* lua = luaL_newstate();
-  if (lua == nullptr) {
-    if (error != nullptr) *error = "unable to create Lua state";
-    return false;
-  }
-  luaL_openlibs(lua);
-
-  if (luaL_loadfile(lua, path.c_str()) != LUA_OK ||
-      lua_pcall(lua, 0, 1, 0) != LUA_OK) {
-    if (error != nullptr) {
-      const char* message = lua_tostring(lua, -1);
-      *error = message != nullptr ? message : "Lua configuration failed";
-    }
-    lua_close(lua);
-    return false;
-  }
-  if (!lua_istable(lua, -1)) {
+  Document document;
+  if (!Document::load_lua(path, &document, error)) return false;
+  const auto root = document.root();
+  if (!is_table(root)) {
     if (error != nullptr) *error = "configuration must return a table";
-    lua_close(lua);
     return false;
   }
 
-  const int root = lua_absindex(lua, -1);
-  lua_getfield(lua, root, "fonts");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_istable(lua, -1)) {
-      if (error != nullptr) *error = "fonts must be an array of paths";
-      lua_close(lua);
-      return false;
-    }
-    const int fonts_table = lua_absindex(lua, -1);
-    const std::size_t font_count = lua_rawlen(lua, fonts_table);
-    for (std::size_t index = 1; index <= font_count; ++index) {
-      lua_rawgeti(lua, fonts_table, static_cast<lua_Integer>(index));
-      if (!lua_isstring(lua, -1)) {
-        if (error != nullptr) *error = "fonts must contain path strings";
-        lua_close(lua);
-        return false;
-      }
-      const char* font_path = lua_tostring(lua, -1);
-      if (font_path == nullptr || font_path[0] == '\0') {
-        if (error != nullptr) *error = "font paths must not be empty";
-        lua_close(lua);
-        return false;
-      }
-      std::filesystem::path resolved(font_path);
-      if (resolved.is_relative())
-        resolved = std::filesystem::path(path).parent_path() / resolved;
-      config->fonts.push_back(std::filesystem::weakly_canonical(resolved).string());
-      lua_pop(lua, 1);
-    }
-  }
-  lua_pop(lua, 1);
-  lua_getfield(lua, root, "default");
-  if (lua_isnil(lua, -1)) {
-    lua_pop(lua, 1);
-    if (!read_settings(lua, root, &config->defaults, "default", path, error)) {
-      lua_close(lua);
-      return false;
-    }
-  } else {
-    if (!lua_istable(lua, -1)) {
-      if (error != nullptr) *error = "default must be a table";
-      lua_close(lua);
-      return false;
-    }
-    if (!read_settings(lua, -1, &config->defaults, "default", path, error)) {
-      lua_close(lua);
-      return false;
-    }
-    lua_pop(lua, 1);
+  WallpaperConfig candidate;
+  if (!read_path_array(root, "fonts", document, &candidate.fonts, error) ||
+      !read_plugins(root, document, &candidate.plugins, error)) return false;
+  const auto defaults = root.get("default");
+  if (defaults.valid()) {
+    if (!read_settings(defaults, &candidate.defaults, "default", document, error)) return false;
+  } else if (!read_settings(root, &candidate.defaults, "default", document, error)) {
+    return false;
   }
 
-  lua_getfield(lua, root, "outputs");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_istable(lua, -1)) {
-      if (error != nullptr) *error = "outputs must be a table";
-      lua_close(lua);
+  const auto outputs = root.get("outputs");
+  if (outputs.valid()) {
+    if (!is_table(outputs)) {
+      if (error != nullptr) *error = "outputs must map connector names to tables";
       return false;
     }
-    const int outputs_table = lua_absindex(lua, -1);
-    lua_pushnil(lua);
-    while (lua_next(lua, outputs_table) != 0) {
-      if (!lua_isstring(lua, -2) || !lua_istable(lua, -1)) {
-        if (error != nullptr)
-          *error = "outputs must map connector names to tables";
-        lua_close(lua);
-        return false;
-      }
-      const std::string name = lua_tostring(lua, -2);
-      WallpaperSettings settings = config->defaults;
-      if (!read_settings(lua, -1, &settings, "outputs." + name, path, error)) {
-        lua_close(lua);
-        return false;
-      }
-      config->outputs[name] = std::move(settings);
-      lua_pop(lua, 1);
+    for (size_t i = 0; i < outputs.size(); ++i) {
+      const std::string name(outputs.key_at(i));
+      WallpaperSettings settings = candidate.defaults;
+      if (!read_settings(outputs.member_at(i), &settings,
+                         "outputs[" + name + "]", document, error)) return false;
+      candidate.outputs.emplace(name, std::move(settings));
     }
   }
-  lua_pop(lua, 1);
-
-  config->plugins.clear();
-  lua_getfield(lua, root, "plugins");
-  if (!lua_isnil(lua, -1)) {
-    if (!lua_istable(lua, -1)) {
-      if (error != nullptr) *error = "plugins must be an array of paths";
-      lua_close(lua);
-      return false;
-    }
-    const int plugins_table = lua_absindex(lua, -1);
-    const std::size_t plugin_count = lua_rawlen(lua, plugins_table);
-    for (std::size_t index = 1; index <= plugin_count; ++index) {
-      lua_rawgeti(lua, plugins_table, static_cast<lua_Integer>(index));
-      PluginSpec plugin;
-      if (lua_isstring(lua, -1)) {
-        plugin.path = lua_tostring(lua, -1);
-      } else if (lua_istable(lua, -1)) {
-        const int plugin_table = lua_absindex(lua, -1);
-        lua_getfield(lua, plugin_table, "path");
-        if (!lua_isstring(lua, -1)) {
-          if (error != nullptr) *error = "plugin.path must be a string";
-          lua_close(lua);
-          return false;
-        }
-        plugin.path = lua_tostring(lua, -1);
-        lua_pop(lua, 1);
-        lua_getfield(lua, plugin_table, "settings");
-        if (!lua_isnil(lua, -1)) {
-          if (!lua_istable(lua, -1)) {
-            if (error != nullptr) *error = "plugin.settings must be a table";
-            lua_close(lua);
-            return false;
-          }
-          const int settings_table = lua_absindex(lua, -1);
-          lua_pushnil(lua);
-          while (lua_next(lua, settings_table) != 0) {
-            if (!lua_isstring(lua, -2) ||
-                (!lua_isstring(lua, -1) && !lua_isnumber(lua, -1) &&
-                 !lua_isboolean(lua, -1))) {
-              if (error != nullptr)
-                *error = "plugin.settings must contain scalar key/value pairs";
-              lua_close(lua);
-              return false;
-            }
-            const std::string key = lua_tostring(lua, -2);
-            const std::string value = lua_isboolean(lua, -1)
-                                          ? (lua_toboolean(lua, -1) ? "true" : "false")
-                                          : lua_tostring(lua, -1);
-            plugin.settings.emplace(key, value);
-            lua_pop(lua, 1);
-          }
-        }
-        lua_pop(lua, 1);
-      } else {
-        if (error != nullptr)
-          *error = "plugins must contain paths or plugin tables";
-        lua_close(lua);
-        return false;
-      }
-      if (plugin.path.empty()) {
-        if (error != nullptr) *error = "plugin path must not be empty";
-        lua_close(lua);
-        return false;
-      }
-      std::filesystem::path resolved(plugin.path);
-      if (resolved.is_relative())
-        resolved = std::filesystem::path(path).parent_path() / resolved;
-      plugin.path = std::filesystem::weakly_canonical(resolved).string();
-      config->plugins.push_back(std::move(plugin));
-      lua_pop(lua, 1);
-    }
-  }
-  lua_pop(lua, 1);
-  lua_close(lua);
-  *destination = std::move(candidate);
+  *config = std::move(candidate);
+  if (error != nullptr) error->clear();
   return true;
 }
 

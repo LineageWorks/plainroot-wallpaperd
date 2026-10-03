@@ -21,11 +21,7 @@ cava_dep = dependency(
   version: '>= 0.10.6',
   not_found_message: 'Cava development files are required for lattice-wallpaperd',
 )
-lua_dep = dependency(
-  'lua',
-  version: '>= 5.4',
-  not_found_message: 'Lua 5.4 development files are required for lattice-wallpaperd',
-)
+config_dep = dependency('lattice-config', version: '>= 0.1.0')
 image_dep = dependency('lattice-image', version: '>= 0.1.0')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
@@ -75,7 +71,7 @@ wallpaperd = executable(
     layer_shell_header,
     layer_shell_code,
   ],
-  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
+  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, config_dep,
                  image_dep, render_dep, gfx_vulkan_dep, dl_dep],
   install: true,
 )
@@ -85,7 +81,7 @@ test('dependency smoke test', wallpaperd, args: ['--check-dependencies'])
 config_tests = executable(
   'lattice-wallpaperd-config-tests',
   ['tests/config_test.cpp', 'src/config/wallpaper_config.cpp'],
-  dependencies: [lua_dep],
+  dependencies: [config_dep],
 )
 
 test('configuration parsing', config_tests)

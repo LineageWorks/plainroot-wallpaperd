@@ -36,9 +36,10 @@ Wayland integration, and UI remain application-owned.
 - The visualizer aggregates complete frequency bands into bars, supports
   configurable geometry and colors, restores the amplitude-based gradient, and
   renders on the background layer by default.
-- Configuration can inherit visualizer settings from a separate Lua file using
-  `dofile`; persistent desktop settings should eventually move to the shared
-  settings daemon rather than remain duplicated in application files.
+- Configuration is loaded through `lattice-config`, with constrained Lua 5.4
+  execution and typed values; use `include` for shared Lua configuration.
+  Persistent desktop settings belong in the shared settings daemon rather than
+  duplicated application files.
 - Output add/remove and PipeWire reconnect paths are implemented and emit
   debug diagnostics when enabled. Runtime integration still requires a live
   Wayland compositor and is skipped in headless test environments.
@@ -106,11 +107,11 @@ underruns, PipeWire reconnects, sample-rate changes, and analyzer reset.
 
 ### Configuration
 
-The first wallpaperd configuration implementation may contain its own Lua
-loader, but it must use typed models, explicit validation, useful source
-locations, and transactional reloads. Avoid ad-hoc serialized intermediary
-formats. The design must leave a clean extraction boundary for a future shared
-configuration library.
+Use `lattice-config` for constrained Lua 5.4 loading, typed values, includes,
+and schema validation. Convert its generic value tree into wallpaperd-owned
+runtime models, then publish complete candidates transactionally. Keep
+application schemas in wallpaperd. Persistent desktop-wide preferences belong
+to the settings daemon.
 
 ### Plugins
 
