@@ -17,6 +17,7 @@ extracted for later applications.
 - Wayland protocols development files
 - `lattice-render` 0.1.0 or newer
 - `lattice-image` 0.1.0 or newer
+- `lattice-settings-client` 0.1.0 or newer
 
 Cava is a required dependency, not an optional feature.
 
@@ -32,6 +33,9 @@ meson install -C ../lattice-render/builddir
 meson setup ../lattice-image/builddir --prefix=/usr/local
 meson compile -C ../lattice-image/builddir
 meson install -C ../lattice-image/builddir
+meson setup ../lattice-settings-client/builddir --prefix=/usr/local
+meson compile -C ../lattice-settings-client/builddir
+meson install -C ../lattice-settings-client/builddir
 ```
 
 Then configure wallpaperd with the same prefix if it is not already in the
@@ -46,8 +50,8 @@ meson test -C builddir --print-errorlogs
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
 unit with the configured Meson prefix. Install `lattice-render`,
-`lattice-image`, and `lattice-gfx-vulkan` with that prefix first; the shared
-Vulkan library owns shader installation:
+`lattice-image`, `lattice-settings-client`, and `lattice-gfx-vulkan` with that
+prefix first; the shared Vulkan library owns shader installation:
 
 ```sh
 meson install -C builddir
@@ -74,6 +78,13 @@ replace `/usr/share` with that prefix's share directory.
 The executable provides dependency checking, output discovery, background
 layer-shell surfaces, Vulkan presentation, Lua configuration, plugin-owned
 views, PipeWire capture, and Cava spectrum data.
+
+When `lattice-settingsd` is available, wallpaperd reads per-output wallpaper
+assignments by stable Wayland output name and watches for changes while
+running. A settingsd assignment overrides that output's Lua image; clearing
+the assignment returns it to the Lua per-output/default configuration. If the
+settings service is unavailable, wallpaperd runs from Lua configuration
+alone.
 
 When a Wayland session is available, output discovery can be inspected with:
 

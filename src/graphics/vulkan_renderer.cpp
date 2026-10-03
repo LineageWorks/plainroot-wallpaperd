@@ -35,8 +35,12 @@ VulkanRenderer::VulkanRenderer(
     : surfaces_(surfaces),
       renderer_(nullptr, lattice_gfx_vulkan_renderer_destroy) {
   auto default_settings = convert_settings(nullptr, config.defaults);
-  settings_.reserve(config.outputs.size());
-  for (const auto& [name, setting] : config.outputs)
+  std::map<std::string, lattice::config::WallpaperSettings> outputs =
+      config.outputs;
+  for (const auto& [name, setting] : config.runtime_output_overrides)
+    outputs[name] = setting;
+  settings_.reserve(outputs.size());
+  for (const auto& [name, setting] : outputs)
     settings_.push_back(convert_settings(&name, setting));
 
   image_views_.reserve(images.size());

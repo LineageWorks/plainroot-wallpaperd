@@ -23,6 +23,7 @@ struct PluginSpec {
 struct WallpaperConfig {
   WallpaperSettings defaults;
   std::map<std::string, WallpaperSettings> outputs;
+  std::map<std::string, WallpaperSettings> runtime_output_overrides;
   std::vector<PluginSpec> plugins;
   std::vector<std::string> fonts;
 

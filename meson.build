@@ -25,6 +25,7 @@ config_dep = dependency('lattice-config', version: '>= 0.1.0')
 image_dep = dependency('lattice-image', version: '>= 0.1.0')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
+settings_client_dep = dependency('lattice-settings-client', version: '>= 0.1.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -72,7 +73,8 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, config_dep,
-                 image_dep, render_dep, gfx_vulkan_dep, dl_dep],
+                 image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
+                 dl_dep],
   install: true,
 )
 

@@ -186,6 +186,8 @@ bool read_plugins(ValueView root, const Document &document,
 }  // namespace
 
 const WallpaperSettings &WallpaperConfig::for_output(const std::string &name) const {
+  const auto runtime = runtime_output_overrides.find(name);
+  if (runtime != runtime_output_overrides.end()) return runtime->second;
   const auto it = outputs.find(name);
   return it == outputs.end() ? defaults : it->second;
 }

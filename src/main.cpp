@@ -13,6 +13,7 @@
 #include "plugins/plugin_loader.hpp"
 
 #include <lattice/render/render.h>
+#include <lattice/settings/client.h>
 #include "dsp/cava_analyzer.hpp"
 
 extern "C" {
@@ -36,6 +37,7 @@ extern "C" {
 #include <set>
 #include <sstream>
 #include <thread>
+#include <vector>
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -82,6 +84,26 @@ bool wait_for_wayland_events(wl_display* display, std::string* error) {
     return false;
   }
   return true;
+}
+
+struct WallpaperSettingUpdate {
+  std::string output_name;
+  std::string wallpaper_path;
+};
+
+struct WallpaperSettingQueue {
+  std::vector<WallpaperSettingUpdate> updates;
+};
+
+void wallpaper_setting_changed(void* user_data, const char* output_name,
+                               const char* wallpaper_path) {
+  auto* queue = static_cast<WallpaperSettingQueue*>(user_data);
+  if (queue == nullptr || output_name == nullptr || wallpaper_path == nullptr)
+    return;
+  try {
+    queue->updates.push_back({output_name, wallpaper_path});
+  } catch (...) {
+  }
 }
 
 bool has_argument(int argc, char** argv, const char* wanted);
@@ -304,6 +326,10 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
     (void)name;
     if (!settings.image_path.empty()) paths.insert(settings.image_path);
   }
+  for (const auto& [name, settings] : config.runtime_output_overrides) {
+    (void)name;
+    if (!settings.image_path.empty()) paths.insert(settings.image_path);
+  }
   for (const auto& path : paths) {
     lattice::image::Image image;
     std::string image_error;
@@ -474,6 +500,59 @@ int run_renderer(bool continuous, bool debug, bool headless,
   if (!outputs.initialize(&error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
     return 1;
+  }
+  std::array<char, 512> settings_error{};
+  using SettingsClientPtr = std::unique_ptr<
+      lattice_settings_client,
+      decltype(&lattice_settings_client_destroy)>;
+  SettingsClientPtr settings_client(
+      lattice_settings_client_create_v1(settings_error.data(),
+                                        settings_error.size()),
+      lattice_settings_client_destroy);
+  WallpaperSettingQueue setting_updates;
+  bool settings_available = settings_client != nullptr;
+  if (!settings_available) {
+    std::fprintf(stderr,
+                 "lattice-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
+                 settings_error.data());
+  } else {
+    (void)lattice_settings_client_subscribe_wallpaper_changes_v1(
+        settings_client.get(), wallpaper_setting_changed, &setting_updates);
+    for (const auto& [global_name, output] : outputs.outputs()) {
+      (void)global_name;
+      if (output.name.empty()) continue;
+      std::array<char, 4096> wallpaper_path{};
+      settings_error.fill('\0');
+      const auto result =
+          lattice_settings_client_get_wallpaper_for_output_v1(
+              settings_client.get(), output.name.c_str(), wallpaper_path.data(),
+              wallpaper_path.size(), settings_error.data(),
+              settings_error.size());
+      if (result != LATTICE_SETTINGS_RESULT_OK) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
+                     settings_error.data());
+        settings_available = false;
+        break;
+      }
+      if (wallpaper_path[0] == '\0') continue;
+      auto runtime_settings = config.for_output(output.name);
+      runtime_settings.image_path = wallpaper_path.data();
+      runtime_settings.image_enabled = true;
+      lattice::image::Image image_check;
+      std::string image_error;
+      if (!lattice::image::Image::load_file(runtime_settings.image_path,
+                                            &image_check, &image_error)) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
+                     output.name.c_str(), image_error.c_str());
+        continue;
+      }
+      config.runtime_output_overrides[output.name] =
+          std::move(runtime_settings);
+      debug_log(debug, "appearance wallpaper for %s: %s",
+                output.name.c_str(), wallpaper_path.data());
+    }
   }
   lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
   surfaces.set_debug(debug);
@@ -727,14 +806,83 @@ int run_renderer(bool continuous, bool debug, bool headless,
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
+    if (settings_available)
+      lattice_settings_client_dispatch_v1(settings_client.get());
     if (stop_requested != 0) break;
+    if (!setting_updates.updates.empty()) {
+      auto updates = std::move(setting_updates.updates);
+      setting_updates.updates.clear();
+      for (const auto& update : updates) {
+        lattice::config::WallpaperConfig replacement_config = config;
+        if (update.wallpaper_path.empty()) {
+          replacement_config.runtime_output_overrides.erase(
+              update.output_name);
+        } else {
+          auto runtime_settings = replacement_config.for_output(
+              update.output_name);
+          runtime_settings.image_path = update.wallpaper_path;
+          runtime_settings.image_enabled = true;
+          lattice::image::Image image_check;
+          std::string image_error;
+          if (!lattice::image::Image::load_file(update.wallpaper_path,
+                                                &image_check,
+                                                &image_error)) {
+            std::fprintf(stderr,
+                         "lattice-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
+                         update.output_name.c_str(), image_error.c_str());
+            continue;
+          }
+          replacement_config.runtime_output_overrides[update.output_name] =
+              std::move(runtime_settings);
+        }
+        const auto output = std::find_if(
+            outputs.outputs().begin(), outputs.outputs().end(),
+            [&update](const auto& entry) {
+              return entry.second.name == update.output_name;
+            });
+        if (output == outputs.outputs().end()) {
+          config.runtime_output_overrides =
+              std::move(replacement_config.runtime_output_overrides);
+          continue;
+        }
+        std::map<std::uint32_t, lattice::image::Image> replacement_images;
+        if (!load_images(replacement_config, &replacement_images)) {
+          std::fprintf(stderr,
+                       "lattice-wallpaperd: could not load wallpaper update for %s\n",
+                       update.output_name.c_str());
+          continue;
+        }
+        auto replacement_renderer =
+            std::make_unique<lattice::graphics::VulkanRenderer>(
+                surfaces, replacement_config, replacement_images);
+        std::string replacement_error;
+        if (!replacement_renderer->initialize(&replacement_error)) {
+          std::fprintf(stderr,
+                       "lattice-wallpaperd: unable to prepare wallpaper update: %s\n",
+                       replacement_error.c_str());
+          continue;
+        }
+        renderer->shutdown();
+        std::swap(config, replacement_config);
+        images.swap(replacement_images);
+        renderer = std::move(replacement_renderer);
+        debug_log(debug, "applied appearance wallpaper update to %s",
+                  update.output_name.c_str());
+      }
+      continue;
+    }
     if (reload_requested != 0) {
       reload_requested = 0;
       lattice::config::WallpaperConfig replacement;
       std::string reload_error;
       if (!lattice::config::WallpaperConfigLoader::load_file(
-              config_path, &replacement, &reload_error) ||
-          !validate_config_images(replacement, &reload_error)) {
+              config_path, &replacement, &reload_error)) {
+        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
+      replacement.runtime_output_overrides = config.runtime_output_overrides;
+      if (!validate_config_images(replacement, &reload_error)) {
         std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
                      reload_error.c_str());
         continue;
