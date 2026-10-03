@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../assets/image.hpp"
+#include <lattice/image/image.hpp>
 #include "../config/wallpaper_config.hpp"
 #include "../scene/scene.hpp"
 #include "../wayland/wallpaper_surfaces.hpp"
@@ -19,7 +19,7 @@ class VulkanRenderer final {
  public:
   VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
                  const config::WallpaperConfig& config,
-                 const std::map<std::uint32_t, assets::LoadedImage>& images);
+                 const std::map<std::uint32_t, image::Image>& images);
   VulkanRenderer(const VulkanRenderer&) = delete;
   VulkanRenderer& operator=(const VulkanRenderer&) = delete;
   ~VulkanRenderer();

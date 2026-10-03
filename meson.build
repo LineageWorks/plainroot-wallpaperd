@@ -26,8 +26,7 @@ lua_dep = dependency(
   version: '>= 5.4',
   not_found_message: 'Lua 5.4 development files are required for lattice-wallpaperd',
 )
-png_dep = dependency('libpng', version: '>= 1.6')
-jpeg_dep = dependency('libjpeg', version: '>= 3.0')
+image_dep = dependency('lattice-image', version: '>= 0.1.0')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
 
@@ -61,7 +60,6 @@ wallpaperd = executable(
   'lattice-wallpaperd',
   [
     'src/main.cpp',
-    'src/assets/image.cpp',
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
     'src/dsp/cava_analyzer.cpp',
@@ -78,7 +76,7 @@ wallpaperd = executable(
     layer_shell_code,
   ],
   dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, lua_dep,
-                 png_dep, jpeg_dep, render_dep, gfx_vulkan_dep, dl_dep],
+                 image_dep, render_dep, gfx_vulkan_dep, dl_dep],
   install: true,
 )
 

@@ -13,23 +13,25 @@ extracted for later applications.
 - Vulkan development files
 - PipeWire 0.3 development files
 - Cava development files
-- libpng development files
-- libjpeg development files
 - FreeType development files
 - Wayland protocols development files
 - `lattice-render` 0.1.0 or newer
+- `lattice-image` 0.1.0 or newer
 
 Cava is a required dependency, not an optional feature.
 
 ## Build
 
-Build and install the sibling `lattice-render` project first so Meson can find
-its pkg-config module and shared library:
+Build and install the sibling `lattice-render` and `lattice-image` projects
+first so Meson can find their pkg-config modules and shared libraries:
 
 ```sh
 meson setup ../lattice-render/builddir --prefix=/usr/local
 meson compile -C ../lattice-render/builddir
 meson install -C ../lattice-render/builddir
+meson setup ../lattice-image/builddir --prefix=/usr/local
+meson compile -C ../lattice-image/builddir
+meson install -C ../lattice-image/builddir
 ```
 
 Then configure wallpaperd with the same prefix if it is not already in the
@@ -43,9 +45,9 @@ meson test -C builddir --print-errorlogs
 ```
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
-unit with the configured Meson prefix. Install `lattice-render` and
-`lattice-gfx-vulkan` with that prefix first; the shared Vulkan library owns
-shader installation:
+unit with the configured Meson prefix. Install `lattice-render`,
+`lattice-image`, and `lattice-gfx-vulkan` with that prefix first; the shared
+Vulkan library owns shader installation:
 
 ```sh
 meson install -C builddir

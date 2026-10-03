@@ -31,7 +31,7 @@ lattice_gfx_vulkan_settings_v1 convert_settings(
 VulkanRenderer::VulkanRenderer(
     wayland::WallpaperSurfaceManager& surfaces,
     const config::WallpaperConfig& config,
-    const std::map<std::uint32_t, assets::LoadedImage>& images)
+    const std::map<std::uint32_t, image::Image>& images)
     : surfaces_(surfaces),
       renderer_(nullptr, lattice_gfx_vulkan_renderer_destroy) {
   auto default_settings = convert_settings(nullptr, config.defaults);
@@ -44,10 +44,10 @@ VulkanRenderer::VulkanRenderer(
     lattice_gfx_vulkan_image_v1 view{};
     view.struct_size = sizeof(view);
     view.target_id = target_id;
-    view.width = image.width;
-    view.height = image.height;
-    view.rgba = image.rgba.data();
-    view.byte_count = image.rgba.size();
+    view.width = image.width();
+    view.height = image.height();
+    view.rgba = image.rgba();
+    view.byte_count = image.byte_count();
     image_views_.push_back(view);
   }
   font_paths_.reserve(config.fonts.size());

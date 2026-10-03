@@ -6,7 +6,7 @@
 #include "wayland/wallpaper_surfaces.hpp"
 #include "graphics/vulkan_renderer.hpp"
 #include "config/wallpaper_config.hpp"
-#include "assets/image.hpp"
+#include <lattice/image/image.hpp>
 #include "audio/pipewire_capture.hpp"
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
@@ -305,9 +305,9 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
     if (!settings.image_path.empty()) paths.insert(settings.image_path);
   }
   for (const auto& path : paths) {
-    lattice::assets::LoadedImage image;
+    lattice::image::Image image;
     std::string image_error;
-    if (!lattice::assets::load_image(path, &image, &image_error)) {
+    if (!lattice::image::Image::load_file(path, &image, &image_error)) {
       if (error != nullptr) *error = image_error;
       return false;
     }
@@ -505,10 +505,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
                    "lattice-wallpaperd: warning: configured output is not connected: %s\n",
                    name.c_str());
   }
-  std::map<std::uint32_t, lattice::assets::LoadedImage> images;
+  std::map<std::uint32_t, lattice::image::Image> images;
   const auto load_images = [&](const lattice::config::WallpaperConfig& settings_config,
                                std::map<std::uint32_t,
-                                        lattice::assets::LoadedImage>* destination)
+                                        lattice::image::Image>* destination)
       -> bool {
     if (destination == nullptr) return false;
     auto& target = *destination;
@@ -535,9 +535,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
       debug_log(debug, "output %u (%s): loading %s", global_name,
                 output.name.c_str(), settings.image_path.c_str());
-      lattice::assets::LoadedImage image;
+      lattice::image::Image image;
       std::string image_error;
-      if (!lattice::assets::load_image(settings.image_path, &image, &image_error)) {
+      if (!lattice::image::Image::load_file(settings.image_path, &image,
+                                            &image_error)) {
         std::fprintf(stderr, "lattice-wallpaperd: output %s: %s\n",
                      output.name.c_str(), image_error.c_str());
         return false;
@@ -752,7 +753,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      reload_error.c_str());
         continue;
       }
-      std::map<std::uint32_t, lattice::assets::LoadedImage> replacement_images;
+      std::map<std::uint32_t, lattice::image::Image> replacement_images;
       if (!load_images(replacement, &replacement_images)) {
         std::fprintf(stderr,
                      "lattice-wallpaperd: configuration reload failed while loading images\n");
