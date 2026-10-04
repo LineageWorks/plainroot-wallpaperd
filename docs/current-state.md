@@ -30,10 +30,10 @@ not use Cava's capture backend. The current high-resolution analyzer setup is
 2048 samples/bins with 4096-frame processing chunks. `bar_count` controls the
 rendered bars independently and is limited by the host to 512.
 
-The visualizer aggregates complete frequency bands, applies configured bar
-geometry and gradient, and renders on the background layer by default. Its
-plugin settings live in plugin configuration while analyzer settings are
-passed to the host's Cava path.
+The `lattice-audio-visualizer` library aggregates complete frequency bands
+into normalized bar levels. The wallpaperd plugin owns its geometry, color,
+surface, and capture choice, then renders the shared levels on the background
+layer by default. Analyzer settings are passed to the host's Cava path.
 
 ## Configuration and installation
 

@@ -1,11 +1,14 @@
 #include "../src/plugins/plugin_api.h"
 
+#include <lattice/audio_visualizer/visualizer.h>
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 struct visualizer_state {
+  lattice_audio_visualizer* audio_visualizer;
   char output_name[128];
   uint32_t bar_count;
   float gap;
@@ -26,14 +29,6 @@ struct visualizer_view {
   uint32_t output_height;
 };
 
-static double display_level(double value) {
-  const double clamped = fmax(0.0, fmin(1.0, value));
-  // Cava's useful low-energy bins can be several orders of magnitude below
-  // the dominant frequency. Compress that range for visual display while
-  // retaining the original analyzer values in the plugin frame.
-  return pow(clamped, 0.25);
-}
-
 static float number_setting(const char* value, float fallback) {
   if (value == NULL || value[0] == '\0') return fallback;
   char* end = NULL;
@@ -45,6 +40,18 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   (void)host;
   struct visualizer_state* state = calloc(1, sizeof(*state));
   if (state == NULL) return NULL;
+  lattice_audio_visualizer_options_v1 visualizer_options = {0};
+  if (lattice_audio_visualizer_options_default_v1(&visualizer_options) !=
+      LATTICE_AUDIO_VISUALIZER_RESULT_OK) {
+    free(state);
+    return NULL;
+  }
+  state->audio_visualizer =
+      lattice_audio_visualizer_create_v1(&visualizer_options);
+  if (state->audio_visualizer == NULL) {
+    free(state);
+    return NULL;
+  }
   state->bar_count = 24;
   state->gap = 4.0F;
   state->corner_radius = 6.0F;
@@ -60,7 +67,12 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   return state;
 }
 
-static void destroy_instance(void* instance) { free(instance); }
+static void destroy_instance(void* instance) {
+  struct visualizer_state* state = instance;
+  if (state == NULL) return;
+  lattice_audio_visualizer_destroy(state->audio_visualizer);
+  free(state);
+}
 
 static int configure_instance(void* instance,
                               const lattice_plugin_setting_v1* settings,
@@ -114,6 +126,15 @@ static int configure_instance(void* instance,
       (state->centered == 0 &&
        (!isfinite(state->x) || !isfinite(state->y) || state->x < 0.0F ||
         state->y < 0.0F)))
+    return 0;
+  lattice_audio_visualizer_options_v1 visualizer_options = {0};
+  if (lattice_audio_visualizer_options_default_v1(&visualizer_options) !=
+      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
+    return 0;
+  visualizer_options.bar_count = state->bar_count;
+  if (lattice_audio_visualizer_set_options_v1(state->audio_visualizer,
+                                               &visualizer_options) !=
+      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
     return 0;
   return 1;
 }
@@ -182,46 +203,19 @@ static int render_view(void* plugin_instance, void* view_instance,
   struct visualizer_state* state = plugin_instance;
   struct visualizer_view* view = view_instance;
   if (state == NULL || view == NULL || context == NULL || context->frame == NULL ||
-      context->emit == NULL)
+      context->emit == NULL || state->audio_visualizer == NULL)
     return 1;
-  static double bars[512];
-  const uint32_t channels = context->frame->spectrum_channels > 1 ?
-                                context->frame->spectrum_channels : 1;
-  const uint32_t source_bins = context->frame->spectrum_count / channels;
-  double spectrum_peak = 0.0;
-  for (uint32_t i = 0; i < state->bar_count; ++i) {
-    double value = 0.0;
-    if (source_bins != 0) {
-      const uint32_t begin = (uint32_t)(((uint64_t)i * source_bins) /
-                                        state->bar_count);
-      const uint32_t end = (uint32_t)(((uint64_t)(i + 1) * source_bins) /
-                                      state->bar_count);
-      for (uint32_t source = begin; source < (end > begin ? end : begin + 1);
-           ++source) {
-        double band_value = 0.0;
-        uint32_t samples = 0;
-        for (uint32_t channel = 0; channel < channels; ++channel) {
-          const uint32_t index = channel * source_bins + source;
-          if (context->frame->spectrum != NULL &&
-              index < context->frame->spectrum_count) {
-            const double sample = context->frame->spectrum[index];
-            if (isfinite(sample)) {
-              band_value += fmax(0.0, fmin(1.0, sample));
-              ++samples;
-            }
-          }
-        }
-        if (samples != 0)
-          value = fmax(value, band_value / (double)samples);
-      }
-    }
-    bars[i] = display_level(value);
-    if (bars[i] > spectrum_peak) spectrum_peak = bars[i];
-  }
-  if (spectrum_peak <= 0.0001 && context->frame->audio_level > 0.0001) {
-    for (uint32_t i = 0; i < state->bar_count; ++i)
-      bars[i] = display_level(context->frame->audio_level);
-  }
+  double bars[LATTICE_AUDIO_VISUALIZER_MAX_BARS] = {0};
+  const lattice_audio_visualizer_frame_v1 audio_frame = {
+      sizeof(lattice_audio_visualizer_frame_v1), context->frame->spectrum,
+      context->frame->spectrum_count, context->frame->spectrum_channels,
+      context->frame->audio_level};
+  uint32_t required_bars = 0;
+  if (lattice_audio_visualizer_process_v1(
+          state->audio_visualizer, &audio_frame, bars,
+          LATTICE_AUDIO_VISUALIZER_MAX_BARS, &required_bars) !=
+      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
+    return 1;
   lattice_plugin_render_command_v1 command = {0};
   command.struct_size = sizeof(command);
   command.type = LATTICE_PLUGIN_RENDER_SPECTRUM_BARS;

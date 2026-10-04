@@ -26,6 +26,7 @@ image_dep = dependency('lattice-image', version: '>= 0.1.0')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
 settings_client_dep = dependency('lattice-settings-client', version: '>= 0.1.0')
+audio_visualizer_dep = dependency('lattice-audio-visualizer', version: '>= 0.1.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -122,6 +123,7 @@ sound_visualizer_plugin = shared_module(
   'lattice-sound-visualizer',
   'examples/sound_visualizer.c',
   include_directories: include_directories('src'),
+  dependencies: audio_visualizer_dep,
   install: true,
   install_dir: plugin_install_dir,
 )

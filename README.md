@@ -18,13 +18,15 @@ extracted for later applications.
 - `lattice-render` 0.1.0 or newer
 - `lattice-image` 0.1.0 or newer
 - `lattice-settings-client` 0.1.0 or newer
+- `lattice-audio-visualizer` 0.1.0 or newer
 
 Cava is a required dependency, not an optional feature.
 
 ## Build
 
-Build and install the sibling `lattice-render` and `lattice-image` projects
-first so Meson can find their pkg-config modules and shared libraries:
+Build and install the sibling `lattice-render`, `lattice-image`, and
+`lattice-audio-visualizer` projects first so Meson can find their pkg-config
+modules and shared libraries:
 
 ```sh
 meson setup ../lattice-render/builddir --prefix=/usr/local
@@ -33,6 +35,9 @@ meson install -C ../lattice-render/builddir
 meson setup ../lattice-image/builddir --prefix=/usr/local
 meson compile -C ../lattice-image/builddir
 meson install -C ../lattice-image/builddir
+meson setup ../lattice-audio-visualizer/builddir --prefix=/usr/local
+meson compile -C ../lattice-audio-visualizer/builddir
+meson install -C ../lattice-audio-visualizer/builddir
 meson setup ../lattice-settings-client/builddir --prefix=/usr/local
 meson compile -C ../lattice-settings-client/builddir
 meson install -C ../lattice-settings-client/builddir
@@ -50,8 +55,9 @@ meson test -C builddir --print-errorlogs
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
 unit with the configured Meson prefix. Install `lattice-render`,
-`lattice-image`, `lattice-settings-client`, and `lattice-gfx-vulkan` with that
-prefix first; the shared Vulkan library owns shader installation:
+`lattice-image`, `lattice-audio-visualizer`, `lattice-settings-client`, and
+`lattice-gfx-vulkan` with that prefix first; the shared Vulkan library owns
+shader installation:
 
 ```sh
 meson install -C builddir
@@ -77,7 +83,9 @@ replace `/usr/share` with that prefix's share directory.
 
 The executable provides dependency checking, output discovery, background
 layer-shell surfaces, Vulkan presentation, Lua configuration, plugin-owned
-views, PipeWire capture, and Cava spectrum data.
+views, PipeWire capture, and Cava spectrum data. Its sound visualizer plugin
+uses `lattice-audio-visualizer` to convert borrowed analyzer snapshots into
+normalized bar levels; the plugin owns source selection and rendering.
 
 When `lattice-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while
