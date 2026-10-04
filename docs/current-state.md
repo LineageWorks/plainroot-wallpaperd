@@ -22,6 +22,8 @@ The daemon currently supports:
 - PipeWire capture from the default sink monitor through WirePlumber.
 - Required Cava DSP integration.
 - `--run`, `--headless`, `--reload`, `--stop`, `--status`, and `--debug`.
+- Optional `LATTICE_WALLPAPERD_INSTANCE_ID` namespacing for isolated runtime
+  PID and log files.
 
 ## Audio and visualizer decisions
 

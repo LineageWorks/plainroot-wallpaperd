@@ -129,8 +129,15 @@ messages:
 ./builddir/lattice-wallpaperd --run --debug --config config.lua
 ```
 
+Set `LATTICE_WALLPAPERD_INSTANCE_ID` to give a development instance its own
+PID and log files under `XDG_RUNTIME_DIR`. Use the same value with `--status`,
+`--reload`, and `--stop`. This lets a debug compositor run its own wallpaperd
+without conflicting with the regular session instance.
+
 Use `--headless` to detach `--run` from the terminal. Logs are written to
 `$XDG_RUNTIME_DIR/lattice-wallpaperd.log` when that directory is available.
+When `LATTICE_WALLPAPERD_INSTANCE_ID` is set, the log and PID files include
+that instance identifier (for example, `lattice-wallpaperd.lattice-debug.log`).
 Without `--headless`, `--run` remains attached to the terminal and debug
 messages are printed to standard error.
 
