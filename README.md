@@ -276,3 +276,7 @@ Serif locations.
 Output names are the compositor-provided connector names. Unconfigured
 outputs inherit `default`; geometry, scale, and transform remain controlled by
 Wayland.
+
+## License
+
+Copyright © 2026 Alexei Nasra. This project is licensed under the GNU General Public License, version 3 or any later version. See [LICENSE](LICENSE).
