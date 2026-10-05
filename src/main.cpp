@@ -114,7 +114,19 @@ std::string runtime_file(const char* suffix) {
       runtime_directory != nullptr && runtime_directory[0] != '\0'
           ? runtime_directory
           : "/tmp";
-  return directory + "/lattice-wallpaperd." + suffix;
+  std::string instance_suffix;
+  const char* instance = std::getenv("LATTICE_WALLPAPERD_INSTANCE_ID");
+  if (instance != nullptr && instance[0] != '\0') {
+    instance_suffix = ".";
+    for (const unsigned char character : std::string(instance)) {
+      const bool safe = (character >= 'a' && character <= 'z') ||
+                        (character >= 'A' && character <= 'Z') ||
+                        (character >= '0' && character <= '9') ||
+                        character == '_' || character == '-';
+      instance_suffix.push_back(safe ? static_cast<char>(character) : '_');
+    }
+  }
+  return directory + "/lattice-wallpaperd" + instance_suffix + "." + suffix;
 }
 
 struct PidRecord {
