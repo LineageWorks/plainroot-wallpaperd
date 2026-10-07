@@ -15,7 +15,7 @@ return {
         center = true,
         bar_count = 24,
         -- Host-side Cava analysis settings. sample_count is the analyzer
-        -- resolution; bar_count is the number of rendered bars.
+        -- resolution; bar_count caps the view's requested rendered bars.
         sample_count = 2048,
         spectrum_autosens = 1,
         spectrum_noise_reduction = 0.77,

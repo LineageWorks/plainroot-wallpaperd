@@ -29,8 +29,8 @@ The daemon currently supports:
 
 PipeWire is the capture transport and Cava is the analyzer. The daemon does
 not use Cava's capture backend. The current high-resolution analyzer setup is
-2048 samples/bins with 4096-frame processing chunks. `bar_count` controls the
-rendered bars independently and is limited by the host to 512.
+2048 samples/bins with 4096-frame processing chunks. Lua views can request up
+to 1024 rendered bars; the plugin's `bar_count` setting caps that request.
 
 The `lattice-audio-visualizer` library aggregates complete frequency bands
 into normalized bar levels. The wallpaperd plugin owns its geometry, color,

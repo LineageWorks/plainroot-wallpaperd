@@ -21,6 +21,7 @@ struct visualizer_state {
   lattice_canvas_lua_view* lua_view;
   char output_name[128];
   uint32_t bar_count;
+  uint32_t requested_bar_count;
   float gap;
   float corner_radius;
   float color[4];
@@ -85,6 +86,14 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
     free(state);
     return NULL;
   }
+  if (lattice_canvas_lua_view_get_bar_count_v1(
+          state->lua_view, &state->requested_bar_count) !=
+      LATTICE_CANVAS_LUA_RESULT_OK) {
+    lattice_canvas_lua_view_destroy(state->lua_view);
+    lattice_audio_visualizer_destroy(state->audio_visualizer);
+    free(state);
+    return NULL;
+  }
   state->bar_count = 24;
   state->gap = 4.0F;
   state->corner_radius = 6.0F;
@@ -122,7 +131,8 @@ static int configure_instance(void* instance,
       strcpy(state->output_name, value);
     } else if (strcmp(key, "bar_count") == 0) {
       const float number = number_setting(value, 0.0F);
-      if (number < 1.0F || number > 512.0F) return 0;
+      if (number < 1.0F ||
+          number > (float)LATTICE_AUDIO_VISUALIZER_MAX_BARS) return 0;
       state->bar_count = (uint32_t)number;
     } else if (strcmp(key, "gap") == 0) {
       state->gap = number_setting(value, -1.0F);
@@ -165,6 +175,9 @@ static int configure_instance(void* instance,
   if (lattice_audio_visualizer_options_default_v1(&visualizer_options) !=
       LATTICE_AUDIO_VISUALIZER_RESULT_OK)
     return 0;
+  if (state->requested_bar_count > 0 &&
+      state->bar_count > state->requested_bar_count)
+    state->bar_count = state->requested_bar_count;
   visualizer_options.bar_count = state->bar_count;
   if (lattice_audio_visualizer_set_options_v1(state->audio_visualizer,
                                                &visualizer_options) !=
