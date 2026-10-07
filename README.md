@@ -85,7 +85,9 @@ The executable provides dependency checking, output discovery, background
 layer-shell surfaces, Vulkan presentation, Lua configuration, plugin-owned
 views, PipeWire capture, and Cava spectrum data. Its sound visualizer plugin
 uses `lattice-audio-visualizer` to convert borrowed analyzer snapshots into
-normalized bar levels; the plugin owns source selection and rendering.
+normalized bar levels, then renders the bundled
+`lattice-audio-visualizer/views/bars.lua` canvas view. It owns source selection
+and passes the levels and theme colors to the view script.
 
 When `lattice-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while

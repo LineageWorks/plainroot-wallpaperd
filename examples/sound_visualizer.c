@@ -1,14 +1,24 @@
 #include "../src/plugins/plugin_api.h"
 
 #include <lattice/audio_visualizer/visualizer.h>
+#include <lattice/canvas_lua/canvas.h>
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH
+#define LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH \
+  "/usr/share/lattice-audio-visualizer/views/bars.lua"
+#endif
+#ifndef LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH
+#define LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH ""
+#endif
+
 struct visualizer_state {
   lattice_audio_visualizer* audio_visualizer;
+  lattice_canvas_lua_view* lua_view;
   char output_name[128];
   uint32_t bar_count;
   float gap;
@@ -48,7 +58,30 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   }
   state->audio_visualizer =
       lattice_audio_visualizer_create_v1(&visualizer_options);
-  if (state->audio_visualizer == NULL) {
+  lattice_canvas_lua_options_v1 lua_options = {0};
+  lua_options.struct_size = sizeof(lua_options);
+  if (state->audio_visualizer == NULL ||
+      lattice_canvas_lua_options_default_v1(&lua_options) !=
+          LATTICE_CANVAS_LUA_RESULT_OK ||
+      (state->lua_view =
+           lattice_canvas_lua_view_create_v1(&lua_options)) == NULL) {
+    lattice_audio_visualizer_destroy(state->audio_visualizer);
+    free(state);
+    return NULL;
+  }
+  const char* script_path = LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH;
+  FILE* script = fopen(script_path, "rb");
+  if (script == NULL && LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH[0] != '\0') {
+    script_path = LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH;
+    script = fopen(script_path, "rb");
+  }
+  if (script != NULL) fclose(script);
+  char error[512] = {0};
+  if (script == NULL || lattice_canvas_lua_view_load_v1(
+          state->lua_view, script_path, error, sizeof(error)) !=
+          LATTICE_CANVAS_LUA_RESULT_OK) {
+    lattice_canvas_lua_view_destroy(state->lua_view);
+    lattice_audio_visualizer_destroy(state->audio_visualizer);
     free(state);
     return NULL;
   }
@@ -71,6 +104,7 @@ static void destroy_instance(void* instance) {
   struct visualizer_state* state = instance;
   if (state == NULL) return;
   lattice_audio_visualizer_destroy(state->audio_visualizer);
+  lattice_canvas_lua_view_destroy(state->lua_view);
   free(state);
 }
 
@@ -216,26 +250,75 @@ static int render_view(void* plugin_instance, void* view_instance,
           LATTICE_AUDIO_VISUALIZER_MAX_BARS, &required_bars) !=
       LATTICE_AUDIO_VISUALIZER_RESULT_OK)
     return 1;
-  lattice_plugin_render_command_v1 command = {0};
-  command.struct_size = sizeof(command);
-  command.type = LATTICE_PLUGIN_RENDER_SPECTRUM_BARS;
-  command.output_global = view->output_global;
-  command.surface_handle = view->surface_handle;
-  memcpy(command.color, state->color, sizeof(state->color));
-  command.x = state->centered && view->output_width > state->width
-                  ? ((float)view->output_width - state->width) * 0.5F
-                  : (state->centered ? 0.0F : state->x);
-  command.y = state->centered && view->output_height > state->height
-                  ? ((float)view->output_height - state->height) * 0.5F
-                  : (state->centered ? 0.0F : state->y);
-  command.width = state->width;
-  command.height = state->height;
-  command.bar_count = state->bar_count;
-  command.bar_gap = state->gap;
-  command.corner_radius = state->corner_radius;
-  command.spectrum = bars;
-  command.spectrum_count = state->bar_count;
-  return context->emit(context, &command);
+  const float origin_x = state->centered && view->output_width > state->width
+      ? ((float)view->output_width - state->width) * 0.5F
+      : (state->centered ? 0.0F : state->x);
+  const float origin_y = state->centered && view->output_height > state->height
+      ? ((float)view->output_height - state->height) * 0.5F
+      : (state->centered ? 0.0F : state->y);
+  lattice_canvas_lua_value_v1 bar_values[LATTICE_AUDIO_VISUALIZER_MAX_BARS] = {0};
+  for (uint32_t index = 0; index < state->bar_count; ++index) {
+    bar_values[index].struct_size = sizeof(bar_values[index]);
+    bar_values[index].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+    bar_values[index].number_value = bars[index];
+  }
+  lattice_canvas_lua_value_v1 bars_field = {0};
+  bars_field.struct_size = sizeof(bars_field);
+  bars_field.type = LATTICE_CANVAS_LUA_VALUE_ARRAY;
+  bars_field.name = "bars";
+  bars_field.name_length = 4;
+  bars_field.children = bar_values;
+  bars_field.child_count = state->bar_count;
+  lattice_canvas_lua_context_v1 lua_context = {0};
+  lua_context.struct_size = sizeof(lua_context);
+  lua_context.area.struct_size = sizeof(lua_context.area);
+  lua_context.area.x = origin_x;
+  lua_context.area.y = origin_y;
+  lua_context.area.width = state->width;
+  lua_context.area.height = state->height;
+  lua_context.area.scale = 1.0F;
+  lua_context.theme.struct_size = sizeof(lua_context.theme);
+  lua_context.theme.flags = LATTICE_CANVAS_LUA_THEME_DARK;
+  memcpy(lua_context.theme.colors[5], state->color, sizeof(state->color));
+  lua_context.data = &bars_field;
+  lua_context.data_count = 1;
+  lattice_render_command_list_v2* commands =
+      lattice_render_command_list_v2_create();
+  if (commands == NULL) return 1;
+  char error[512] = {0};
+  const int rendered = lattice_canvas_lua_view_render_v1(
+      state->lua_view, &lua_context, commands, error, sizeof(error)) ==
+      LATTICE_CANVAS_LUA_RESULT_OK;
+  int success = rendered;
+  for (size_t index = 0; success &&
+       index < lattice_render_command_list_v2_count(commands); ++index) {
+    lattice_render_command_v2 source = {0};
+    source.struct_size = sizeof(source);
+    if (!lattice_render_command_list_v2_get(commands, index, &source) ||
+        source.base.type != LATTICE_RENDER_COMMAND_RECTANGLE) {
+      success = 0;
+      break;
+    }
+    lattice_plugin_render_command_v1 translated = {0};
+    translated.struct_size = sizeof(translated);
+    translated.type = LATTICE_PLUGIN_RENDER_RECTANGLE;
+    translated.output_global = view->output_global;
+    translated.surface_handle = view->surface_handle;
+    memcpy(translated.color, source.base.color, sizeof(translated.color));
+    translated.x = source.base.x;
+    translated.y = source.base.y;
+    translated.width = source.base.width;
+    translated.height = source.base.height;
+    translated.corner_radius = source.base.corner_radius;
+    translated.clip_enabled = source.base.has_clip;
+    translated.clip_x = source.base.clip_x;
+    translated.clip_y = source.base.clip_y;
+    translated.clip_width = source.base.clip_width;
+    translated.clip_height = source.base.clip_height;
+    success = context->emit(context, &translated);
+  }
+  lattice_render_command_list_v2_destroy(commands);
+  return success;
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {
