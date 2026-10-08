@@ -776,6 +776,29 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      error.c_str());
         return 1;
       }
+      static auto last_plugin_render_debug =
+          std::chrono::steady_clock::time_point{};
+      const auto plugin_render_now = std::chrono::steady_clock::now();
+      if (debug && plugin_render_now - last_plugin_render_debug >=
+                       std::chrono::seconds(1)) {
+        last_plugin_render_debug = plugin_render_now;
+        lattice::render::Command first_command{};
+        if (plugin_commands.size() != 0 &&
+            plugin_commands.get(0, &first_command)) {
+          debug_log(debug,
+                    "plugin render: commands=%zu first={type=%u target=%llu "
+                    "tag=%p rect=%0.1f,%0.1f %0.1fx%0.1f rgba=%0.2f,%0.2f,%0.2f,%0.2f}",
+                    plugin_commands.size(), first_command.type,
+                    static_cast<unsigned long long>(first_command.target_id),
+                    first_command.user_tag, first_command.x, first_command.y,
+                    first_command.width, first_command.height,
+                    first_command.color[0], first_command.color[1],
+                    first_command.color[2], first_command.color[3]);
+        } else {
+          debug_log(debug, "plugin render: commands=%zu",
+                    plugin_commands.size());
+        }
+      }
       if (!renderer->update_commands(plugin_commands, &error)) {
         std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
         return 1;
