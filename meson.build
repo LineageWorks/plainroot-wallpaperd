@@ -118,7 +118,7 @@ example_plugin = shared_module(
 
 sound_visualizer_plugin = shared_module(
   'lattice-sound-visualizer',
-  'examples/sound_visualizer.c',
+  'src/plugins/sound_visualizer.c',
   include_directories: include_directories('src'),
   c_args: [
     '-DLATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH="' +
