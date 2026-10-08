@@ -104,7 +104,7 @@ plugin-specific error; plugin code does not control the host's Wayland dispatch
 or frame pacing.
 
 Render callbacks emit backend-neutral commands into a host-owned command list.
-The initial commands include `clear_color`, `rectangle`, `text`, and the
+The initial commands include `clear_color`, `rectangle`, `ellipse`, `text`, and the
 batched `spectrum_bars` command. Plugins do not receive Vulkan handles or command
 buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
 outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space

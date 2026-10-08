@@ -79,12 +79,14 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
       command->struct_size < required_command_size ||
       (command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR &&
        command->type != LATTICE_PLUGIN_RENDER_RECTANGLE &&
+       command->type != LATTICE_PLUGIN_RENDER_ELLIPSE &&
        command->type != LATTICE_PLUGIN_RENDER_TEXT &&
        command->type != LATTICE_PLUGIN_RENDER_SPECTRUM_BARS))
     return 0;
   lattice_render_command_v1 translated{};
   translated.struct_size = sizeof(translated);
-  translated.type = command->type;
+  translated.type = command->type == LATTICE_PLUGIN_RENDER_ELLIPSE
+      ? static_cast<uint32_t>(LATTICE_RENDER_COMMAND_ELLIPSE) : command->type;
   translated.target_id = command->output_global;
   translated.user_tag = command->surface_handle;
   std::copy(std::begin(command->color), std::end(command->color),

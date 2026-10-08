@@ -35,7 +35,7 @@ from the shared `lattice-audio` library.
   `PW_KEY_STREAM_CAPTURE_SINK` and `PW_KEY_STREAM_MONITOR` properties.
 - Cava configuration is applied from plugin settings. `sample_count` selects
   analyzer resolution up to 2048 bins, while `bar_count` selects the number of
-  rendered bars up to 512. Cava processing is performed in 4096-frame chunks.
+  rendered bars up to 1024. Cava processing is performed in 4096-frame chunks.
 - The visualizer aggregates complete frequency bands into bars, supports
   configurable geometry and colors, restores the amplitude-based gradient, and
   renders on the bottom layer so it stacks above the wallpaper background.

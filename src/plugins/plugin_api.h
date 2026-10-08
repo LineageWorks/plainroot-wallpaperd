@@ -67,6 +67,7 @@ enum {
   LATTICE_PLUGIN_RENDER_RECTANGLE = 2u,
   LATTICE_PLUGIN_RENDER_TEXT = 3u,
   LATTICE_PLUGIN_RENDER_SPECTRUM_BARS = 4u,
+  LATTICE_PLUGIN_RENDER_ELLIPSE = 5u,
 };
 
 typedef struct lattice_plugin_render_command_v1 {

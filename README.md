@@ -192,6 +192,13 @@ See [config.lua.example](config.lua.example) for the initial schema and
 the PipeWire/Cava visualizer path. The visualizer example is also the
 reference for `sample_count`, `bar_count`, and spectrum tuning.
 
+The sound visualizer defaults to its installed `bars.lua` view. Set
+`view_script` to an absolute path to load a user-owned Lua view instead. Copy
+`/usr/share/lattice-audio-visualizer/views/bars.lua` into your configuration
+directory before editing it. Views receive `ctx.data.bars`, `ctx.data.gap`,
+and `ctx.data.corner_radius`; `bar_count` selects up to 1024 bars. The plugin
+routes solid rectangle and ellipse commands from custom views.
+
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:
 
@@ -222,7 +229,7 @@ The debug output should show the plugin surface being created, configured,
 rendered, and destroyed. This example uses the example module produced in
 `builddir` and is intended for development validation only.
 
-The plugin render ABI currently supports solid colors, rectangles, text, and
+The plugin render ABI currently supports solid colors, rectangles, ellipses, text, and
 batched Cava spectrum bars. The bars are expanded by the Vulkan renderer into
 rounded bars, keeping the plugin-side command list compact.
 Text is shaped with HarfBuzz, rasterized through a configured font chain, and

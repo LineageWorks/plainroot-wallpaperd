@@ -11,11 +11,14 @@ return {
     {
       path = "/usr/lib/lattice-wallpaperd/plugins/liblattice-sound-visualizer.so",
       settings = {
+        view = "bars",
+        -- Copy bars.lua to your config directory, edit it, and set its path:
+        -- view_script = "/home/alexin/.config/lattice-wallpaperd/views/my-bars.lua",
         output = "HDMI-A-1",
         center = true,
         bar_count = 24,
         -- Host-side Cava analysis settings. sample_count is the analyzer
-        -- resolution; bar_count caps the view's requested rendered bars.
+        -- resolution; bar_count selects the rendered bar count (up to 1024).
         sample_count = 2048,
         spectrum_autosens = 1,
         spectrum_noise_reduction = 0.77,
