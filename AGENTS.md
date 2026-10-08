@@ -38,7 +38,7 @@ from the shared `lattice-audio` library.
   rendered bars up to 1024. Cava processing is performed in 4096-frame chunks.
 - The visualizer aggregates complete frequency bands into bars, supports
   configurable geometry and colors, restores the amplitude-based gradient, and
-  renders on the bottom layer so it stacks above the wallpaper background.
+  renders on the background layer.
 - Configuration is loaded through `lattice-config`, with constrained Lua 5.4
   execution and typed values; use `include` for shared Lua configuration.
   Persistent desktop settings belong in the shared settings daemon rather than
