@@ -8,14 +8,16 @@ wallpaper and ambient-scene daemon for PraxionLinux and LatticeDesktop.
 The first implementation stays focused on wallpaperd. The render command API
 and Vulkan renderer are provided by the sibling `lattice-render` and
 `lattice-gfx-vulkan` shared libraries. Wallpaperd owns Wayland surface
-management and adapts those surfaces to the backend; audio, configuration,
-Wayland integration, and UI remain application-owned.
+management and adapts those surfaces to the backend; configuration, Wayland
+integration, and UI remain application-owned. Audio capture and analysis come
+from the shared `lattice-audio` library.
 
 ## Current priorities
 
 1. Establish a clean, testable wallpaperd implementation.
 2. Use one coordinated daemon process for all outputs.
-3. Use a project-owned PipeWire capture path and required Cava DSP support.
+3. Consume shared PipeWire capture and required Cava DSP support from
+   `lattice-audio`.
 4. Keep configuration typed, validated, reloadable, and transaction-safe.
 5. Keep rendering, Wayland, audio, configuration, and plugin responsibilities
    separated so remaining subsystems can become shared libraries without
@@ -24,7 +26,8 @@ Wayland integration, and UI remain application-owned.
 ## Current implementation state
 
 - The daemon is a single-process Wayland application using layer-shell, the
-  shared Vulkan backend, PipeWire, Lua 5.4, and required Cava DSP support.
+  shared Vulkan backend, `lattice-audio`, Lua 5.4, and required Cava DSP
+  support.
 - Wallpaper surfaces occupy the background layer. Plugin views own their
   layer-shell surfaces and are configured as part of the plugin lifecycle;
   views are not loaded as separate modules.
@@ -97,9 +100,9 @@ rectangles, circles, lines, polygons, text, waveforms, and spectrum bars.
 
 ### Audio and DSP
 
-Audio capture is project-owned and should produce normalized PCM frames through
-a bounded, real-time-safe handoff. Cava is required at build time and is used
-through its public analyzer interface for spectrum data. Do not depend on
+`lattice-audio` owns PipeWire capture, normalized PCM waveform snapshots,
+bounded real-time handoff, reconnect behavior, and Cava spectrum analysis.
+Wallpaperd configures capture through its public API and does not depend on
 Cava's internal capture backend.
 
 The audio path must handle source selection, format negotiation, silence,
@@ -131,8 +134,7 @@ config/    Lua loading, schema, typed models, reload
 scene/     scene graph, layout, clipping, render commands
 graphics/  wallpaperd adapter for the shared Vulkan renderer
 wayland/   display, registry, outputs, layer-shell
-audio/     PipeWire capture and frame distribution
-dsp/       Cava integration and post-processing
+audio/     wallpaperd adapter for shared capture snapshots
 plugins/   ABI, loader, registry, built-ins
 tests/     unit, integration, and graphics tests
 docs/      user and developer documentation

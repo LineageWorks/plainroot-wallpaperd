@@ -1,4 +1,3 @@
-#include <pipewire/pipewire.h>
 #include <vulkan/vulkan.h>
 #include <wayland-client-core.h>
 
@@ -14,7 +13,7 @@
 
 #include <lattice/render/render.h>
 #include <lattice/settings/client.h>
-#include "dsp/cava_analyzer.hpp"
+#include <lattice/audio/audio.h>
 
 extern "C" {
 #include <lua.h>
@@ -363,12 +362,9 @@ bool validate_config_plugins(const lattice::config::WallpaperConfig& config,
 }
 
 int dependency_smoke_test() {
-  pw_init(nullptr, nullptr);
-
   lua_State* lua = luaL_newstate();
   if (lua == nullptr) {
     std::fprintf(stderr, "lattice-wallpaperd: Lua initialization failed\n");
-    pw_deinit();
     return 1;
   }
 
@@ -376,29 +372,24 @@ int dependency_smoke_test() {
   if (vkEnumerateInstanceVersion(&vulkan_version) != VK_SUCCESS) {
     std::fprintf(stderr, "lattice-wallpaperd: Vulkan is unavailable\n");
     lua_close(lua);
-    pw_deinit();
     return 1;
   }
 
-  lattice::dsp::CavaAnalyzer analyzer;
-  std::string dsp_error;
-  if (!analyzer.initialize(&dsp_error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", dsp_error.c_str());
+  lattice_audio_options_v1 audio_options{};
+  lattice_audio_capture* audio_capture = nullptr;
+  char audio_error[512]{};
+  if (lattice_audio_options_default_v1(&audio_options) !=
+          LATTICE_AUDIO_RESULT_OK ||
+      lattice_audio_capture_create_v1(&audio_options, &audio_capture,
+                                      audio_error, sizeof(audio_error)) !=
+          LATTICE_AUDIO_RESULT_OK) {
+    std::fprintf(stderr, "lattice-wallpaperd: %s\n", audio_error);
     lua_close(lua);
-    pw_deinit();
     return 1;
   }
-  std::vector<float> silent_audio(1024, 0.0F);
-  analyzer.process(silent_audio);
-  if (analyzer.latest().size() != analyzer.bars() * analyzer.channels()) {
-    std::fprintf(stderr, "lattice-wallpaperd: Cava analyzer output failed\n");
-    lua_close(lua);
-    pw_deinit();
-    return 1;
-  }
+  lattice_audio_capture_destroy_v1(audio_capture);
 
   lua_close(lua);
-  pw_deinit();
   return 0;
 }
 

@@ -17,12 +17,7 @@ dl_dep = cc.find_library('dl', required: false)
 
 wayland_dep = dependency('wayland-client', version: '>= 1.22')
 vulkan_dep = dependency('vulkan', version: '>= 1.2')
-pipewire_dep = dependency('libpipewire-0.3', version: '>= 0.3')
-cava_dep = dependency(
-  'cava',
-  version: '>= 0.10.6',
-  not_found_message: 'Cava development files are required for lattice-wallpaperd',
-)
+audio_dep = dependency('lattice-audio', version: '>= 0.1.0')
 config_dep = dependency('lattice-config', version: '>= 0.1.0')
 image_dep = dependency('lattice-image', version: '>= 0.1.0')
 render_dep = dependency('lattice-render', version: '>= 0.1.0')
@@ -63,7 +58,6 @@ wallpaperd = executable(
     'src/main.cpp',
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
-    'src/dsp/cava_analyzer.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',
@@ -76,7 +70,7 @@ wallpaperd = executable(
     layer_shell_header,
     layer_shell_code,
   ],
-  dependencies: [wayland_dep, vulkan_dep, pipewire_dep, cava_dep, config_dep,
+  dependencies: [wayland_dep, vulkan_dep, audio_dep, config_dep,
                  image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
                  dl_dep],
   install: true,

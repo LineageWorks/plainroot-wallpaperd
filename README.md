@@ -11,22 +11,21 @@ extracted for later applications.
 - Ninja
 - Wayland client development files
 - Vulkan development files
-- PipeWire 0.3 development files
-- Cava development files
 - FreeType development files
 - Wayland protocols development files
 - `lattice-render` 0.1.0 or newer
 - `lattice-image` 0.1.0 or newer
 - `lattice-settings-client` 0.1.0 or newer
 - `lattice-audio-visualizer` 0.1.0 or newer
+- `lattice-audio` 0.1.0 or newer
 
-Cava is a required dependency, not an optional feature.
+`lattice-audio` owns the required PipeWire capture and Cava analysis path.
 
 ## Build
 
-Build and install the sibling `lattice-render`, `lattice-image`, and
-`lattice-audio-visualizer` projects first so Meson can find their pkg-config
-modules and shared libraries:
+Build and install the sibling `lattice-render`, `lattice-image`,
+`lattice-audio`, and `lattice-audio-visualizer` projects first so Meson can find
+their pkg-config modules and shared libraries:
 
 ```sh
 meson setup ../lattice-render/builddir --prefix=/usr/local
@@ -35,6 +34,9 @@ meson install -C ../lattice-render/builddir
 meson setup ../lattice-image/builddir --prefix=/usr/local
 meson compile -C ../lattice-image/builddir
 meson install -C ../lattice-image/builddir
+meson setup ../lattice-audio/builddir --prefix=/usr/local
+meson compile -C ../lattice-audio/builddir
+meson install -C ../lattice-audio/builddir
 meson setup ../lattice-audio-visualizer/builddir --prefix=/usr/local
 meson compile -C ../lattice-audio-visualizer/builddir
 meson install -C ../lattice-audio-visualizer/builddir
@@ -55,9 +57,9 @@ meson test -C builddir --print-errorlogs
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
 unit with the configured Meson prefix. Install `lattice-render`,
-`lattice-image`, `lattice-audio-visualizer`, `lattice-settings-client`, and
-`lattice-gfx-vulkan` with that prefix first; the shared Vulkan library owns
-shader installation:
+`lattice-image`, `lattice-audio`, `lattice-audio-visualizer`,
+`lattice-settings-client`, and `lattice-gfx-vulkan` with that prefix first; the
+shared Vulkan library owns shader installation:
 
 ```sh
 meson install -C builddir
@@ -82,10 +84,10 @@ The example path above assumes a `/usr` install prefix. For another prefix,
 replace `/usr/share` with that prefix's share directory.
 
 The executable provides dependency checking, output discovery, background
-layer-shell surfaces, Vulkan presentation, Lua configuration, plugin-owned
-views, PipeWire capture, and Cava spectrum data. Its sound visualizer plugin
-uses `lattice-audio-visualizer` to convert borrowed analyzer snapshots into
-normalized bar levels, then renders the bundled
+layer-shell surfaces, Vulkan presentation, Lua configuration, and plugin-owned
+views. `lattice-audio` provides PipeWire capture and Cava spectrum data. The
+sound visualizer plugin uses `lattice-audio-visualizer` to convert analyzer
+snapshots into normalized bar levels, then renders the bundled
 `lattice-audio-visualizer/views/bars.lua` canvas view. It owns source selection
 and passes the levels and theme colors to the view script.
 
