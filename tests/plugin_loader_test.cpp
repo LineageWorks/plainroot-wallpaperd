@@ -33,7 +33,9 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
                    const lattice_plugin_surface_options_v1* options,
                    lattice_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
-      options->layer != LATTICE_PLUGIN_LAYER_BACKGROUND ||
+      options->layer != (expected_sound_visualizer
+                             ? LATTICE_PLUGIN_LAYER_BOTTOM
+                             : LATTICE_PLUGIN_LAYER_BACKGROUND) ||
       options->width != (expected_sound_visualizer ? 0u : 480u) ||
       options->height != (expected_sound_visualizer ? 0u : 80u) ||
       surface == nullptr)
@@ -90,14 +92,23 @@ int main(int argc, char** argv) {
   assert(instance->update(frame, &error));
   lattice::render::CommandList commands;
   assert(instance->render(frame, &commands, &error));
-  assert(commands.size() == 1);
-  lattice::render::Command command{};
-  assert(commands.get(0, &command));
   if (sound_visualizer) {
-    assert(command.type == LATTICE_RENDER_COMMAND_SPECTRUM_BARS);
-    assert(command.bar_count == 24);
-    assert(command.spectrum_count == 24);
+    // bars.lua emits one rectangle for each configured bar.
+    assert(commands.size() == 24);
+    for (std::size_t index = 0; index < commands.size(); ++index) {
+      lattice::render::Command command{};
+      assert(commands.get(index, &command));
+      assert(command.type == LATTICE_RENDER_COMMAND_RECTANGLE);
+      assert(command.target_id == 7);
+      assert(command.user_tag != nullptr);
+      assert(command.width > 0.0F);
+      assert(command.height > 0.0F);
+      assert(command.color[3] > 0.0F);
+    }
   } else {
+    assert(commands.size() == 1);
+    lattice::render::Command command{};
+    assert(commands.get(0, &command));
     assert(command.type == LATTICE_RENDER_COMMAND_TEXT);
     assert(std::strcmp(command.text, "Lattice") == 0);
     assert(command.font_size == 24.0F);

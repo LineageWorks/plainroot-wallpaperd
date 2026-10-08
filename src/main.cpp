@@ -480,6 +480,10 @@ int create_wallpaper_surfaces() {
 int run_renderer(bool continuous, bool debug, bool headless,
                  lattice::config::WallpaperConfig config,
                  const std::string& config_path) {
+  debug_log(debug, "configuration file: %s",
+            config_path.empty() ? "<default>" : config_path.c_str());
+  for (const auto& plugin : config.plugins)
+    debug_log(debug, "configured plugin module: %s", plugin.path.c_str());
   std::string detach_error;
   if (headless && !daemonize(&detach_error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
@@ -540,6 +544,8 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
       if (wallpaper_path[0] == '\0') continue;
       auto runtime_settings = config.for_output(output.name);
+      // Persistent appearance settings own the wallpaper path only. Keep the
+      // Lua plugin list and its settings unchanged for this runtime.
       runtime_settings.image_path = wallpaper_path.data();
       runtime_settings.image_enabled = true;
       lattice::image::Image image_check;

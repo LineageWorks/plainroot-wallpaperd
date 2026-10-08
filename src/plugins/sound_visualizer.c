@@ -353,7 +353,7 @@ static int render_view(void* plugin_instance, void* view_instance,
 }
 
 static const lattice_plugin_surface_options_v1 view_options = {
-    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BACKGROUND,
+    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BOTTOM,
     LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
         LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
     0, 0, 0, 0};
