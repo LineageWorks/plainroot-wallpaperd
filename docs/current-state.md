@@ -35,9 +35,11 @@ processing chunks. Lua views can request up to 1024 rendered bars; the plugin's
 
 The `lattice-audio-visualizer` library aggregates complete frequency bands
 into normalized bar levels. The wallpaperd plugin owns its geometry, color,
-surface, and capture choice, then renders the shared levels on the bottom
-layer above wallpaperd's background layer. Analyzer settings are passed to
-`lattice-audio`.
+surface, and capture choice, then renders the shared levels on a full-output
+bottom-layer surface above wallpaperd's background layer. Its negative
+exclusive zone keeps the surface aligned with output-pixel coordinates even
+when another layer surface reserves screen space. Analyzer settings are passed
+to `lattice-audio`.
 
 ## Configuration and installation
 

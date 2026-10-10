@@ -356,7 +356,7 @@ static const lattice_plugin_surface_options_v1 view_options = {
     sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BOTTOM,
     LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
         LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
-    0, 0, 0, 0};
+    -1, 0, 0, 0};
 
 static const lattice_plugin_view_v1 views[] = {
     {sizeof(lattice_plugin_view_v1), "bars", 0, view_options, create_view,
