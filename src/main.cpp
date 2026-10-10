@@ -69,12 +69,18 @@ bool wait_for_wayland_events(wl_display* display, std::string* error) {
   struct pollfd descriptor{fd, POLLIN, 0};
   const int result = poll(&descriptor, 1, 100);
   if (result < 0) {
+    // Signals such as SIGHUP are handled by setting a flag. Let the main
+    // loop observe it instead of treating an interrupted wait as a failure.
     if (errno == EINTR) return true;
     if (error != nullptr) *error = "Wayland event wait failed";
     return false;
   }
   if (result == 0) return true;
   if (wl_display_dispatch(display) < 0) {
+    // SIGHUP can arrive after poll reports Wayland data but while libwayland
+    // is dispatching it. That interruption is expected; the next main-loop
+    // iteration will process the pending reload request.
+    if (errno == EINTR) return true;
     if (error != nullptr) *error = "Wayland event dispatch failed";
     return false;
   }
