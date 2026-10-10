@@ -508,9 +508,11 @@ int run_renderer(bool continuous, bool debug, bool headless,
           sizeof(lattice_plugin_frame_v1),
           static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
               std::chrono::steady_clock::now().time_since_epoch()).count()),
-          0.0, nullptr, 0, 0};
+          0.0, nullptr, 0, 0, nullptr, 0};
+      lattice::audio::AudioSnapshot audio_snapshot;
       if (audio_capture) {
-        const auto snapshot = audio_capture->latest_snapshot();
+        audio_snapshot = audio_capture->latest_snapshot();
+        const auto& snapshot = audio_snapshot;
         rendered_audio_sequence = snapshot.sequence;
         static auto last_spectrum_debug = std::chrono::steady_clock::time_point{};
         const auto now = std::chrono::steady_clock::now();
@@ -571,6 +573,9 @@ int run_renderer(bool continuous, bool debug, bool headless,
         plugin_frame.spectrum = snapshot.spectrum.data();
         plugin_frame.spectrum_count = static_cast<std::uint32_t>(snapshot.spectrum.size());
         plugin_frame.spectrum_channels = snapshot.spectrum_channels;
+        plugin_frame.waveform = snapshot.waveform.data();
+        plugin_frame.waveform_frames =
+            static_cast<std::uint32_t>(snapshot.waveform.size());
       }
       if (!plugin_runtime->update(plugin_frame, &error)) {
         std::fprintf(stderr, "lattice-wallpaperd: plugin frame failed: %s\n",

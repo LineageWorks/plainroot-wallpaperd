@@ -30,7 +30,8 @@ The daemon currently supports:
 `lattice-audio` owns PipeWire capture and Cava analysis; wallpaperd configures
 and reads its versioned C API. The daemon does not use Cava's capture backend.
 The current high-resolution analyzer setup is 2048 samples/bins with 4096-frame
-processing chunks. Lua views can request up to 1024 rendered bars; the plugin's
+processing chunks. Lua views receive the current normalized PCM waveform and
+spectrum levels. They can request up to 1024 rendered bars; the plugin's
 `bar_count` setting caps that request.
 
 The `lattice-audio-visualizer` library aggregates complete frequency bands

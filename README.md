@@ -207,9 +207,9 @@ Set the visualizer's `view` setting to a built-in Lua view name such as
 optional. Set it to an absolute path to load a user-owned Lua view. For example,
 copy `/usr/share/lattice-audio-visualizer/views/spectrum_waves.lua` into your
 configuration directory and set `view` to that file's absolute path. Views
-receive `ctx.data.bars`, `ctx.data.gap`, and `ctx.data.corner_radius`;
-`bar_count` selects up to 1024 bars. The plugin routes solid rectangle and
-ellipse commands from custom views.
+receive `ctx.data.bars`, `ctx.data.waveform`, `ctx.data.gap`, and
+`ctx.data.corner_radius`; `bar_count` selects up to 1024 spectrum bars. The
+plugin routes solid rectangle and ellipse commands from custom views.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:

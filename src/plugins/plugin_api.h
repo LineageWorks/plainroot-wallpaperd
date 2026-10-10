@@ -60,6 +60,8 @@ typedef struct lattice_plugin_frame_v1 {
   const double* spectrum;
   uint32_t spectrum_count;
   uint32_t spectrum_channels;
+  const float* waveform;
+  uint32_t waveform_frames;
 } lattice_plugin_frame_v1;
 
 enum {

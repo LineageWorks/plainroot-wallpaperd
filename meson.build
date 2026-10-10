@@ -129,7 +129,7 @@ sound_visualizer_plugin = shared_module(
       (meson.current_source_dir() /
        '../lattice-audio-visualizer/views') + '"',
   ],
-  dependencies: [audio_visualizer_dep, canvas_lua_dep, render_dep],
+  dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep],
   install: true,
   install_dir: plugin_install_dir,
 )
@@ -159,12 +159,18 @@ configure_file(
 plugin_loader_tests = executable(
   'lattice-wallpaperd-plugin-loader-tests',
   ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp'],
-  dependencies: [dl_dep, render_dep],
+  dependencies: [audio_dep, dl_dep, render_dep],
 )
 
 test('plugin loader', plugin_loader_tests, args: [example_plugin.full_path()])
 test('sound visualizer plugin loader', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer'])
+test('sound visualizer waveform view', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
+            meson.current_source_dir() / '../lattice-audio-visualizer/views/wave.lua'])
+test('sound visualizer wave-line view', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
+            meson.current_source_dir() / '../lattice-audio-visualizer/views/wave_line.lua'])
 
 test('example configuration validation', wallpaperd,
      args: ['--check-config', files('config.plugin-test.lua.example')])

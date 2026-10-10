@@ -1,9 +1,13 @@
 #include "../src/plugins/plugin_loader.hpp"
 
+#include <lattice/audio/audio.h>
+
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <cstdint>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -55,8 +59,10 @@ void destroy_surface(const lattice_plugin_host_v1*, lattice_plugin_surface_v1* s
 }  // namespace
 
 int main(int argc, char** argv) {
-  assert(argc == 2 || argc == 3);
-  const bool sound_visualizer = argc == 3;
+  assert(argc == 2 || argc == 3 || argc == 4);
+  const bool sound_visualizer = argc >= 3;
+  const bool waveform_view = argc == 4;
+  assert(!waveform_view || sound_visualizer);
   expected_sound_visualizer = sound_visualizer;
   lattice::plugins::PluginRegistry registry;
   std::string error;
@@ -79,22 +85,30 @@ int main(int argc, char** argv) {
   assert(error.find("setting key") != std::string::npos);
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
-  assert(instance->configure({}, &error));
+  std::map<std::string, std::string> settings;
+  if (waveform_view) settings.emplace("view", argv[3]);
+  assert(instance->configure(settings, &error));
   assert(instance->create_views(&host, &error));
   assert(instance->view_count() == 1);
   double spectrum[48] = {};
+  float waveform[LATTICE_AUDIO_WAVEFORM_FRAMES] = {};
   for (std::size_t index = 0; index < 48; ++index)
     spectrum[index] = static_cast<double>(index % 24) / 24.0;
+  for (std::size_t index = 0; index < LATTICE_AUDIO_WAVEFORM_FRAMES; ++index)
+    waveform[index] = static_cast<float>(std::sin(index * 0.05));
   const lattice_plugin_frame_v1 frame = {
       sizeof(lattice_plugin_frame_v1), 42, 0.5,
       sound_visualizer ? spectrum : nullptr, sound_visualizer ? 48u : 0u,
-      sound_visualizer ? 2u : 0u};
+      sound_visualizer ? 2u : 0u,
+      waveform_view ? waveform : nullptr,
+      waveform_view ? LATTICE_AUDIO_WAVEFORM_FRAMES : 0u};
   assert(instance->update(frame, &error));
   lattice::render::CommandList commands;
   assert(instance->render(frame, &commands, &error));
   if (sound_visualizer) {
-    // bars.lua emits one rectangle for each configured bar.
-    assert(commands.size() == 24);
+    // bars.lua emits 24 bars; the waveform views consume PCM samples instead.
+    assert(commands.size() > 0);
+    if (!waveform_view) assert(commands.size() == 24);
     for (std::size_t index = 0; index < commands.size(); ++index) {
       lattice::render::Command command{};
       assert(commands.get(index, &command));

@@ -1,6 +1,7 @@
 #include "../src/plugins/plugin_api.h"
 
 #include <lattice/audio_visualizer/visualizer.h>
+#include <lattice/audio/audio.h>
 #include <lattice/canvas_lua/canvas.h>
 
 #include <math.h>
@@ -306,6 +307,20 @@ static int render_view(void* plugin_instance, void* view_instance,
     bar_values[index].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
     bar_values[index].number_value = bars[index];
   }
+  lattice_canvas_lua_value_v1 waveform_values[LATTICE_AUDIO_WAVEFORM_FRAMES] = {0};
+  const uint32_t waveform_count = context->frame->struct_size >=
+          offsetof(lattice_plugin_frame_v1, waveform_frames) +
+              sizeof(context->frame->waveform_frames) &&
+          context->frame->waveform != NULL
+      ? (context->frame->waveform_frames < LATTICE_AUDIO_WAVEFORM_FRAMES
+             ? context->frame->waveform_frames
+             : LATTICE_AUDIO_WAVEFORM_FRAMES)
+      : 0;
+  for (uint32_t index = 0; index < waveform_count; ++index) {
+    waveform_values[index].struct_size = sizeof(waveform_values[index]);
+    waveform_values[index].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+    waveform_values[index].number_value = context->frame->waveform[index];
+  }
   lattice_canvas_lua_value_v1 bars_field = {0};
   bars_field.struct_size = sizeof(bars_field);
   bars_field.type = LATTICE_CANVAS_LUA_VALUE_ARRAY;
@@ -313,6 +328,13 @@ static int render_view(void* plugin_instance, void* view_instance,
   bars_field.name_length = 4;
   bars_field.children = bar_values;
   bars_field.child_count = state->bar_count;
+  lattice_canvas_lua_value_v1 waveform_field = {0};
+  waveform_field.struct_size = sizeof(waveform_field);
+  waveform_field.type = LATTICE_CANVAS_LUA_VALUE_ARRAY;
+  waveform_field.name = "waveform";
+  waveform_field.name_length = 8;
+  waveform_field.children = waveform_values;
+  waveform_field.child_count = waveform_count;
   lattice_canvas_lua_value_v1 view_settings[2] = {0};
   view_settings[0].struct_size = sizeof(view_settings[0]);
   view_settings[0].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
@@ -324,8 +346,8 @@ static int render_view(void* plugin_instance, void* view_instance,
   view_settings[1].name = "corner_radius";
   view_settings[1].name_length = 13;
   view_settings[1].number_value = state->corner_radius;
-  lattice_canvas_lua_value_v1 data_fields[] = {bars_field, view_settings[0],
-                                                view_settings[1]};
+  lattice_canvas_lua_value_v1 data_fields[] = {bars_field, waveform_field,
+                                                view_settings[0], view_settings[1]};
   lattice_canvas_lua_context_v1 lua_context = {0};
   lua_context.struct_size = sizeof(lua_context);
   lua_context.area.struct_size = sizeof(lua_context.area);
@@ -338,7 +360,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   lua_context.theme.flags = LATTICE_CANVAS_LUA_THEME_DARK;
   memcpy(lua_context.theme.colors[5], state->color, sizeof(state->color));
   lua_context.data = data_fields;
-  lua_context.data_count = 3;
+  lua_context.data_count = 4;
   lattice_render_command_list_v2* commands =
       lattice_render_command_list_v2_create();
   if (commands == NULL) return 1;

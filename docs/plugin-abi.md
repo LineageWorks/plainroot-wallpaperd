@@ -96,12 +96,12 @@ interfaces so the ABI can remain stable while the graphics implementation
 evolves.
 
 On each scheduled frame, the host sends a timestamp, normalized audio level,
-and a borrowed Cava spectrum snapshot to every view. The spectrum pointer is
-valid for the duration of the update/render cycle, and its count and channel
-count are supplied in the frame structure. The view receives an update callback
-followed by a render callback. Rendering failure aborts the frame with a
-plugin-specific error; plugin code does not control the host's Wayland dispatch
-or frame pacing.
+and borrowed waveform and Cava spectrum snapshots to every view. Both data
+pointers remain valid through the update/render cycle. Their sample or bin
+counts and the spectrum channel count are supplied in the frame structure.
+The view receives an update callback followed by a render callback. Rendering
+failure aborts the frame with a plugin-specific error; plugin code does not
+control the host's Wayland dispatch or frame pacing.
 
 Render callbacks emit backend-neutral commands into a host-owned command list.
 The initial commands include `clear_color`, `rectangle`, `ellipse`, `text`, and the
