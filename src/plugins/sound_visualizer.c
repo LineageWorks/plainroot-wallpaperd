@@ -10,19 +10,19 @@
 
 #define VISUALIZER_PATH_CAPACITY 4096
 
-#ifndef LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH
-#define LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH \
-  "/usr/share/lattice-audio-visualizer/views/bars.lua"
+#ifndef LATTICE_AUDIO_VISUALIZER_VIEWS_DIR
+#define LATTICE_AUDIO_VISUALIZER_VIEWS_DIR \
+  "/usr/share/lattice-audio-visualizer/views"
 #endif
-#ifndef LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH
-#define LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH ""
+#ifndef LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR
+#define LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR ""
 #endif
 
 struct visualizer_state {
   lattice_audio_visualizer* audio_visualizer;
   lattice_canvas_lua_view* lua_view;
   char output_name[128];
-  char view_script[VISUALIZER_PATH_CAPACITY];
+  char view_name[VISUALIZER_PATH_CAPACITY];
   uint32_t bar_count;
   uint32_t requested_bar_count;
   float gap;
@@ -81,6 +81,7 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
     return NULL;
   }
   state->bar_count = 24;
+  strcpy(state->view_name, "bars");
   state->gap = 4.0F;
   state->corner_radius = 6.0F;
   state->color[0] = 0.25F;
@@ -116,11 +117,10 @@ static int configure_instance(void* instance,
       if (strlen(value) >= sizeof(state->output_name)) return 0;
       strcpy(state->output_name, value);
     } else if (strcmp(key, "view") == 0) {
-      if (strcmp(value, "bars") != 0) return 0;
-    } else if (strcmp(key, "view_script") == 0) {
-      if (value[0] != '/' || strlen(value) >= sizeof(state->view_script))
+      if (value[0] == '\0' || strlen(value) >= sizeof(state->view_name) ||
+          (value[0] != '/' && strchr(value, '/') != NULL))
         return 0;
-      strcpy(state->view_script, value);
+      strcpy(state->view_name, value);
     } else if (strcmp(key, "bar_count") == 0) {
       const float number = number_setting(value, 0.0F);
       if (number < 1.0F ||
@@ -163,12 +163,33 @@ static int configure_instance(void* instance,
        (!isfinite(state->x) || !isfinite(state->y) || state->x < 0.0F ||
         state->y < 0.0F)))
     return 0;
-  const char* script_path = state->view_script[0] != '\0'
-      ? state->view_script : LATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH;
+  char resolved_script_path[VISUALIZER_PATH_CAPACITY];
+  const char* script_path = state->view_name;
+  if (state->view_name[0] != '/') {
+    const size_t name_length = strlen(state->view_name);
+    const int has_lua_suffix = name_length >= 4 &&
+        strcmp(state->view_name + name_length - 4, ".lua") == 0;
+    const int written = snprintf(resolved_script_path,
+        sizeof(resolved_script_path), "%s/%s%s",
+        LATTICE_AUDIO_VISUALIZER_VIEWS_DIR, state->view_name,
+        has_lua_suffix ? "" : ".lua");
+    if (written < 0 || (size_t)written >= sizeof(resolved_script_path))
+      return 0;
+    script_path = resolved_script_path;
+  }
   FILE* script = fopen(script_path, "rb");
-  if (script == NULL && state->view_script[0] == '\0' &&
-      LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH[0] != '\0') {
-    script_path = LATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH;
+  if (script == NULL && state->view_name[0] != '/' &&
+      LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR[0] != '\0') {
+    const size_t name_length = strlen(state->view_name);
+    const int has_lua_suffix = name_length >= 4 &&
+        strcmp(state->view_name + name_length - 4, ".lua") == 0;
+    const int written = snprintf(resolved_script_path,
+        sizeof(resolved_script_path), "%s/%s%s",
+        LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR, state->view_name,
+        has_lua_suffix ? "" : ".lua");
+    if (written < 0 || (size_t)written >= sizeof(resolved_script_path))
+      return 0;
+    script_path = resolved_script_path;
     script = fopen(script_path, "rb");
   }
   if (script == NULL) return 0;

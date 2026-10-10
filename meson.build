@@ -122,12 +122,12 @@ sound_visualizer_plugin = shared_module(
   'src/plugins/sound_visualizer.c',
   include_directories: include_directories('src'),
   c_args: [
-    '-DLATTICE_AUDIO_VISUALIZER_BARS_LUA_PATH="' +
+    '-DLATTICE_AUDIO_VISUALIZER_VIEWS_DIR="' +
       join_paths(get_option('prefix'), get_option('datadir'),
-                 'lattice-audio-visualizer', 'views', 'bars.lua') + '"',
-    '-DLATTICE_AUDIO_VISUALIZER_BARS_SOURCE_PATH="' +
+                 'lattice-audio-visualizer', 'views') + '"',
+    '-DLATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR="' +
       (meson.current_source_dir() /
-       '../lattice-audio-visualizer/views/bars.lua') + '"',
+       '../lattice-audio-visualizer/views') + '"',
   ],
   dependencies: [audio_visualizer_dep, canvas_lua_dep, render_dep],
   install: true,

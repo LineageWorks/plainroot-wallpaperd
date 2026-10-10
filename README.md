@@ -202,12 +202,14 @@ See [config.lua.example](config.lua.example) for the initial schema and
 the PipeWire/Cava visualizer path. The visualizer example is also the
 reference for `sample_count`, `bar_count`, and spectrum tuning.
 
-The sound visualizer defaults to its installed `bars.lua` view. Set
-`view_script` to an absolute path to load a user-owned Lua view instead. Copy
-`/usr/share/lattice-audio-visualizer/views/bars.lua` into your configuration
-directory before editing it. Views receive `ctx.data.bars`, `ctx.data.gap`,
-and `ctx.data.corner_radius`; `bar_count` selects up to 1024 bars. The plugin
-routes solid rectangle and ellipse commands from custom views.
+Set the visualizer's `view` setting to a built-in Lua view name such as
+`"bars"`, `"wave"`, `"wave_line"`, or `"spectrum_waves"`. A `.lua` suffix is
+optional. Set it to an absolute path to load a user-owned Lua view. For example,
+copy `/usr/share/lattice-audio-visualizer/views/spectrum_waves.lua` into your
+configuration directory and set `view` to that file's absolute path. Views
+receive `ctx.data.bars`, `ctx.data.gap`, and `ctx.data.corner_radius`;
+`bar_count` selects up to 1024 bars. The plugin routes solid rectangle and
+ellipse commands from custom views.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:

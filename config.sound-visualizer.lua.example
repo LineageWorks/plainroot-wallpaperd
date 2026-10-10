@@ -11,9 +11,7 @@ return {
     {
       path = "/usr/lib/lattice-wallpaperd/plugins/liblattice-sound-visualizer.so",
       settings = {
-        view = "bars",
-        -- Copy bars.lua to your config directory, edit it, and set its path:
-        -- view_script = "/home/alexin/.config/lattice-wallpaperd/views/my-bars.lua",
+        view = "bars", -- bars, wave, wave_line, spectrum_waves, or an absolute Lua path
         output = "HDMI-A-1",
         center = true,
         bar_count = 24,
