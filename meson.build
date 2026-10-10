@@ -24,7 +24,7 @@ render_dep = dependency('lattice-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
 settings_client_dep = dependency('lattice-settings-client', version: '>= 0.1.0')
 audio_visualizer_dep = dependency('lattice-audio-visualizer', version: '>= 0.1.0')
-canvas_lua_dep = dependency('lattice-canvas-lua', version: '>= 0.1.0')
+canvas_lua_dep = dependency('lattice-canvas-lua', version: '>= 0.2.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
