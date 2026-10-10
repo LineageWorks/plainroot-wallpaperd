@@ -56,6 +56,7 @@ wallpaperd = executable(
   'lattice-wallpaperd',
   [
     'src/main.cpp',
+    'src/runtime_control.cpp',
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',

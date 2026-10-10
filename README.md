@@ -142,14 +142,15 @@ messages:
 ```
 
 Set `LATTICE_WALLPAPERD_INSTANCE_ID` to give a development instance its own
-PID and log files under `XDG_RUNTIME_DIR`. Use the same value with `--status`,
-`--reload`, and `--stop`. This lets a debug compositor run its own wallpaperd
-without conflicting with the regular session instance.
+PID, status, and log files under `XDG_RUNTIME_DIR`. Use the same value with
+`--status`, `--reload`, and `--stop`. This lets a debug compositor run its own
+wallpaperd without conflicting with the regular session instance.
 
 Use `--headless` to detach `--run` from the terminal. Logs are written to
 `$XDG_RUNTIME_DIR/lattice-wallpaperd.log` when that directory is available.
-When `LATTICE_WALLPAPERD_INSTANCE_ID` is set, the log and PID files include
-that instance identifier (for example, `lattice-wallpaperd.lattice-debug.log`).
+When `LATTICE_WALLPAPERD_INSTANCE_ID` is set, the log, PID, and status files
+include that instance identifier (for example,
+`lattice-wallpaperd.lattice-debug.log`).
 Without `--headless`, `--run` remains attached to the terminal and debug
 messages are printed to standard error.
 
@@ -177,8 +178,17 @@ The PID file also supports simple service-management commands:
 ./builddir/lattice-wallpaperd --stop
 ```
 
-`--status` returns `0` when running and `3` when stopped. `--stop` is
-idempotent and waits for graceful termination.
+`--status` reports the running process ID, its active configuration
+path, and the plugin IDs loaded by that process. It returns `0` when
+running and `3` when stopped. During startup, the configuration and
+plugin fields are marked unavailable until initialization completes.
+`--stop` is idempotent and waits for graceful termination.
+
+`--run` requires an explicit `--config PATH`. This keeps the
+configuration being inspected clear when multiple configuration files are
+available. The workspace `just run-staged` launcher supplies
+`.stage/etc/lattice/wallpaperd-config.lua` when it launches `--run` without a
+config argument; an explicit `--config` always takes precedence.
 
 The background color can be configured with a Lua file:
 

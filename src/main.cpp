@@ -10,6 +10,7 @@
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
 #include "plugins/plugin_loader.hpp"
+#include "runtime_control.hpp"
 
 #include <lattice/render/render.h>
 #include <lattice/settings/client.h>
@@ -28,8 +29,6 @@ extern "C" {
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <fcntl.h>
 #include <cmath>
 #include <chrono>
 #include <map>
@@ -38,9 +37,6 @@ extern "C" {
 #include <thread>
 #include <vector>
 #include <poll.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
 
 namespace {
 
@@ -106,218 +102,6 @@ void wallpaper_setting_changed(void* user_data, const char* output_name,
 }
 
 bool has_argument(int argc, char** argv, const char* wanted);
-
-std::string runtime_file(const char* suffix) {
-  const char* runtime_directory = std::getenv("XDG_RUNTIME_DIR");
-  const std::string directory =
-      runtime_directory != nullptr && runtime_directory[0] != '\0'
-          ? runtime_directory
-          : "/tmp";
-  std::string instance_suffix;
-  const char* instance = std::getenv("LATTICE_WALLPAPERD_INSTANCE_ID");
-  if (instance != nullptr && instance[0] != '\0') {
-    instance_suffix = ".";
-    for (const unsigned char character : std::string(instance)) {
-      const bool safe = (character >= 'a' && character <= 'z') ||
-                        (character >= 'A' && character <= 'Z') ||
-                        (character >= '0' && character <= '9') ||
-                        character == '_' || character == '-';
-      instance_suffix.push_back(safe ? static_cast<char>(character) : '_');
-    }
-  }
-  return directory + "/lattice-wallpaperd" + instance_suffix + "." + suffix;
-}
-
-struct PidRecord {
-  pid_t pid = 0;
-  unsigned long long start_time = 0;
-};
-
-bool process_start_time(pid_t pid, unsigned long long* start_time) {
-  std::ifstream file("/proc/" + std::to_string(pid) + "/stat");
-  std::string stat;
-  if (!file || !std::getline(file, stat)) return false;
-  const auto command_end = stat.rfind(')');
-  if (command_end == std::string::npos) return false;
-  std::istringstream fields(stat.substr(command_end + 2));
-  char state = 0;
-  if (!(fields >> state)) return false;
-  for (int field = 4; field <= 22; ++field) {
-    unsigned long long value = 0;
-    if (!(fields >> value)) return false;
-    if (field == 22) *start_time = value;
-  }
-  return true;
-}
-
-bool process_is_wallpaperd(pid_t pid) {
-  std::ifstream file("/proc/" + std::to_string(pid) + "/cmdline",
-                     std::ios::binary);
-  std::string command;
-  if (!file || !std::getline(file, command, '\0')) return false;
-  return command.find("lattice-wallpaperd") != std::string::npos;
-}
-
-bool process_matches(const PidRecord& record) {
-  if (record.pid <= 0 || (kill(record.pid, 0) != 0 && errno != EPERM)) return false;
-  unsigned long long current_start_time = 0;
-  if (record.start_time != 0)
-    return process_start_time(record.pid, &current_start_time) &&
-           current_start_time == record.start_time;
-  return process_is_wallpaperd(record.pid);
-}
-
-bool daemonize(std::string* error) {
-  const pid_t first_fork = fork();
-  if (first_fork < 0) {
-    if (error != nullptr) *error = "unable to detach: fork failed";
-    return false;
-  }
-  if (first_fork > 0) std::exit(0);
-  if (setsid() < 0) {
-    if (error != nullptr) *error = "unable to detach: setsid failed";
-    return false;
-  }
-  const pid_t second_fork = fork();
-  if (second_fork < 0) {
-    if (error != nullptr) *error = "unable to detach: second fork failed";
-    return false;
-  }
-  if (second_fork > 0) std::exit(0);
-  umask(0);
-  if (chdir("/") != 0) {
-    if (error != nullptr) *error = "unable to detach: chdir failed";
-    return false;
-  }
-  const int input = open("/dev/null", O_RDONLY);
-  const std::string log_path = runtime_file("log");
-  const int log = open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
-  if (input < 0 || log < 0 || dup2(input, STDIN_FILENO) < 0 ||
-      dup2(log, STDOUT_FILENO) < 0 || dup2(log, STDERR_FILENO) < 0) {
-    if (error != nullptr) *error = "unable to detach: standard stream setup failed";
-    return false;
-  }
-  close(input);
-  close(log);
-  return true;
-}
-
-class PidFile final {
- public:
-  bool create(std::string* error) {
-    path_ = runtime_file("pid");
-    FILE* existing = std::fopen(path_.c_str(), "r");
-    if (existing != nullptr) {
-      long pid = 0;
-      unsigned long long start_time = 0;
-      const bool parsed = std::fscanf(existing, "%ld %llu", &pid, &start_time) >= 1;
-      std::fclose(existing);
-      if (parsed && process_matches({static_cast<pid_t>(pid), start_time})) {
-        if (error != nullptr) *error = "lattice-wallpaperd is already running";
-        return false;
-      }
-      std::remove(path_.c_str());
-    }
-    FILE* file = std::fopen(path_.c_str(), "w");
-    if (file == nullptr) {
-      if (error != nullptr) *error = "unable to create PID file: " + path_;
-      return false;
-    }
-    unsigned long long start_time = 0;
-    if (!process_start_time(getpid(), &start_time)) {
-      std::fclose(file);
-      std::remove(path_.c_str());
-      if (error != nullptr) *error = "unable to determine process start time";
-      return false;
-    }
-    std::fprintf(file, "%ld %llu\n", static_cast<long>(getpid()), start_time);
-    std::fclose(file);
-    active_ = true;
-    return true;
-  }
-
-  ~PidFile() {
-    if (active_) std::remove(path_.c_str());
-  }
-
- private:
-  std::string path_;
-  bool active_ = false;
-};
-
-int reload_running_instance() {
-  const std::string path = runtime_file("pid");
-  FILE* file = std::fopen(path.c_str(), "r");
-  if (file == nullptr) {
-    std::fprintf(stderr, "lattice-wallpaperd: no running instance found\n");
-    return 1;
-  }
-  long pid = 0;
-  unsigned long long start_time = 0;
-  const bool parsed = std::fscanf(file, "%ld %llu", &pid, &start_time) >= 1;
-  std::fclose(file);
-  const PidRecord record{static_cast<pid_t>(pid), start_time};
-  const bool matches = parsed && process_matches(record);
-  if (!matches || kill(record.pid, SIGHUP) != 0) {
-    if (!matches || errno == ESRCH) std::remove(path.c_str());
-    std::fprintf(stderr, "lattice-wallpaperd: unable to reload running instance\n");
-    return 1;
-  }
-  std::printf("lattice-wallpaperd: reload requested\n");
-  return 0;
-}
-
-bool read_running_pid(PidRecord* record) {
-  FILE* file = std::fopen(runtime_file("pid").c_str(), "r");
-  if (file == nullptr) return false;
-  long value = 0;
-  unsigned long long start_time = 0;
-  const bool parsed = std::fscanf(file, "%ld %llu", &value, &start_time) >= 1;
-  std::fclose(file);
-  if (!parsed || value <= 0) return false;
-  record->pid = static_cast<pid_t>(value);
-  record->start_time = start_time;
-  return true;
-}
-
-int status_running_instance() {
-  PidRecord record;
-  if (read_running_pid(&record) && process_matches(record)) {
-    std::printf("lattice-wallpaperd is running (pid %ld)\n",
-                static_cast<long>(record.pid));
-    return 0;
-  }
-  std::remove(runtime_file("pid").c_str());
-  std::puts("lattice-wallpaperd is not running");
-  return 3;
-}
-
-int stop_running_instance() {
-  PidRecord record;
-  if (!read_running_pid(&record) || !process_matches(record)) {
-    std::remove(runtime_file("pid").c_str());
-    std::puts("lattice-wallpaperd is not running");
-    return 0;
-  }
-  if (kill(record.pid, SIGTERM) != 0) {
-    std::fprintf(stderr, "lattice-wallpaperd: unable to stop process %ld\n",
-                 static_cast<long>(record.pid));
-    return 1;
-  }
-  for (int attempt = 0; attempt < 100; ++attempt) {
-    if (!process_matches(record) ||
-        !std::filesystem::exists(runtime_file("pid"))) {
-      std::remove(runtime_file("pid").c_str());
-      std::printf("lattice-wallpaperd stopped (pid %ld)\n",
-                  static_cast<long>(record.pid));
-      return 0;
-    }
-    usleep(20'000);
-  }
-  std::fprintf(stderr, "lattice-wallpaperd: process %ld did not stop\n",
-               static_cast<long>(record.pid));
-  return 1;
-}
 
 void debug_log(bool enabled, const char* format, ...) {
   if (!enabled) return;
@@ -480,20 +264,19 @@ int create_wallpaper_surfaces() {
 int run_renderer(bool continuous, bool debug, bool headless,
                  lattice::config::WallpaperConfig config,
                  const std::string& config_path) {
-  debug_log(debug, "configuration file: %s",
-            config_path.empty() ? "<default>" : config_path.c_str());
-  for (const auto& plugin : config.plugins)
-    debug_log(debug, "configured plugin module: %s", plugin.path.c_str());
   std::string detach_error;
-  if (headless && !daemonize(&detach_error)) {
+  if (headless &&
+      !lattice::wallpaperd::runtime::daemonize(&detach_error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
     return 1;
   }
-  PidFile pid_file;
+  lattice::wallpaperd::runtime::PidFile pid_file;
   if (continuous && !pid_file.create(&detach_error)) {
     std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
     return 1;
   }
+  debug_log(debug, "configuration file: %s",
+            config_path.empty() ? "<built-in defaults>" : config_path.c_str());
   if (continuous) {
     if (!install_signal_handler(SIGINT) || !install_signal_handler(SIGTERM) ||
         (!config_path.empty() && !install_signal_handler(SIGHUP))) {
@@ -583,6 +366,8 @@ int run_renderer(bool continuous, bool debug, bool headless,
     return 1;
   }
   debug_log(debug, "prepared %zu plugin(s)", plugin_runtime->size());
+  for (const auto& plugin_id : plugin_runtime->plugin_ids())
+    debug_log(debug, "loaded plugin: %s", plugin_id.c_str());
   for (const auto& [name, settings] : config.outputs) {
     (void)settings;
     const auto connected = std::any_of(
@@ -645,6 +430,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
   debug_log(debug, "Vulkan renderer initialized for %zu output(s)",
             outputs.outputs().size());
   std::unique_ptr<lattice::audio::PipeWireCapture> audio_capture;
+  lattice::wallpaperd::runtime::StatusFile status_file;
   lattice::scene::AudioReactiveScene scene;
   if (continuous) {
     audio_capture = std::make_unique<lattice::audio::PipeWireCapture>();
@@ -689,6 +475,15 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!audio_capture->start(&error)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
+    }
+  }
+  if (continuous) {
+    std::string status_error;
+    if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
+                             &status_error)) {
+      std::fprintf(stderr,
+                   "lattice-wallpaperd: unable to publish runtime status: %s\n",
+                   status_error.c_str());
     }
   }
   std::uint64_t output_revision = outputs.revision();
@@ -967,6 +762,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
       images.swap(replacement_images);
       renderer = std::move(replacement_renderer);
       plugin_runtime = std::move(replacement_plugins);
+      std::string status_error;
+      if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
+                               &status_error)) {
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: unable to update runtime status: %s\n",
+                     status_error.c_str());
+      }
       debug_log(debug, "reloading configuration from %s", config_path.c_str());
       debug_log(debug, "configuration reload complete");
       output_revision = outputs.revision();
@@ -1021,6 +823,10 @@ bool load_config_argument(int argc, char** argv,
       if (error != nullptr) *error = "--config requires a path";
       return false;
     }
+    if (argv[i + 1][0] == '-') {
+      if (error != nullptr) *error = "--config requires a path";
+      return false;
+    }
     path = argv[++i];
   }
   if (path.empty() && require_path && argc > 2 && argv[2][0] != '-')
@@ -1060,13 +866,13 @@ int main(int argc, char** argv) {
     return audio_test(has_argument(argc, argv, "--debug"));
 
   if (argc > 1 && std::strcmp(argv[1], "--reload") == 0)
-    return reload_running_instance();
+    return lattice::wallpaperd::runtime::reload_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--status") == 0)
-    return status_running_instance();
+    return lattice::wallpaperd::runtime::status_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--stop") == 0)
-    return stop_running_instance();
+    return lattice::wallpaperd::runtime::stop_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--list-outputs") == 0) {
     return list_outputs();
@@ -1080,7 +886,12 @@ int main(int argc, char** argv) {
     lattice::config::WallpaperConfig config;
     std::string config_path;
     std::string error;
-    if (!load_config_argument(argc, argv, &config, false, &error, &config_path)) {
+    if (!has_argument(argc, argv, "--config")) {
+      std::fprintf(stderr,
+                   "lattice-wallpaperd: --run requires --config PATH\n");
+      return 2;
+    }
+    if (!load_config_argument(argc, argv, &config, true, &error, &config_path)) {
       std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
       return 1;
     }
@@ -1127,6 +938,7 @@ int main(int argc, char** argv) {
 
   std::puts("lattice-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
-  std::puts("--render-frame, --run [--headless], --audio-test, --reload, --status, or --stop");
+  std::puts("--render-frame, --run --config PATH [--headless], --audio-test,");
+  std::puts("--reload, --status, or --stop");
   return 0;
 }
