@@ -730,40 +730,60 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      reload_error.c_str());
         continue;
       }
-      auto replacement_plugins = lattice::plugins::PluginRuntime::prepare(
-          replacement.plugins, plugin_host.api(), &reload_error);
-      if (replacement_plugins == nullptr) {
-        std::fprintf(stderr,
-                     "lattice-wallpaperd: plugin configuration reload failed: %s\n",
-                     reload_error.c_str());
-        continue;
-      }
-      if (!surfaces.sync_plugin_surfaces(&reload_error)) {
-        std::fprintf(stderr,
-                     "lattice-wallpaperd: plugin surface reload failed: %s\n",
-                     reload_error.c_str());
-        continue;
-      }
       std::map<std::uint32_t, lattice::image::Image> replacement_images;
       if (!load_images(replacement, &replacement_images)) {
         std::fprintf(stderr,
                      "lattice-wallpaperd: configuration reload failed while loading images\n");
         continue;
       }
+
+      // Vulkan's Wayland FIFO protocol permits one active FIFO per surface.
+      // Retire the old renderer and plugin surfaces before preparing their
+      // replacements; otherwise an unchanged reload attempts to install a
+      // second FIFO on every existing surface.
+      renderer->shutdown();
+      plugin_runtime.reset();
+      auto restore_active_runtime = [&](const std::string& cause) {
+        std::string restore_error;
+        auto restored_plugins = lattice::plugins::PluginRuntime::prepare(
+            config.plugins, plugin_host.api(), &restore_error);
+        if (restored_plugins == nullptr ||
+            !surfaces.sync_plugin_surfaces(&restore_error) ||
+            !renderer->initialize(&restore_error)) {
+          std::fprintf(stderr,
+                       "lattice-wallpaperd: configuration reload failed: %s\n"
+                       "lattice-wallpaperd: unable to restore the active runtime: %s\n",
+                       cause.c_str(), restore_error.c_str());
+          return false;
+        }
+        plugin_runtime = std::move(restored_plugins);
+        std::fprintf(stderr,
+                     "lattice-wallpaperd: configuration reload failed: %s\n",
+                     cause.c_str());
+        return true;
+      };
+
+      auto replacement_plugins = lattice::plugins::PluginRuntime::prepare(
+          replacement.plugins, plugin_host.api(), &reload_error);
+      if (replacement_plugins == nullptr) {
+        if (!restore_active_runtime(reload_error)) return 1;
+        continue;
+      }
+      if (!surfaces.sync_plugin_surfaces(&reload_error)) {
+        replacement_plugins.reset();
+        if (!restore_active_runtime(reload_error)) return 1;
+        continue;
+      }
       auto replacement_renderer =
           std::make_unique<lattice::graphics::VulkanRenderer>(
               surfaces, replacement, replacement_images);
       if (!replacement_renderer->initialize(&reload_error)) {
-        std::fprintf(stderr,
-                     "lattice-wallpaperd: configuration reload failed: %s\n",
-                     reload_error.c_str());
+        replacement_renderer.reset();
+        replacement_plugins.reset();
+        if (!restore_active_runtime(reload_error)) return 1;
         continue;
       }
 
-      // Prepare the complete replacement renderer while the active runtime is
-      // still intact. Only retire the old Vulkan resources after preparation
-      // succeeds, and retire them before destroying their plugin surfaces.
-      renderer->shutdown();
       std::swap(config, replacement);
       images.swap(replacement_images);
       renderer = std::move(replacement_renderer);
