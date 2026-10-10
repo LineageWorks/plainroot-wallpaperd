@@ -66,9 +66,16 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
   lua_options.struct_size = sizeof(lua_options);
   if (state->audio_visualizer == NULL ||
       lattice_canvas_lua_options_default_v1(&lua_options) !=
-          LATTICE_CANVAS_LUA_RESULT_OK ||
-      (state->lua_view =
-           lattice_canvas_lua_view_create_v1(&lua_options)) == NULL) {
+          LATTICE_CANVAS_LUA_RESULT_OK) {
+    lattice_audio_visualizer_destroy(state->audio_visualizer);
+    free(state);
+    return NULL;
+  }
+  // Curved spectrum views expand each trace into many small line stamps.
+  // Match the bounded budget used by the standalone visualizer demo.
+  lua_options.max_commands_per_call = 65536U;
+  state->lua_view = lattice_canvas_lua_view_create_v1(&lua_options);
+  if (state->lua_view == NULL) {
     lattice_audio_visualizer_destroy(state->audio_visualizer);
     free(state);
     return NULL;
