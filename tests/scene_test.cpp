@@ -6,8 +6,8 @@
 namespace {
 
 void test_attack_and_release_are_smoothed() {
-  lattice::scene::AudioReactiveScene effect;
-  lattice::scene::SceneInput input;
+  plainroot::scene::AudioReactiveScene effect;
+  plainroot::scene::SceneInput input;
   input.timestamp_ns = 1'000'000'000;
   input.audio_level = 1.0;
 
@@ -26,8 +26,8 @@ void test_attack_and_release_are_smoothed() {
 }
 
 void test_silence_forces_release() {
-  lattice::scene::AudioReactiveScene effect;
-  lattice::scene::SceneInput input;
+  plainroot::scene::AudioReactiveScene effect;
+  plainroot::scene::SceneInput input;
   input.timestamp_ns = 1'000'000'000;
   input.audio_level = 1.0;
   effect.update(input);

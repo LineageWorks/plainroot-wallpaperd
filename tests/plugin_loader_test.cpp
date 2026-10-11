@@ -1,6 +1,6 @@
 #include "../src/plugins/plugin_loader.hpp"
 
-#include <lattice/audio/audio.h>
+#include <plainroot/audio/audio.h>
 
 #include <cassert>
 #include <cmath>
@@ -17,12 +17,12 @@ int created_surfaces = 0;
 int destroyed_surfaces = 0;
 bool expected_sound_visualizer = false;
 
-std::uint32_t output_count(const lattice_plugin_host_v1*) { return 1; }
+std::uint32_t output_count(const plainroot_plugin_host_v1*) { return 1; }
 
-std::uint32_t no_outputs(const lattice_plugin_host_v1*) { return 0; }
+std::uint32_t no_outputs(const plainroot_plugin_host_v1*) { return 0; }
 
-int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
-               lattice_plugin_output_v1* output) {
+int get_output(const plainroot_plugin_host_v1*, std::uint32_t index,
+               plainroot_plugin_output_v1* output) {
   if (index != 0 || output == nullptr) return 0;
   output->global_name = 7;
   output->name = "test-output";
@@ -32,14 +32,14 @@ int get_output(const lattice_plugin_host_v1*, std::uint32_t index,
   return 1;
 }
 
-int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
+int create_surface(const plainroot_plugin_host_v1*, const char*, const char*,
                    std::uint32_t output_global,
-                   const lattice_plugin_surface_options_v1* options,
-                   lattice_plugin_surface_v1* surface) {
+                   const plainroot_plugin_surface_options_v1* options,
+                   plainroot_plugin_surface_v1* surface) {
   if (output_global != 7 || options == nullptr ||
       options->layer != (expected_sound_visualizer
-                             ? LATTICE_PLUGIN_LAYER_BOTTOM
-                             : LATTICE_PLUGIN_LAYER_BACKGROUND) ||
+                             ? PLAINROOT_PLUGIN_LAYER_BOTTOM
+                             : PLAINROOT_PLUGIN_LAYER_BACKGROUND) ||
       options->width != (expected_sound_visualizer ? 0u : 480u) ||
       options->height != (expected_sound_visualizer ? 0u : 80u) ||
       surface == nullptr)
@@ -49,7 +49,7 @@ int create_surface(const lattice_plugin_host_v1*, const char*, const char*,
   return surface->handle != nullptr;
 }
 
-void destroy_surface(const lattice_plugin_host_v1*, lattice_plugin_surface_v1* surface) {
+void destroy_surface(const plainroot_plugin_host_v1*, plainroot_plugin_surface_v1* surface) {
   if (surface == nullptr) return;
   std::free(surface->handle);
   surface->handle = nullptr;
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
   const bool waveform_view = argc == 4;
   assert(!waveform_view || sound_visualizer);
   expected_sound_visualizer = sound_visualizer;
-  lattice::plugins::PluginRegistry registry;
+  plainroot::plugins::PluginRegistry registry;
   std::string error;
   assert(registry.load(argv[1], &error));
   assert(error.empty());
@@ -75,8 +75,8 @@ int main(int argc, char** argv) {
   assert(std::string(module->descriptor().views[0].id) ==
          (sound_visualizer ? "bars" : "test-view"));
 
-  const lattice_plugin_host_v1 host = {
-      sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
+  const plainroot_plugin_host_v1 host = {
+      sizeof(plainroot_plugin_host_v1), PLAINROOT_PLUGIN_ABI_VERSION, nullptr,
       nullptr, output_count, get_output, create_surface, destroy_surface};
   auto invalid_settings_instance = module->create(&host, &error);
   assert(invalid_settings_instance != nullptr);
@@ -91,28 +91,28 @@ int main(int argc, char** argv) {
   assert(instance->create_views(&host, &error));
   assert(instance->view_count() == 1);
   double spectrum[48] = {};
-  float waveform[LATTICE_AUDIO_WAVEFORM_FRAMES] = {};
+  float waveform[PLAINROOT_AUDIO_WAVEFORM_FRAMES] = {};
   for (std::size_t index = 0; index < 48; ++index)
     spectrum[index] = static_cast<double>(index % 24) / 24.0;
-  for (std::size_t index = 0; index < LATTICE_AUDIO_WAVEFORM_FRAMES; ++index)
+  for (std::size_t index = 0; index < PLAINROOT_AUDIO_WAVEFORM_FRAMES; ++index)
     waveform[index] = static_cast<float>(std::sin(index * 0.05));
-  const lattice_plugin_frame_v1 frame = {
-      sizeof(lattice_plugin_frame_v1), 42, 0.5,
+  const plainroot_plugin_frame_v1 frame = {
+      sizeof(plainroot_plugin_frame_v1), 42, 0.5,
       sound_visualizer ? spectrum : nullptr, sound_visualizer ? 48u : 0u,
       sound_visualizer ? 2u : 0u,
       waveform_view ? waveform : nullptr,
-      waveform_view ? LATTICE_AUDIO_WAVEFORM_FRAMES : 0u};
+      waveform_view ? PLAINROOT_AUDIO_WAVEFORM_FRAMES : 0u};
   assert(instance->update(frame, &error));
-  lattice::render::CommandList commands;
+  plainroot::render::CommandList commands;
   assert(instance->render(frame, &commands, &error));
   if (sound_visualizer) {
     // bars.lua emits 24 bars; the waveform views consume PCM samples instead.
     assert(commands.size() > 0);
     if (!waveform_view) assert(commands.size() == 24);
     for (std::size_t index = 0; index < commands.size(); ++index) {
-      lattice::render::Command command{};
+      plainroot::render::Command command{};
       assert(commands.get(index, &command));
-      assert(command.type == LATTICE_RENDER_COMMAND_RECTANGLE);
+      assert(command.type == PLAINROOT_RENDER_COMMAND_RECTANGLE);
       assert(command.target_id == 7);
       assert(command.user_tag != nullptr);
       assert(command.width > 0.0F);
@@ -121,23 +121,23 @@ int main(int argc, char** argv) {
     }
   } else {
     assert(commands.size() == 1);
-    lattice::render::Command command{};
+    plainroot::render::Command command{};
     assert(commands.get(0, &command));
-    assert(command.type == LATTICE_RENDER_COMMAND_TEXT);
-    assert(std::strcmp(command.text, "Lattice") == 0);
+    assert(command.type == PLAINROOT_RENDER_COMMAND_TEXT);
+    assert(std::strcmp(command.text, "PlainrootDE") == 0);
     assert(command.font_size == 24.0F);
   }
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);
-  lattice::render::CommandList invalid_commands;
-  lattice::render::Command invalid_rectangle{};
-  invalid_rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
+  plainroot::render::CommandList invalid_commands;
+  plainroot::render::Command invalid_rectangle{};
+  invalid_rectangle.type = PLAINROOT_RENDER_COMMAND_RECTANGLE;
   invalid_rectangle.width = 0.0F;
   invalid_rectangle.height = 10.0F;
   assert(!invalid_commands.emit(invalid_rectangle));
-  lattice::render::Command clipped_rectangle{};
-  clipped_rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
+  plainroot::render::Command clipped_rectangle{};
+  clipped_rectangle.type = PLAINROOT_RENDER_COMMAND_RECTANGLE;
   clipped_rectangle.width = 10.0F;
   clipped_rectangle.height = 10.0F;
   clipped_rectangle.has_clip = true;
@@ -145,12 +145,12 @@ int main(int argc, char** argv) {
   clipped_rectangle.clip_height = 10.0F;
   assert(!invalid_commands.emit(clipped_rectangle));
 
-  const lattice_plugin_host_v1 empty_host = {
-      sizeof(lattice_plugin_host_v1), LATTICE_PLUGIN_ABI_VERSION, nullptr,
+  const plainroot_plugin_host_v1 empty_host = {
+      sizeof(plainroot_plugin_host_v1), PLAINROOT_PLUGIN_ABI_VERSION, nullptr,
       nullptr, no_outputs, get_output, nullptr, nullptr};
   error.clear();
-  const std::vector<lattice::config::PluginSpec> plugins = {{argv[1], {}}};
-  auto failed_runtime = lattice::plugins::PluginRuntime::prepare(
+  const std::vector<plainroot::config::PluginSpec> plugins = {{argv[1], {}}};
+  auto failed_runtime = plainroot::plugins::PluginRuntime::prepare(
       plugins, &empty_host, &error);
   assert(failed_runtime == nullptr);
   assert(error.find("view creation failed") != std::string::npos);

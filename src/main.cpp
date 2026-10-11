@@ -5,16 +5,16 @@
 #include "wayland/wallpaper_surfaces.hpp"
 #include "graphics/vulkan_renderer.hpp"
 #include "config/wallpaper_config.hpp"
-#include <lattice/image/image.hpp>
+#include <plainroot/image/image.hpp>
 #include "audio/pipewire_capture.hpp"
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
 #include "plugins/plugin_loader.hpp"
 #include "runtime_control.hpp"
 
-#include <lattice/render/render.h>
-#include <lattice/settings/client.h>
-#include <lattice/audio/audio.h>
+#include <plainroot/render/render.h>
+#include <plainroot/settings/client.h>
+#include <plainroot/audio/audio.h>
 
 extern "C" {
 #include <lua.h>
@@ -111,7 +111,7 @@ bool has_argument(int argc, char** argv, const char* wanted);
 
 void debug_log(bool enabled, const char* format, ...) {
   if (!enabled) return;
-  std::fputs("lattice-wallpaperd: debug: ", stderr);
+  std::fputs("plainroot-wallpaperd: debug: ", stderr);
   va_list arguments;
   va_start(arguments, format);
   std::vfprintf(stderr, format, arguments);
@@ -119,7 +119,7 @@ void debug_log(bool enabled, const char* format, ...) {
   std::fputc('\n', stderr);
 }
 
-bool validate_config_images(const lattice::config::WallpaperConfig& config,
+bool validate_config_images(const plainroot::config::WallpaperConfig& config,
                             std::string* error) {
   std::set<std::string> paths;
   if (!config.defaults.image_path.empty()) paths.insert(config.defaults.image_path);
@@ -132,9 +132,9 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
     if (!settings.image_path.empty()) paths.insert(settings.image_path);
   }
   for (const auto& path : paths) {
-    lattice::image::Image image;
+    plainroot::image::Image image;
     std::string image_error;
-    if (!lattice::image::Image::load_file(path, &image, &image_error)) {
+    if (!plainroot::image::Image::load_file(path, &image, &image_error)) {
       if (error != nullptr) *error = image_error;
       return false;
     }
@@ -142,9 +142,9 @@ bool validate_config_images(const lattice::config::WallpaperConfig& config,
   return true;
 }
 
-bool validate_config_plugins(const lattice::config::WallpaperConfig& config,
+bool validate_config_plugins(const plainroot::config::WallpaperConfig& config,
                              std::string* error) {
-  lattice::plugins::PluginRegistry registry;
+  plainroot::plugins::PluginRegistry registry;
   for (const auto& plugin : config.plugins) {
     if (!registry.load(plugin.path, error)) return false;
   }
@@ -154,30 +154,30 @@ bool validate_config_plugins(const lattice::config::WallpaperConfig& config,
 int dependency_smoke_test() {
   lua_State* lua = luaL_newstate();
   if (lua == nullptr) {
-    std::fprintf(stderr, "lattice-wallpaperd: Lua initialization failed\n");
+    std::fprintf(stderr, "plainroot-wallpaperd: Lua initialization failed\n");
     return 1;
   }
 
   uint32_t vulkan_version = VK_MAKE_API_VERSION(0, 1, 0, 0);
   if (vkEnumerateInstanceVersion(&vulkan_version) != VK_SUCCESS) {
-    std::fprintf(stderr, "lattice-wallpaperd: Vulkan is unavailable\n");
+    std::fprintf(stderr, "plainroot-wallpaperd: Vulkan is unavailable\n");
     lua_close(lua);
     return 1;
   }
 
-  lattice_audio_options_v1 audio_options{};
-  lattice_audio_capture* audio_capture = nullptr;
+  plainroot_audio_options_v1 audio_options{};
+  plainroot_audio_capture* audio_capture = nullptr;
   char audio_error[512]{};
-  if (lattice_audio_options_default_v1(&audio_options) !=
-          LATTICE_AUDIO_RESULT_OK ||
-      lattice_audio_capture_create_v1(&audio_options, &audio_capture,
+  if (plainroot_audio_options_default_v1(&audio_options) !=
+          PLAINROOT_AUDIO_RESULT_OK ||
+      plainroot_audio_capture_create_v1(&audio_options, &audio_capture,
                                       audio_error, sizeof(audio_error)) !=
-          LATTICE_AUDIO_RESULT_OK) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", audio_error);
+          PLAINROOT_AUDIO_RESULT_OK) {
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", audio_error);
     lua_close(lua);
     return 1;
   }
-  lattice_audio_capture_destroy_v1(audio_capture);
+  plainroot_audio_capture_destroy_v1(audio_capture);
 
   lua_close(lua);
   return 0;
@@ -186,17 +186,17 @@ int dependency_smoke_test() {
 int audio_test(bool debug) {
   stop_requested = 0;
   if (!install_signal_handler(SIGINT) || !install_signal_handler(SIGTERM)) {
-    std::fprintf(stderr, "lattice-wallpaperd: unable to install signal handlers\n");
+    std::fprintf(stderr, "plainroot-wallpaperd: unable to install signal handlers\n");
     return 1;
   }
-  lattice::audio::PipeWireCapture capture;
+  plainroot::audio::PipeWireCapture capture;
   capture.set_debug(debug);
   std::string error;
   if (!capture.start(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  std::printf("lattice-wallpaperd: audio test running; press Ctrl-C to stop\n");
+  std::printf("plainroot-wallpaperd: audio test running; press Ctrl-C to stop\n");
   std::uint64_t last_sequence = 0;
   while (stop_requested == 0) {
     const auto snapshot = capture.latest_snapshot();
@@ -225,10 +225,10 @@ int audio_test(bool debug) {
 }
 
 int list_outputs() {
-  lattice::wayland::OutputManager manager;
+  plainroot::wayland::OutputManager manager;
   std::string error;
   if (!manager.initialize(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
 
@@ -249,15 +249,15 @@ int list_outputs() {
 }
 
 int create_wallpaper_surfaces() {
-  lattice::wayland::OutputManager outputs;
+  plainroot::wayland::OutputManager outputs;
   std::string error;
   if (!outputs.initialize(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  plainroot::wayland::WallpaperSurfaceManager surfaces(outputs);
   if (!surfaces.create_for_all_outputs(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   for (const auto& [global_name, surface] : surfaces.surfaces()) {
@@ -268,17 +268,17 @@ int create_wallpaper_surfaces() {
 }
 
 int run_renderer(bool continuous, bool debug, bool headless,
-                 lattice::config::WallpaperConfig config,
+                 plainroot::config::WallpaperConfig config,
                  const std::string& config_path) {
   std::string detach_error;
   if (headless &&
-      !lattice::wallpaperd::runtime::daemonize(&detach_error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
+      !plainroot::wallpaperd::runtime::daemonize(&detach_error)) {
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", detach_error.c_str());
     return 1;
   }
-  lattice::wallpaperd::runtime::PidFile pid_file;
+  plainroot::wallpaperd::runtime::PidFile pid_file;
   if (continuous && !pid_file.create(&detach_error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", detach_error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", detach_error.c_str());
     return 1;
   }
   debug_log(debug, "configuration file: %s",
@@ -286,33 +286,33 @@ int run_renderer(bool continuous, bool debug, bool headless,
   if (continuous) {
     if (!install_signal_handler(SIGINT) || !install_signal_handler(SIGTERM) ||
         (!config_path.empty() && !install_signal_handler(SIGHUP))) {
-      std::fprintf(stderr, "lattice-wallpaperd: unable to install signal handlers\n");
+      std::fprintf(stderr, "plainroot-wallpaperd: unable to install signal handlers\n");
       return 1;
     }
   }
-  lattice::wayland::OutputManager outputs;
+  plainroot::wayland::OutputManager outputs;
   outputs.set_debug(debug);
   std::string error;
   if (!outputs.initialize(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   std::array<char, 512> settings_error{};
   using SettingsClientPtr = std::unique_ptr<
-      lattice_settings_client,
-      decltype(&lattice_settings_client_destroy)>;
+      plainroot_settings_client,
+      decltype(&plainroot_settings_client_destroy)>;
   SettingsClientPtr settings_client(
-      lattice_settings_client_create_v1(settings_error.data(),
+      plainroot_settings_client_create_v1(settings_error.data(),
                                         settings_error.size()),
-      lattice_settings_client_destroy);
+      plainroot_settings_client_destroy);
   WallpaperSettingQueue setting_updates;
   bool settings_available = settings_client != nullptr;
   if (!settings_available) {
     std::fprintf(stderr,
-                 "lattice-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
+                 "plainroot-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
                  settings_error.data());
   } else {
-    (void)lattice_settings_client_subscribe_wallpaper_changes_v1(
+    (void)plainroot_settings_client_subscribe_wallpaper_changes_v1(
         settings_client.get(), wallpaper_setting_changed, &setting_updates);
     for (const auto& [global_name, output] : outputs.outputs()) {
       (void)global_name;
@@ -320,13 +320,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
       std::array<char, 4096> wallpaper_path{};
       settings_error.fill('\0');
       const auto result =
-          lattice_settings_client_get_wallpaper_for_output_v1(
+          plainroot_settings_client_get_wallpaper_for_output_v1(
               settings_client.get(), output.name.c_str(), wallpaper_path.data(),
               wallpaper_path.size(), settings_error.data(),
               settings_error.size());
-      if (result != LATTICE_SETTINGS_RESULT_OK) {
+      if (result != PLAINROOT_SETTINGS_RESULT_OK) {
         std::fprintf(stderr,
-                     "lattice-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
+                     "plainroot-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
                      settings_error.data());
         settings_available = false;
         break;
@@ -337,12 +337,12 @@ int run_renderer(bool continuous, bool debug, bool headless,
       // Lua plugin list and its settings unchanged for this runtime.
       runtime_settings.image_path = wallpaper_path.data();
       runtime_settings.image_enabled = true;
-      lattice::image::Image image_check;
+      plainroot::image::Image image_check;
       std::string image_error;
-      if (!lattice::image::Image::load_file(runtime_settings.image_path,
+      if (!plainroot::image::Image::load_file(runtime_settings.image_path,
                                             &image_check, &image_error)) {
         std::fprintf(stderr,
-                     "lattice-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
+                     "plainroot-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
                      output.name.c_str(), image_error.c_str());
         continue;
       }
@@ -352,23 +352,23 @@ int run_renderer(bool continuous, bool debug, bool headless,
                 output.name.c_str(), wallpaper_path.data());
     }
   }
-  lattice::wayland::WallpaperSurfaceManager surfaces(outputs);
+  plainroot::wayland::WallpaperSurfaceManager surfaces(outputs);
   surfaces.set_debug(debug);
   if (!surfaces.create_for_all_outputs(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  lattice::plugins::WaylandPluginHost plugin_host(surfaces);
+  plainroot::plugins::WaylandPluginHost plugin_host(surfaces);
   std::string plugin_error;
-  auto plugin_runtime = lattice::plugins::PluginRuntime::prepare(
+  auto plugin_runtime = plainroot::plugins::PluginRuntime::prepare(
       config.plugins, plugin_host.api(), &plugin_error);
   if (plugin_runtime == nullptr) {
-    std::fprintf(stderr, "lattice-wallpaperd: plugin startup failed: %s\n",
+    std::fprintf(stderr, "plainroot-wallpaperd: plugin startup failed: %s\n",
                  plugin_error.c_str());
     return 1;
   }
   if (!surfaces.sync_plugin_surfaces(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   debug_log(debug, "prepared %zu plugin(s)", plugin_runtime->size());
@@ -381,13 +381,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
         [&name](const auto& entry) { return entry.second.name == name; });
     if (!connected)
       std::fprintf(stderr,
-                   "lattice-wallpaperd: warning: configured output is not connected: %s\n",
+                   "plainroot-wallpaperd: warning: configured output is not connected: %s\n",
                    name.c_str());
   }
-  std::map<std::uint32_t, lattice::image::Image> images;
-  const auto load_images = [&](const lattice::config::WallpaperConfig& settings_config,
+  std::map<std::uint32_t, plainroot::image::Image> images;
+  const auto load_images = [&](const plainroot::config::WallpaperConfig& settings_config,
                                std::map<std::uint32_t,
-                                        lattice::image::Image>* destination)
+                                        plainroot::image::Image>* destination)
       -> bool {
     if (destination == nullptr) return false;
     auto& target = *destination;
@@ -414,11 +414,11 @@ int run_renderer(bool continuous, bool debug, bool headless,
       }
       debug_log(debug, "output %u (%s): loading %s", global_name,
                 output.name.c_str(), settings.image_path.c_str());
-      lattice::image::Image image;
+      plainroot::image::Image image;
       std::string image_error;
-      if (!lattice::image::Image::load_file(settings.image_path, &image,
+      if (!plainroot::image::Image::load_file(settings.image_path, &image,
                                             &image_error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: output %s: %s\n",
+        std::fprintf(stderr, "plainroot-wallpaperd: output %s: %s\n",
                      output.name.c_str(), image_error.c_str());
         return false;
       }
@@ -427,19 +427,19 @@ int run_renderer(bool continuous, bool debug, bool headless,
     return true;
   };
   if (!load_images(config, &images)) return 1;
-  auto renderer = std::make_unique<lattice::graphics::VulkanRenderer>(
+  auto renderer = std::make_unique<plainroot::graphics::VulkanRenderer>(
       surfaces, config, images);
   if (!renderer->initialize(&error)) {
-    std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+    std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
   debug_log(debug, "Vulkan renderer initialized for %zu output(s)",
             outputs.outputs().size());
-  std::unique_ptr<lattice::audio::PipeWireCapture> audio_capture;
-  lattice::wallpaperd::runtime::StatusFile status_file;
-  lattice::scene::AudioReactiveScene scene;
+  std::unique_ptr<plainroot::audio::PipeWireCapture> audio_capture;
+  plainroot::wallpaperd::runtime::StatusFile status_file;
+  plainroot::scene::AudioReactiveScene scene;
   if (continuous) {
-    audio_capture = std::make_unique<lattice::audio::PipeWireCapture>();
+    audio_capture = std::make_unique<plainroot::audio::PipeWireCapture>();
     audio_capture->set_debug(debug);
     std::size_t spectrum_samples = 256;
     int spectrum_autosens = 1;
@@ -471,7 +471,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!audio_capture->configure_spectrum(
             spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
             spectrum_low_cutoff, spectrum_high_cutoff, &error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     debug_log(debug, "Cava configured: %zu bins, autosens %d, noise reduction %.2f, "
@@ -479,7 +479,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
               spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
               spectrum_low_cutoff, spectrum_high_cutoff);
     if (!audio_capture->start(&error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
   }
@@ -488,7 +488,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
                              &status_error)) {
       std::fprintf(stderr,
-                   "lattice-wallpaperd: unable to publish runtime status: %s\n",
+                   "plainroot-wallpaperd: unable to publish runtime status: %s\n",
                    status_error.c_str());
     }
   }
@@ -504,12 +504,12 @@ int run_renderer(bool continuous, bool debug, bool headless,
       audio_update_ready =
           audio_capture->latest_snapshot().sequence != rendered_audio_sequence;
     if (!continuous || surfaces.ready_for_frame() || audio_update_ready) {
-      lattice_plugin_frame_v1 plugin_frame{
-          sizeof(lattice_plugin_frame_v1),
+      plainroot_plugin_frame_v1 plugin_frame{
+          sizeof(plainroot_plugin_frame_v1),
           static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
               std::chrono::steady_clock::now().time_since_epoch()).count()),
           0.0, nullptr, 0, 0, nullptr, 0};
-      lattice::audio::AudioSnapshot audio_snapshot;
+      plainroot::audio::AudioSnapshot audio_snapshot;
       if (audio_capture) {
         audio_snapshot = audio_capture->latest_snapshot();
         const auto& snapshot = audio_snapshot;
@@ -557,7 +557,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
                     snapshot.spectrum.size(), snapshot.spectrum_channels, active,
                     peak_value, peak_index, values.str().c_str());
         }
-        lattice::scene::SceneInput input;
+        plainroot::scene::SceneInput input;
         input.timestamp_ns = snapshot.timestamp_ns;
         input.silent = snapshot.silent;
         input.underrun = snapshot.underrun;
@@ -565,7 +565,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
           input.audio_level = std::max(input.audio_level, value);
         const auto scene_frame = scene.update(input);
         if (!renderer->update_scene(scene_frame, &error)) {
-          std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+          std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
           return 1;
         }
         plugin_frame.timestamp_ns = snapshot.timestamp_ns;
@@ -578,13 +578,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
             static_cast<std::uint32_t>(snapshot.waveform.size());
       }
       if (!plugin_runtime->update(plugin_frame, &error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: plugin frame failed: %s\n",
+        std::fprintf(stderr, "plainroot-wallpaperd: plugin frame failed: %s\n",
                      error.c_str());
         return 1;
       }
-      lattice::render::CommandList plugin_commands;
+      plainroot::render::CommandList plugin_commands;
       if (!plugin_runtime->render(plugin_frame, &plugin_commands, &error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: plugin render failed: %s\n",
+        std::fprintf(stderr, "plainroot-wallpaperd: plugin render failed: %s\n",
                      error.c_str());
         return 1;
       }
@@ -594,7 +594,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       if (debug && plugin_render_now - last_plugin_render_debug >=
                        std::chrono::seconds(1)) {
         last_plugin_render_debug = plugin_render_now;
-        lattice::render::Command first_command{};
+        plainroot::render::Command first_command{};
         if (plugin_commands.size() != 0 &&
             plugin_commands.get(0, &first_command)) {
           debug_log(debug,
@@ -612,19 +612,19 @@ int run_renderer(bool continuous, bool debug, bool headless,
         }
       }
       if (!renderer->update_commands(plugin_commands, &error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+        std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
         return 1;
       }
       if (!continuous || surfaces.request_frame_callbacks()) {
         if (!renderer->render_frame(&error)) {
-          std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+          std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
           return 1;
         }
         if (renderer->needs_recreate()) {
           renderer->shutdown();
           if (!surfaces.sync(&error) || !load_images(config, &images) ||
               !renderer->initialize(&error)) {
-            std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+            std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
             return 1;
           }
           output_revision = outputs.revision();
@@ -635,23 +635,23 @@ int run_renderer(bool continuous, bool debug, bool headless,
         }
       } else {
         std::fprintf(stderr,
-                     "lattice-wallpaperd: unable to request Wayland frame callback\n");
+                     "plainroot-wallpaperd: unable to request Wayland frame callback\n");
         return 1;
       }
     }
     if (!continuous) break;
     if (!wait_for_wayland_events(outputs.display(), &error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     if (settings_available)
-      lattice_settings_client_dispatch_v1(settings_client.get());
+      plainroot_settings_client_dispatch_v1(settings_client.get());
     if (stop_requested != 0) break;
     if (!setting_updates.updates.empty()) {
       auto updates = std::move(setting_updates.updates);
       setting_updates.updates.clear();
       for (const auto& update : updates) {
-        lattice::config::WallpaperConfig replacement_config = config;
+        plainroot::config::WallpaperConfig replacement_config = config;
         if (update.wallpaper_path.empty()) {
           replacement_config.runtime_output_overrides.erase(
               update.output_name);
@@ -660,13 +660,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
               update.output_name);
           runtime_settings.image_path = update.wallpaper_path;
           runtime_settings.image_enabled = true;
-          lattice::image::Image image_check;
+          plainroot::image::Image image_check;
           std::string image_error;
-          if (!lattice::image::Image::load_file(update.wallpaper_path,
+          if (!plainroot::image::Image::load_file(update.wallpaper_path,
                                                 &image_check,
                                                 &image_error)) {
             std::fprintf(stderr,
-                         "lattice-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
+                         "plainroot-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
                          update.output_name.c_str(), image_error.c_str());
             continue;
           }
@@ -683,15 +683,15 @@ int run_renderer(bool continuous, bool debug, bool headless,
               std::move(replacement_config.runtime_output_overrides);
           continue;
         }
-        std::map<std::uint32_t, lattice::image::Image> replacement_images;
+        std::map<std::uint32_t, plainroot::image::Image> replacement_images;
         if (!load_images(replacement_config, &replacement_images)) {
           std::fprintf(stderr,
-                       "lattice-wallpaperd: could not load wallpaper update for %s\n",
+                       "plainroot-wallpaperd: could not load wallpaper update for %s\n",
                        update.output_name.c_str());
           continue;
         }
         auto replacement_renderer =
-            std::make_unique<lattice::graphics::VulkanRenderer>(
+            std::make_unique<plainroot::graphics::VulkanRenderer>(
                 surfaces, replacement_config, replacement_images);
         std::string replacement_error;
         // A Wayland surface can have only one active Vulkan FIFO/swapchain.
@@ -701,13 +701,13 @@ int run_renderer(bool continuous, bool debug, bool headless,
           std::string restore_error;
           if (!renderer->initialize(&restore_error)) {
             std::fprintf(stderr,
-                         "lattice-wallpaperd: unable to prepare wallpaper update: %s\n"
-                         "lattice-wallpaperd: unable to restore the active renderer: %s\n",
+                         "plainroot-wallpaperd: unable to prepare wallpaper update: %s\n"
+                         "plainroot-wallpaperd: unable to restore the active renderer: %s\n",
                          replacement_error.c_str(), restore_error.c_str());
             return 1;
           }
           std::fprintf(stderr,
-                       "lattice-wallpaperd: unable to prepare wallpaper update: %s\n",
+                       "plainroot-wallpaperd: unable to prepare wallpaper update: %s\n",
                        replacement_error.c_str());
           continue;
         }
@@ -721,24 +721,24 @@ int run_renderer(bool continuous, bool debug, bool headless,
     }
     if (reload_requested != 0) {
       reload_requested = 0;
-      lattice::config::WallpaperConfig replacement;
+      plainroot::config::WallpaperConfig replacement;
       std::string reload_error;
-      if (!lattice::config::WallpaperConfigLoader::load_file(
+      if (!plainroot::config::WallpaperConfigLoader::load_file(
               config_path, &replacement, &reload_error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
+        std::fprintf(stderr, "plainroot-wallpaperd: configuration reload failed: %s\n",
                      reload_error.c_str());
         continue;
       }
       replacement.runtime_output_overrides = config.runtime_output_overrides;
       if (!validate_config_images(replacement, &reload_error)) {
-        std::fprintf(stderr, "lattice-wallpaperd: configuration reload failed: %s\n",
+        std::fprintf(stderr, "plainroot-wallpaperd: configuration reload failed: %s\n",
                      reload_error.c_str());
         continue;
       }
-      std::map<std::uint32_t, lattice::image::Image> replacement_images;
+      std::map<std::uint32_t, plainroot::image::Image> replacement_images;
       if (!load_images(replacement, &replacement_images)) {
         std::fprintf(stderr,
-                     "lattice-wallpaperd: configuration reload failed while loading images\n");
+                     "plainroot-wallpaperd: configuration reload failed while loading images\n");
         continue;
       }
 
@@ -750,25 +750,25 @@ int run_renderer(bool continuous, bool debug, bool headless,
       plugin_runtime.reset();
       auto restore_active_runtime = [&](const std::string& cause) {
         std::string restore_error;
-        auto restored_plugins = lattice::plugins::PluginRuntime::prepare(
+        auto restored_plugins = plainroot::plugins::PluginRuntime::prepare(
             config.plugins, plugin_host.api(), &restore_error);
         if (restored_plugins == nullptr ||
             !surfaces.sync_plugin_surfaces(&restore_error) ||
             !renderer->initialize(&restore_error)) {
           std::fprintf(stderr,
-                       "lattice-wallpaperd: configuration reload failed: %s\n"
-                       "lattice-wallpaperd: unable to restore the active runtime: %s\n",
+                       "plainroot-wallpaperd: configuration reload failed: %s\n"
+                       "plainroot-wallpaperd: unable to restore the active runtime: %s\n",
                        cause.c_str(), restore_error.c_str());
           return false;
         }
         plugin_runtime = std::move(restored_plugins);
         std::fprintf(stderr,
-                     "lattice-wallpaperd: configuration reload failed: %s\n",
+                     "plainroot-wallpaperd: configuration reload failed: %s\n",
                      cause.c_str());
         return true;
       };
 
-      auto replacement_plugins = lattice::plugins::PluginRuntime::prepare(
+      auto replacement_plugins = plainroot::plugins::PluginRuntime::prepare(
           replacement.plugins, plugin_host.api(), &reload_error);
       if (replacement_plugins == nullptr) {
         if (!restore_active_runtime(reload_error)) return 1;
@@ -780,7 +780,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
         continue;
       }
       auto replacement_renderer =
-          std::make_unique<lattice::graphics::VulkanRenderer>(
+          std::make_unique<plainroot::graphics::VulkanRenderer>(
               surfaces, replacement, replacement_images);
       if (!replacement_renderer->initialize(&reload_error)) {
         replacement_renderer.reset();
@@ -797,7 +797,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
                                &status_error)) {
         std::fprintf(stderr,
-                     "lattice-wallpaperd: unable to update runtime status: %s\n",
+                     "plainroot-wallpaperd: unable to update runtime status: %s\n",
                      status_error.c_str());
       }
       debug_log(debug, "reloading configuration from %s", config_path.c_str());
@@ -832,7 +832,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
     renderer->shutdown();
     if (!surfaces.sync(&error) || !load_images(config, &images) ||
         !renderer->initialize(&error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     output_revision = outputs.revision();
@@ -844,7 +844,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
 }
 
 bool load_config_argument(int argc, char** argv,
-                          lattice::config::WallpaperConfig* config,
+                          plainroot::config::WallpaperConfig* config,
                           bool require_path, std::string* error,
                           std::string* loaded_path = nullptr) {
   std::string path;
@@ -871,7 +871,7 @@ bool load_config_argument(int argc, char** argv,
   }
   const std::string absolute_path = std::filesystem::absolute(path).string();
   if (loaded_path != nullptr) *loaded_path = absolute_path;
-  return lattice::config::WallpaperConfigLoader::load_file(
+  return plainroot::config::WallpaperConfigLoader::load_file(
       absolute_path, config, error);
 }
 
@@ -885,7 +885,7 @@ bool has_argument(int argc, char** argv, const char* wanted) {
 
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "--version") == 0) {
-    std::puts("lattice-wallpaperd 0.1.0");
+    std::puts("plainroot-wallpaperd 0.1.0");
     return 0;
   }
 
@@ -897,13 +897,13 @@ int main(int argc, char** argv) {
     return audio_test(has_argument(argc, argv, "--debug"));
 
   if (argc > 1 && std::strcmp(argv[1], "--reload") == 0)
-    return lattice::wallpaperd::runtime::reload_running_instance();
+    return plainroot::wallpaperd::runtime::reload_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--status") == 0)
-    return lattice::wallpaperd::runtime::status_running_instance();
+    return plainroot::wallpaperd::runtime::status_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--stop") == 0)
-    return lattice::wallpaperd::runtime::stop_running_instance();
+    return plainroot::wallpaperd::runtime::stop_running_instance();
 
   if (argc > 1 && std::strcmp(argv[1], "--list-outputs") == 0) {
     return list_outputs();
@@ -914,16 +914,16 @@ int main(int argc, char** argv) {
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--run") == 0) {
-    lattice::config::WallpaperConfig config;
+    plainroot::config::WallpaperConfig config;
     std::string config_path;
     std::string error;
     if (!has_argument(argc, argv, "--config")) {
       std::fprintf(stderr,
-                   "lattice-wallpaperd: --run requires --config PATH\n");
+                   "plainroot-wallpaperd: --run requires --config PATH\n");
       return 2;
     }
     if (!load_config_argument(argc, argv, &config, true, &error, &config_path)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     return run_renderer(true, has_argument(argc, argv, "--debug"),
@@ -932,11 +932,11 @@ int main(int argc, char** argv) {
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--render-frame") == 0) {
-    lattice::config::WallpaperConfig config;
+    plainroot::config::WallpaperConfig config;
     std::string config_path;
     std::string error;
     if (!load_config_argument(argc, argv, &config, false, &error, &config_path)) {
-      std::fprintf(stderr, "lattice-wallpaperd: %s\n", error.c_str());
+      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
     return run_renderer(false, has_argument(argc, argv, "--debug"), false,
@@ -944,20 +944,20 @@ int main(int argc, char** argv) {
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--check-config") == 0) {
-    lattice::config::WallpaperConfig config;
+    plainroot::config::WallpaperConfig config;
     std::string error;
     if (!load_config_argument(argc, argv, &config, true, &error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+      std::fprintf(stderr, "plainroot-wallpaperd: invalid configuration: %s\n",
                    error.c_str());
       return 1;
     }
     if (!validate_config_images(config, &error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+      std::fprintf(stderr, "plainroot-wallpaperd: invalid configuration: %s\n",
                    error.c_str());
       return 1;
     }
     if (!validate_config_plugins(config, &error)) {
-      std::fprintf(stderr, "lattice-wallpaperd: invalid configuration: %s\n",
+      std::fprintf(stderr, "plainroot-wallpaperd: invalid configuration: %s\n",
                    error.c_str());
       return 1;
     }
@@ -967,7 +967,7 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  std::puts("lattice-wallpaperd: implementation not started");
+  std::puts("plainroot-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
   std::puts("--render-frame, --run --config PATH [--headless], --audio-test,");
   std::puts("--reload, --status, or --stop");

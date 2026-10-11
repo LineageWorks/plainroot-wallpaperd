@@ -1,5 +1,5 @@
 -- Audio-reactive bars example. The plugin receives the Cava spectrum produced
--- by lattice-wallpaperd's required PipeWire audio path.
+-- by plainroot-wallpaperd's required PipeWire audio path.
 -- This example assumes the default Meson install prefix is /usr. If a
 -- different prefix is used, adjust the plugin path accordingly.
 return {
@@ -9,7 +9,7 @@ return {
   },
   plugins = {
     {
-      path = "/usr/lib/lattice-wallpaperd/plugins/liblattice-sound-visualizer.so",
+      path = "/usr/lib/plainroot-wallpaperd/plugins/libplainroot-sound-visualizer.so",
       settings = {
         view = "bars", -- bars, wave, wave_line, spectrum_waves, or an absolute Lua path
         output = "HDMI-A-1",

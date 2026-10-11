@@ -1,12 +1,12 @@
 [Unit]
-Description=Lattice Wayland wallpaper and ambient-scene daemon
-Documentation=man:lattice-wallpaperd
+Description=PlainrootDE Wayland wallpaper and ambient-scene daemon
+Documentation=man:plainroot-wallpaperd
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=@BINDIR@/lattice-wallpaperd --run --config %h/.config/lattice-wallpaperd/config.lua
+ExecStart=@BINDIR@/plainroot-wallpaperd --run --config %h/.config/plainroot/wallpaperd/config.lua
 Restart=on-failure
 RestartSec=2s
 Environment=PATH=/usr/local/bin:/usr/bin:/bin

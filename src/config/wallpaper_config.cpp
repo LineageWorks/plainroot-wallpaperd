@@ -1,19 +1,19 @@
 #include "wallpaper_config.hpp"
 
-#include <lattice/config/config.hpp>
+#include <plainroot/config/config.hpp>
 
 #include <cmath>
 #include <filesystem>
 #include <sstream>
 
-namespace lattice::config {
+namespace plainroot::config {
 namespace {
 
-using lattice::config::ValueView;
+using plainroot::config::ValueView;
 
 bool is_table(ValueView value) {
-  return value.type() == LATTICE_CONFIG_VALUE_OBJECT ||
-         value.type() == LATTICE_CONFIG_VALUE_EMPTY_TABLE;
+  return value.type() == PLAINROOT_CONFIG_VALUE_OBJECT ||
+         value.type() == PLAINROOT_CONFIG_VALUE_EMPTY_TABLE;
 }
 
 bool read_number(ValueView table, std::string_view name, double minimum,
@@ -68,7 +68,7 @@ bool read_settings(ValueView value, WallpaperSettings *settings,
 
   const auto image = value.get("image");
   if (image.valid()) {
-    if (image.type() == LATTICE_CONFIG_VALUE_BOOLEAN) {
+    if (image.type() == PLAINROOT_CONFIG_VALUE_BOOLEAN) {
       bool enabled = true;
       image.boolean(&enabled);
       if (enabled) {
@@ -77,7 +77,7 @@ bool read_settings(ValueView value, WallpaperSettings *settings,
       }
       settings->image_path.clear();
       settings->image_enabled = false;
-    } else if (image.type() == LATTICE_CONFIG_VALUE_STRING) {
+    } else if (image.type() == PLAINROOT_CONFIG_VALUE_STRING) {
       const std::string path(image.string());
       if (path.empty()) {
         if (error != nullptr) *error = context + ".image must not be empty";
@@ -97,13 +97,13 @@ bool read_path_array(ValueView value, const char *name, const Document &document
                      std::vector<std::string> *paths, std::string *error) {
   value = value.get(name);
   if (!value.valid()) return true;
-  if (value.type() != LATTICE_CONFIG_VALUE_ARRAY && !is_table(value)) {
+  if (value.type() != PLAINROOT_CONFIG_VALUE_ARRAY && !is_table(value)) {
     if (error != nullptr) *error = std::string(name) + " must be an array of paths";
     return false;
   }
   for (size_t i = 0; i < value.size(); ++i) {
     const auto item = value.at(i);
-    if (item.type() != LATTICE_CONFIG_VALUE_STRING || item.string().empty()) {
+    if (item.type() != PLAINROOT_CONFIG_VALUE_STRING || item.string().empty()) {
       if (error != nullptr) *error = std::string(name) + " must contain non-empty path strings";
       return false;
     }
@@ -113,11 +113,11 @@ bool read_path_array(ValueView value, const char *name, const Document &document
 }
 
 bool scalar_string(ValueView value, std::string *output) {
-  if (value.type() == LATTICE_CONFIG_VALUE_STRING) {
+  if (value.type() == PLAINROOT_CONFIG_VALUE_STRING) {
     *output = value.string();
     return true;
   }
-  if (value.type() == LATTICE_CONFIG_VALUE_BOOLEAN) {
+  if (value.type() == PLAINROOT_CONFIG_VALUE_BOOLEAN) {
     bool boolean = false;
     value.boolean(&boolean);
     *output = boolean ? "true" : "false";
@@ -137,18 +137,18 @@ bool read_plugins(ValueView root, const Document &document,
                   std::vector<PluginSpec> *plugins, std::string *error) {
   const auto list = root.get("plugins");
   if (!list.valid()) return true;
-  if (list.type() != LATTICE_CONFIG_VALUE_ARRAY && !is_table(list)) {
+  if (list.type() != PLAINROOT_CONFIG_VALUE_ARRAY && !is_table(list)) {
     if (error != nullptr) *error = "plugins must be an array of paths or plugin tables";
     return false;
   }
   for (size_t i = 0; i < list.size(); ++i) {
     const auto item = list.at(i);
     PluginSpec plugin;
-    if (item.type() == LATTICE_CONFIG_VALUE_STRING) {
+    if (item.type() == PLAINROOT_CONFIG_VALUE_STRING) {
       plugin.path = item.string();
     } else if (is_table(item)) {
       const auto path = item.get("path");
-      if (path.type() != LATTICE_CONFIG_VALUE_STRING) {
+      if (path.type() != PLAINROOT_CONFIG_VALUE_STRING) {
         if (error != nullptr) *error = "plugins[" + std::to_string(i + 1) + "].path must be a string";
         return false;
       }
@@ -236,4 +236,4 @@ bool WallpaperConfigLoader::load_file(const std::string &path,
   return true;
 }
 
-}  // namespace lattice::config
+}  // namespace plainroot::config

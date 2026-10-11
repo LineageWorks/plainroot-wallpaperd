@@ -1,6 +1,6 @@
-# lattice-wallpaperd
+# plainroot-wallpaperd
 
-The first project in the LatticeDesktop project family. This repository will
+The first project in the PlainrootDE project family. This repository will
 develop the wallpaper and ambient-scene daemon and consume shared libraries
 extracted for later applications.
 
@@ -13,36 +13,36 @@ extracted for later applications.
 - Vulkan development files
 - FreeType development files
 - Wayland protocols development files
-- `lattice-render` 0.1.0 or newer
-- `lattice-image` 0.1.0 or newer
-- `lattice-settings-client` 0.1.0 or newer
-- `lattice-audio-visualizer` 0.1.0 or newer
-- `lattice-audio` 0.1.0 or newer
+- `plainroot-render` 0.1.0 or newer
+- `plainroot-image` 0.1.0 or newer
+- `plainroot-settings-client` 0.1.0 or newer
+- `plainroot-audio-visualizer` 0.1.0 or newer
+- `plainroot-audio` 0.1.0 or newer
 
-`lattice-audio` owns the required PipeWire capture and Cava analysis path.
+`plainroot-audio` owns the required PipeWire capture and Cava analysis path.
 
 ## Build
 
-Build and install the sibling `lattice-render`, `lattice-image`,
-`lattice-audio`, and `lattice-audio-visualizer` projects first so Meson can find
+Build and install the sibling `plainroot-render`, `plainroot-image`,
+`plainroot-audio`, and `plainroot-audio-visualizer` projects first so Meson can find
 their pkg-config modules and shared libraries:
 
 ```sh
-meson setup ../lattice-render/builddir --prefix=/usr/local
-meson compile -C ../lattice-render/builddir
-meson install -C ../lattice-render/builddir
-meson setup ../lattice-image/builddir --prefix=/usr/local
-meson compile -C ../lattice-image/builddir
-meson install -C ../lattice-image/builddir
-meson setup ../lattice-audio/builddir --prefix=/usr/local
-meson compile -C ../lattice-audio/builddir
-meson install -C ../lattice-audio/builddir
-meson setup ../lattice-audio-visualizer/builddir --prefix=/usr/local
-meson compile -C ../lattice-audio-visualizer/builddir
-meson install -C ../lattice-audio-visualizer/builddir
-meson setup ../lattice-settings-client/builddir --prefix=/usr/local
-meson compile -C ../lattice-settings-client/builddir
-meson install -C ../lattice-settings-client/builddir
+meson setup ../plainroot-render/builddir --prefix=/usr/local
+meson compile -C ../plainroot-render/builddir
+meson install -C ../plainroot-render/builddir
+meson setup ../plainroot-image/builddir --prefix=/usr/local
+meson compile -C ../plainroot-image/builddir
+meson install -C ../plainroot-image/builddir
+meson setup ../plainroot-audio/builddir --prefix=/usr/local
+meson compile -C ../plainroot-audio/builddir
+meson install -C ../plainroot-audio/builddir
+meson setup ../plainroot-audio-visualizer/builddir --prefix=/usr/local
+meson compile -C ../plainroot-audio-visualizer/builddir
+meson install -C ../plainroot-audio-visualizer/builddir
+meson setup ../plainroot-settings-client/builddir --prefix=/usr/local
+meson compile -C ../plainroot-settings-client/builddir
+meson install -C ../plainroot-settings-client/builddir
 ```
 
 Then configure wallpaperd with the same prefix if it is not already in the
@@ -56,42 +56,42 @@ meson test -C builddir --print-errorlogs
 ```
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
-unit with the configured Meson prefix. Install `lattice-render`,
-`lattice-image`, `lattice-audio`, `lattice-audio-visualizer`,
-`lattice-settings-client`, and `lattice-gfx-vulkan` with that prefix first; the
+unit with the configured Meson prefix. Install `plainroot-render`,
+`plainroot-image`, `plainroot-audio`, `plainroot-audio-visualizer`,
+`plainroot-settings-client`, and `plainroot-gfx-vulkan` with that prefix first; the
 shared Vulkan library owns shader installation:
 
 ```sh
 meson install -C builddir
 ```
 
-The installed plugin is placed under `lib/lattice-wallpaperd/plugins`, and
-shared shaders under `share/lattice-gfx-vulkan/shaders`. Copy an example into the
+The installed plugin is placed under `lib/plainroot-wallpaperd/plugins`, and
+shared shaders under `share/plainroot-gfx-vulkan/shaders`. Copy an example into the
 user configuration directory before enabling the service:
 
 ```sh
-install -Dm644 /usr/share/lattice-wallpaperd/examples/config.lua.example \
-  ~/.config/lattice-wallpaperd/config.lua
+install -Dm644 /usr/share/plainroot-wallpaperd/examples/config.lua.example \
+  ~/.config/plainroot/wallpaperd/config.lua
 systemctl --user daemon-reload
-systemctl --user enable --now lattice-wallpaperd.service
+systemctl --user enable --now plainroot-wallpaperd.service
 ```
 
 The service stays in the foreground so systemd supervises the real daemon
 process. It expects a Wayland user session and reads
-`~/.config/lattice-wallpaperd/config.lua`.
+`~/.config/plainroot/wallpaperd/config.lua`.
 
 The example path above assumes a `/usr` install prefix. For another prefix,
 replace `/usr/share` with that prefix's share directory.
 
 The executable provides dependency checking, output discovery, background
 layer-shell surfaces, Vulkan presentation, Lua configuration, and plugin-owned
-views. `lattice-audio` provides PipeWire capture and Cava spectrum data. The
-sound visualizer plugin uses `lattice-audio-visualizer` to convert analyzer
+views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
+sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
-`lattice-audio-visualizer/views/bars.lua` canvas view. It owns source selection
+`plainroot-audio-visualizer/views/bars.lua` canvas view. It owns source selection
 and passes the levels and theme colors to the view script.
 
-When `lattice-settingsd` is available, wallpaperd reads per-output wallpaper
+When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while
 running. A settingsd assignment overrides that output's Lua image; clearing
 the assignment returns it to the Lua per-output/default configuration. If the
@@ -101,13 +101,13 @@ alone.
 When a Wayland session is available, output discovery can be inspected with:
 
 ```sh
-./builddir/lattice-wallpaperd --list-outputs
+./builddir/plainroot-wallpaperd --list-outputs
 ```
 
 Layer-shell surface creation can be checked with:
 
 ```sh
-./builddir/lattice-wallpaperd --create-surfaces
+./builddir/plainroot-wallpaperd --create-surfaces
 ```
 
 The surfaces are configured on the background layer and extend beneath other
@@ -116,7 +116,7 @@ layer-shell surfaces. Without an image they present a solid dark color.
 Vulkan presentation can be tested with one frame:
 
 ```sh
-./builddir/lattice-wallpaperd --render-frame
+./builddir/plainroot-wallpaperd --render-frame
 ```
 
 Use `--run` to keep the wallpaper surfaces alive until the process is
@@ -127,7 +127,7 @@ scaled.
 Test the PipeWire and Cava audio path independently of Wayland rendering:
 
 ```sh
-./builddir/lattice-wallpaperd --audio-test --debug
+./builddir/plainroot-wallpaperd --audio-test --debug
 ```
 
 The diagnostic reports stream state, snapshot sequence, capture timestamp,
@@ -138,44 +138,44 @@ Pass `--debug` to show output lifecycle, image loading, and Vulkan rebuild
 messages:
 
 ```sh
-./builddir/lattice-wallpaperd --run --debug --config config.lua
+./builddir/plainroot-wallpaperd --run --debug --config config.lua
 ```
 
-Set `LATTICE_WALLPAPERD_INSTANCE_ID` to give a development instance its own
+Set `PLAINROOT_WALLPAPERD_INSTANCE_ID` to give a development instance its own
 PID, status, and log files under `XDG_RUNTIME_DIR`. Use the same value with
 `--status`, `--reload`, and `--stop`. This lets a debug compositor run its own
 wallpaperd without conflicting with the regular session instance.
 
 Use `--headless` to detach `--run` from the terminal. Logs are written to
-`$XDG_RUNTIME_DIR/lattice-wallpaperd.log` when that directory is available.
-When `LATTICE_WALLPAPERD_INSTANCE_ID` is set, the log, PID, and status files
+`$XDG_RUNTIME_DIR/plainroot-wallpaperd.log` when that directory is available.
+When `PLAINROOT_WALLPAPERD_INSTANCE_ID` is set, the log, PID, and status files
 include that instance identifier (for example,
-`lattice-wallpaperd.lattice-debug.log`).
+`plainroot-wallpaperd.plainroot-debug.log`).
 Without `--headless`, `--run` remains attached to the terminal and debug
 messages are printed to standard error.
 
 ```sh
-./builddir/lattice-wallpaperd --run --headless --config config.lua
+./builddir/plainroot-wallpaperd --run --headless --config config.lua
 ```
 
 While running with a configuration file, send `SIGHUP` to reload the Lua
 configuration, plugins, and assets without restarting the daemon:
 
 ```sh
-kill -HUP $(pidof lattice-wallpaperd)
+kill -HUP $(pidof plainroot-wallpaperd)
 ```
 
 The same reload can be requested through the runtime PID file:
 
 ```sh
-./builddir/lattice-wallpaperd --reload
+./builddir/plainroot-wallpaperd --reload
 ```
 
 The PID file also supports simple service-management commands:
 
 ```sh
-./builddir/lattice-wallpaperd --status
-./builddir/lattice-wallpaperd --stop
+./builddir/plainroot-wallpaperd --status
+./builddir/plainroot-wallpaperd --stop
 ```
 
 `--status` reports the running process ID, its active configuration
@@ -187,14 +187,14 @@ plugin fields are marked unavailable until initialization completes.
 `--run` requires an explicit `--config PATH`. This keeps the
 configuration being inspected clear when multiple configuration files are
 available. The workspace `just run-staged` launcher supplies
-`.stage/etc/lattice/wallpaperd-config.lua` when it launches `--run` without a
+`.stage/etc/plainroot/wallpaperd-config.lua` when it launches `--run` without a
 config argument; an explicit `--config` always takes precedence.
 
 The background color can be configured with a Lua file:
 
 ```sh
-./builddir/lattice-wallpaperd --check-config config.lua
-./builddir/lattice-wallpaperd --run --config config.lua
+./builddir/plainroot-wallpaperd --check-config config.lua
+./builddir/plainroot-wallpaperd --run --config config.lua
 ```
 
 See [config.lua.example](config.lua.example) for the initial schema and
@@ -205,7 +205,7 @@ reference for `sample_count`, `bar_count`, and spectrum tuning.
 Set the visualizer's `view` setting to a built-in Lua view name such as
 `"bars"`, `"wave"`, `"wave_line"`, or `"spectrum_waves"`. A `.lua` suffix is
 optional. Set it to an absolute path to load a user-owned Lua view. For example,
-copy `/usr/share/lattice-audio-visualizer/views/spectrum_waves.lua` into your
+copy `/usr/share/plainroot-audio-visualizer/views/spectrum_waves.lua` into your
 configuration directory and set `view` to that file's absolute path. Views
 receive `ctx.data.bars`, `ctx.data.waveform`, `ctx.data.gap`, and
 `ctx.data.corner_radius`; `bar_count` selects up to 1024 spectrum bars. The
@@ -233,7 +233,7 @@ The example plugin fixture exercises a real plugin-owned layer-shell surface
 and Vulkan target:
 
 ```sh
-./builddir/lattice-wallpaperd --render-frame \
+./builddir/plainroot-wallpaperd --render-frame \
   --config config.plugin-test.lua.example --debug
 ```
 
@@ -253,7 +253,7 @@ layering. A complete audio visualizer example is available in
 `config.sound-visualizer.lua.example`; after building, validate it with:
 
 ```sh
-./builddir/lattice-wallpaperd --check-config config.sound-visualizer.lua.example
+./builddir/plainroot-wallpaperd --check-config config.sound-visualizer.lua.example
 ```
 
 Text command coordinates use output pixel space with a bottom-origin `y`: `x`

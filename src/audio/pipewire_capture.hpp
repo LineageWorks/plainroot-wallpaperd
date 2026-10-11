@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-struct lattice_audio_capture;
+struct plainroot_audio_capture;
 
-namespace lattice::audio {
+namespace plainroot::audio {
 
 struct AudioSnapshot {
   std::vector<float> waveform;
@@ -38,7 +38,7 @@ class PipeWireCapture final {
  private:
   bool create(std::string* error);
 
-  lattice_audio_capture* capture_ = nullptr;
+  plainroot_audio_capture* capture_ = nullptr;
   std::uint32_t spectrum_bins_ = 2048;
   int autosensitivity_ = 1;
   double noise_reduction_ = 0.35;
@@ -47,4 +47,4 @@ class PipeWireCapture final {
   bool debug_ = false;
 };
 
-}  // namespace lattice::audio
+}  // namespace plainroot::audio

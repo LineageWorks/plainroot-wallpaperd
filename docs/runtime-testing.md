@@ -14,15 +14,15 @@ them manually while running with `--debug`:
 1. Validate the configuration:
 
    ```sh
-   ./builddir/lattice-wallpaperd --check-config \
-     ~/.config/lattice-wallpaperd/config.lua
+   ./builddir/plainroot-wallpaperd --check-config \
+     ~/.config/plainroot/wallpaperd/config.lua
    ```
 
 2. Start the daemon in the foreground:
 
    ```sh
-   ./builddir/lattice-wallpaperd --run --debug \
-     --config ~/.config/lattice-wallpaperd/config.lua
+   ./builddir/plainroot-wallpaperd --run --debug \
+     --config ~/.config/plainroot/wallpaperd/config.lua
    ```
 
 3. Unplug and reconnect an output; confirm output removal/addition messages
@@ -35,16 +35,16 @@ them manually while running with `--debug`:
 For service integration, inspect the foreground user unit with:
 
 ```sh
-systemctl --user status lattice-wallpaperd.service
-journalctl --user -u lattice-wallpaperd.service -f
+systemctl --user status plainroot-wallpaperd.service
+journalctl --user -u plainroot-wallpaperd.service -f
 ```
 
 Useful control commands while testing are:
 
 ```sh
-./builddir/lattice-wallpaperd --status
-./builddir/lattice-wallpaperd --reload
-./builddir/lattice-wallpaperd --stop
+./builddir/plainroot-wallpaperd --status
+./builddir/plainroot-wallpaperd --reload
+./builddir/plainroot-wallpaperd --stop
 ```
 
 The PID file is runtime state. If a process was killed rather than shut down

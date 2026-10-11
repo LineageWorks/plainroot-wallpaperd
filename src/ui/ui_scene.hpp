@@ -2,14 +2,14 @@
 
 #include "../layout/layout.hpp"
 
-#include <lattice/render/render.h>
+#include <plainroot/render/render.h>
 
 #include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
 
-namespace lattice::ui {
+namespace plainroot::ui {
 
 using NodeId = std::uint64_t;
 
@@ -86,4 +86,4 @@ class Scene final {
   std::vector<layout::Rect> damage_;
 };
 
-}  // namespace lattice::ui
+}  // namespace plainroot::ui

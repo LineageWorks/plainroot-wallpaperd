@@ -1,8 +1,8 @@
 #include "../src/plugins/plugin_api.h"
 
-#include <lattice/audio_visualizer/visualizer.h>
-#include <lattice/audio/audio.h>
-#include <lattice/canvas_lua/canvas.h>
+#include <plainroot/audio_visualizer/visualizer.h>
+#include <plainroot/audio/audio.h>
+#include <plainroot/canvas_lua/canvas.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -11,17 +11,17 @@
 
 #define VISUALIZER_PATH_CAPACITY 4096
 
-#ifndef LATTICE_AUDIO_VISUALIZER_VIEWS_DIR
-#define LATTICE_AUDIO_VISUALIZER_VIEWS_DIR \
-  "/usr/share/lattice-audio-visualizer/views"
+#ifndef PLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR
+#define PLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR \
+  "/usr/share/plainroot-audio-visualizer/views"
 #endif
-#ifndef LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR
-#define LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR ""
+#ifndef PLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR
+#define PLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR ""
 #endif
 
 struct visualizer_state {
-  lattice_audio_visualizer* audio_visualizer;
-  lattice_canvas_lua_view* lua_view;
+  plainroot_audio_visualizer* audio_visualizer;
+  plainroot_canvas_lua_view* lua_view;
   char output_name[128];
   char view_name[VISUALIZER_PATH_CAPACITY];
   uint32_t bar_count;
@@ -37,7 +37,7 @@ struct visualizer_state {
 };
 
 struct visualizer_view {
-  const lattice_plugin_host_v1* host;
+  const plainroot_plugin_host_v1* host;
   void* surface_handle;
   uint32_t output_global;
   uint32_t output_width;
@@ -51,33 +51,33 @@ static float number_setting(const char* value, float fallback) {
   return end != value && *end == '\0' && isfinite(result) ? result : fallback;
 }
 
-static void* create_instance(const lattice_plugin_host_v1* host) {
+static void* create_instance(const plainroot_plugin_host_v1* host) {
   (void)host;
   struct visualizer_state* state = calloc(1, sizeof(*state));
   if (state == NULL) return NULL;
-  lattice_audio_visualizer_options_v1 visualizer_options = {0};
-  if (lattice_audio_visualizer_options_default_v1(&visualizer_options) !=
-      LATTICE_AUDIO_VISUALIZER_RESULT_OK) {
+  plainroot_audio_visualizer_options_v1 visualizer_options = {0};
+  if (plainroot_audio_visualizer_options_default_v1(&visualizer_options) !=
+      PLAINROOT_AUDIO_VISUALIZER_RESULT_OK) {
     free(state);
     return NULL;
   }
   state->audio_visualizer =
-      lattice_audio_visualizer_create_v1(&visualizer_options);
-  lattice_canvas_lua_options_v1 lua_options = {0};
+      plainroot_audio_visualizer_create_v1(&visualizer_options);
+  plainroot_canvas_lua_options_v1 lua_options = {0};
   lua_options.struct_size = sizeof(lua_options);
   if (state->audio_visualizer == NULL ||
-      lattice_canvas_lua_options_default_v1(&lua_options) !=
-          LATTICE_CANVAS_LUA_RESULT_OK) {
-    lattice_audio_visualizer_destroy(state->audio_visualizer);
+      plainroot_canvas_lua_options_default_v1(&lua_options) !=
+          PLAINROOT_CANVAS_LUA_RESULT_OK) {
+    plainroot_audio_visualizer_destroy(state->audio_visualizer);
     free(state);
     return NULL;
   }
   // Curved spectrum views expand each trace into many small line stamps.
   // Match the bounded budget used by the standalone visualizer demo.
   lua_options.max_commands_per_call = 65536U;
-  state->lua_view = lattice_canvas_lua_view_create_v1(&lua_options);
+  state->lua_view = plainroot_canvas_lua_view_create_v1(&lua_options);
   if (state->lua_view == NULL) {
-    lattice_audio_visualizer_destroy(state->audio_visualizer);
+    plainroot_audio_visualizer_destroy(state->audio_visualizer);
     free(state);
     return NULL;
   }
@@ -100,13 +100,13 @@ static void* create_instance(const lattice_plugin_host_v1* host) {
 static void destroy_instance(void* instance) {
   struct visualizer_state* state = instance;
   if (state == NULL) return;
-  lattice_audio_visualizer_destroy(state->audio_visualizer);
-  lattice_canvas_lua_view_destroy(state->lua_view);
+  plainroot_audio_visualizer_destroy(state->audio_visualizer);
+  plainroot_canvas_lua_view_destroy(state->lua_view);
   free(state);
 }
 
 static int configure_instance(void* instance,
-                              const lattice_plugin_setting_v1* settings,
+                              const plainroot_plugin_setting_v1* settings,
                               uint32_t count) {
   struct visualizer_state* state = instance;
   if (state == NULL) return 0;
@@ -125,7 +125,7 @@ static int configure_instance(void* instance,
     } else if (strcmp(key, "bar_count") == 0) {
       const float number = number_setting(value, 0.0F);
       if (number < 1.0F ||
-          number > (float)LATTICE_AUDIO_VISUALIZER_MAX_BARS) return 0;
+          number > (float)PLAINROOT_AUDIO_VISUALIZER_MAX_BARS) return 0;
       state->bar_count = (uint32_t)number;
     } else if (strcmp(key, "gap") == 0) {
       state->gap = number_setting(value, -1.0F);
@@ -172,7 +172,7 @@ static int configure_instance(void* instance,
         strcmp(state->view_name + name_length - 4, ".lua") == 0;
     const int written = snprintf(resolved_script_path,
         sizeof(resolved_script_path), "%s/%s%s",
-        LATTICE_AUDIO_VISUALIZER_VIEWS_DIR, state->view_name,
+        PLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR, state->view_name,
         has_lua_suffix ? "" : ".lua");
     if (written < 0 || (size_t)written >= sizeof(resolved_script_path))
       return 0;
@@ -180,13 +180,13 @@ static int configure_instance(void* instance,
   }
   FILE* script = fopen(script_path, "rb");
   if (script == NULL && state->view_name[0] != '/' &&
-      LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR[0] != '\0') {
+      PLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR[0] != '\0') {
     const size_t name_length = strlen(state->view_name);
     const int has_lua_suffix = name_length >= 4 &&
         strcmp(state->view_name + name_length - 4, ".lua") == 0;
     const int written = snprintf(resolved_script_path,
         sizeof(resolved_script_path), "%s/%s%s",
-        LATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR, state->view_name,
+        PLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR, state->view_name,
         has_lua_suffix ? "" : ".lua");
     if (written < 0 || (size_t)written >= sizeof(resolved_script_path))
       return 0;
@@ -196,30 +196,30 @@ static int configure_instance(void* instance,
   if (script == NULL) return 0;
   fclose(script);
   char error[512] = {0};
-  if (lattice_canvas_lua_view_load_v1(state->lua_view, script_path, error,
+  if (plainroot_canvas_lua_view_load_v1(state->lua_view, script_path, error,
                                       sizeof(error)) !=
-          LATTICE_CANVAS_LUA_RESULT_OK ||
-      lattice_canvas_lua_view_get_bar_count_v1(
+          PLAINROOT_CANVAS_LUA_RESULT_OK ||
+      plainroot_canvas_lua_view_get_bar_count_v1(
           state->lua_view, &state->requested_bar_count) !=
-          LATTICE_CANVAS_LUA_RESULT_OK)
+          PLAINROOT_CANVAS_LUA_RESULT_OK)
     return 0;
-  lattice_audio_visualizer_options_v1 visualizer_options = {0};
-  if (lattice_audio_visualizer_options_default_v1(&visualizer_options) !=
-      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
+  plainroot_audio_visualizer_options_v1 visualizer_options = {0};
+  if (plainroot_audio_visualizer_options_default_v1(&visualizer_options) !=
+      PLAINROOT_AUDIO_VISUALIZER_RESULT_OK)
     return 0;
   if (state->requested_bar_count > 0 &&
       state->bar_count > state->requested_bar_count)
     state->bar_count = state->requested_bar_count;
   visualizer_options.bar_count = state->bar_count;
-  if (lattice_audio_visualizer_set_options_v1(state->audio_visualizer,
+  if (plainroot_audio_visualizer_set_options_v1(state->audio_visualizer,
                                                &visualizer_options) !=
-      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
+      PLAINROOT_AUDIO_VISUALIZER_RESULT_OK)
     return 0;
   return 1;
 }
 
 static void* create_view(void* plugin_instance,
-                         const lattice_plugin_view_context_v1* context) {
+                         const plainroot_plugin_view_context_v1* context) {
   struct visualizer_state* state = plugin_instance;
   if (state == NULL || context == NULL || context->host == NULL ||
       context->host->output_count == NULL || context->host->get_output == NULL ||
@@ -228,7 +228,7 @@ static void* create_view(void* plugin_instance,
   struct visualizer_view* view = calloc(1, sizeof(*view));
   if (view == NULL) return NULL;
   view->host = context->host;
-  lattice_plugin_output_v1 output = {sizeof(output), 0, NULL, 0, 0, 0};
+  plainroot_plugin_output_v1 output = {sizeof(output), 0, NULL, 0, 0, 0};
   int found = 0;
   for (uint32_t i = 0; i < context->host->output_count(context->host); ++i) {
     if (!context->host->get_output(context->host, i, &output)) {
@@ -245,7 +245,7 @@ static void* create_view(void* plugin_instance,
     free(view);
     return NULL;
   }
-  lattice_plugin_surface_v1 surface = {sizeof(surface), NULL};
+  plainroot_plugin_surface_v1 surface = {sizeof(surface), NULL};
   if (!context->host->create_surface(context->host, context->plugin_id,
                                      context->view_id, output.global_name,
                                      context->surface_options, &surface)) {
@@ -264,36 +264,36 @@ static void destroy_view(void* plugin_instance, void* view_instance) {
   struct visualizer_view* view = view_instance;
   if (view != NULL && view->host != NULL && view->surface_handle != NULL &&
       view->host->destroy_surface != NULL) {
-    lattice_plugin_surface_v1 surface = {sizeof(surface), view->surface_handle};
+    plainroot_plugin_surface_v1 surface = {sizeof(surface), view->surface_handle};
     view->host->destroy_surface(view->host, &surface);
   }
   free(view);
 }
 
 static void update_view(void* plugin_instance, void* view_instance,
-                        const lattice_plugin_frame_v1* frame) {
+                        const plainroot_plugin_frame_v1* frame) {
   (void)plugin_instance;
   (void)view_instance;
   (void)frame;
 }
 
 static int render_view(void* plugin_instance, void* view_instance,
-                       const lattice_plugin_render_context_v1* context) {
+                       const plainroot_plugin_render_context_v1* context) {
   struct visualizer_state* state = plugin_instance;
   struct visualizer_view* view = view_instance;
   if (state == NULL || view == NULL || context == NULL || context->frame == NULL ||
       context->emit == NULL || state->audio_visualizer == NULL)
     return 1;
-  double bars[LATTICE_AUDIO_VISUALIZER_MAX_BARS] = {0};
-  const lattice_audio_visualizer_frame_v1 audio_frame = {
-      sizeof(lattice_audio_visualizer_frame_v1), context->frame->spectrum,
+  double bars[PLAINROOT_AUDIO_VISUALIZER_MAX_BARS] = {0};
+  const plainroot_audio_visualizer_frame_v1 audio_frame = {
+      sizeof(plainroot_audio_visualizer_frame_v1), context->frame->spectrum,
       context->frame->spectrum_count, context->frame->spectrum_channels,
       context->frame->audio_level};
   uint32_t required_bars = 0;
-  if (lattice_audio_visualizer_process_v1(
+  if (plainroot_audio_visualizer_process_v1(
           state->audio_visualizer, &audio_frame, bars,
-          LATTICE_AUDIO_VISUALIZER_MAX_BARS, &required_bars) !=
-      LATTICE_AUDIO_VISUALIZER_RESULT_OK)
+          PLAINROOT_AUDIO_VISUALIZER_MAX_BARS, &required_bars) !=
+      PLAINROOT_AUDIO_VISUALIZER_RESULT_OK)
     return 1;
   const float origin_x = state->centered && view->output_width > state->width
       ? ((float)view->output_width - state->width) * 0.5F
@@ -301,54 +301,54 @@ static int render_view(void* plugin_instance, void* view_instance,
   const float origin_y = state->centered && view->output_height > state->height
       ? ((float)view->output_height - state->height) * 0.5F
       : (state->centered ? 0.0F : state->y);
-  lattice_canvas_lua_value_v1 bar_values[LATTICE_AUDIO_VISUALIZER_MAX_BARS] = {0};
+  plainroot_canvas_lua_value_v1 bar_values[PLAINROOT_AUDIO_VISUALIZER_MAX_BARS] = {0};
   for (uint32_t index = 0; index < state->bar_count; ++index) {
     bar_values[index].struct_size = sizeof(bar_values[index]);
-    bar_values[index].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+    bar_values[index].type = PLAINROOT_CANVAS_LUA_VALUE_NUMBER;
     bar_values[index].number_value = bars[index];
   }
-  lattice_canvas_lua_value_v1 waveform_values[LATTICE_AUDIO_WAVEFORM_FRAMES] = {0};
+  plainroot_canvas_lua_value_v1 waveform_values[PLAINROOT_AUDIO_WAVEFORM_FRAMES] = {0};
   const uint32_t waveform_count = context->frame->struct_size >=
-          offsetof(lattice_plugin_frame_v1, waveform_frames) +
+          offsetof(plainroot_plugin_frame_v1, waveform_frames) +
               sizeof(context->frame->waveform_frames) &&
           context->frame->waveform != NULL
-      ? (context->frame->waveform_frames < LATTICE_AUDIO_WAVEFORM_FRAMES
+      ? (context->frame->waveform_frames < PLAINROOT_AUDIO_WAVEFORM_FRAMES
              ? context->frame->waveform_frames
-             : LATTICE_AUDIO_WAVEFORM_FRAMES)
+             : PLAINROOT_AUDIO_WAVEFORM_FRAMES)
       : 0;
   for (uint32_t index = 0; index < waveform_count; ++index) {
     waveform_values[index].struct_size = sizeof(waveform_values[index]);
-    waveform_values[index].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+    waveform_values[index].type = PLAINROOT_CANVAS_LUA_VALUE_NUMBER;
     waveform_values[index].number_value = context->frame->waveform[index];
   }
-  lattice_canvas_lua_value_v1 bars_field = {0};
+  plainroot_canvas_lua_value_v1 bars_field = {0};
   bars_field.struct_size = sizeof(bars_field);
-  bars_field.type = LATTICE_CANVAS_LUA_VALUE_ARRAY;
+  bars_field.type = PLAINROOT_CANVAS_LUA_VALUE_ARRAY;
   bars_field.name = "bars";
   bars_field.name_length = 4;
   bars_field.children = bar_values;
   bars_field.child_count = state->bar_count;
-  lattice_canvas_lua_value_v1 waveform_field = {0};
+  plainroot_canvas_lua_value_v1 waveform_field = {0};
   waveform_field.struct_size = sizeof(waveform_field);
-  waveform_field.type = LATTICE_CANVAS_LUA_VALUE_ARRAY;
+  waveform_field.type = PLAINROOT_CANVAS_LUA_VALUE_ARRAY;
   waveform_field.name = "waveform";
   waveform_field.name_length = 8;
   waveform_field.children = waveform_values;
   waveform_field.child_count = waveform_count;
-  lattice_canvas_lua_value_v1 view_settings[2] = {0};
+  plainroot_canvas_lua_value_v1 view_settings[2] = {0};
   view_settings[0].struct_size = sizeof(view_settings[0]);
-  view_settings[0].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+  view_settings[0].type = PLAINROOT_CANVAS_LUA_VALUE_NUMBER;
   view_settings[0].name = "gap";
   view_settings[0].name_length = 3;
   view_settings[0].number_value = state->gap;
   view_settings[1].struct_size = sizeof(view_settings[1]);
-  view_settings[1].type = LATTICE_CANVAS_LUA_VALUE_NUMBER;
+  view_settings[1].type = PLAINROOT_CANVAS_LUA_VALUE_NUMBER;
   view_settings[1].name = "corner_radius";
   view_settings[1].name_length = 13;
   view_settings[1].number_value = state->corner_radius;
-  lattice_canvas_lua_value_v1 data_fields[] = {bars_field, waveform_field,
+  plainroot_canvas_lua_value_v1 data_fields[] = {bars_field, waveform_field,
                                                 view_settings[0], view_settings[1]};
-  lattice_canvas_lua_context_v1 lua_context = {0};
+  plainroot_canvas_lua_context_v1 lua_context = {0};
   lua_context.struct_size = sizeof(lua_context);
   lua_context.area.struct_size = sizeof(lua_context.area);
   lua_context.area.x = origin_x;
@@ -357,32 +357,32 @@ static int render_view(void* plugin_instance, void* view_instance,
   lua_context.area.height = state->height;
   lua_context.area.scale = 1.0F;
   lua_context.theme.struct_size = sizeof(lua_context.theme);
-  lua_context.theme.flags = LATTICE_CANVAS_LUA_THEME_DARK;
+  lua_context.theme.flags = PLAINROOT_CANVAS_LUA_THEME_DARK;
   memcpy(lua_context.theme.colors[5], state->color, sizeof(state->color));
   lua_context.data = data_fields;
   lua_context.data_count = 4;
-  lattice_render_command_list_v2* commands =
-      lattice_render_command_list_v2_create();
+  plainroot_render_command_list_v2* commands =
+      plainroot_render_command_list_v2_create();
   if (commands == NULL) return 1;
   char error[512] = {0};
-  const int rendered = lattice_canvas_lua_view_render_v1(
+  const int rendered = plainroot_canvas_lua_view_render_v1(
       state->lua_view, &lua_context, commands, error, sizeof(error)) ==
-      LATTICE_CANVAS_LUA_RESULT_OK;
+      PLAINROOT_CANVAS_LUA_RESULT_OK;
   int success = rendered;
   for (size_t index = 0; success &&
-       index < lattice_render_command_list_v2_count(commands); ++index) {
-    lattice_render_command_v2 source = {0};
+       index < plainroot_render_command_list_v2_count(commands); ++index) {
+    plainroot_render_command_v2 source = {0};
     source.struct_size = sizeof(source);
-    if (!lattice_render_command_list_v2_get(commands, index, &source) ||
-        (source.base.type != LATTICE_RENDER_COMMAND_RECTANGLE &&
-         source.base.type != LATTICE_RENDER_COMMAND_ELLIPSE)) {
+    if (!plainroot_render_command_list_v2_get(commands, index, &source) ||
+        (source.base.type != PLAINROOT_RENDER_COMMAND_RECTANGLE &&
+         source.base.type != PLAINROOT_RENDER_COMMAND_ELLIPSE)) {
       success = 0;
       break;
     }
-    lattice_plugin_render_command_v1 translated = {0};
+    plainroot_plugin_render_command_v1 translated = {0};
     translated.struct_size = sizeof(translated);
-    translated.type = source.base.type == LATTICE_RENDER_COMMAND_ELLIPSE
-        ? LATTICE_PLUGIN_RENDER_ELLIPSE : LATTICE_PLUGIN_RENDER_RECTANGLE;
+    translated.type = source.base.type == PLAINROOT_RENDER_COMMAND_ELLIPSE
+        ? PLAINROOT_PLUGIN_RENDER_ELLIPSE : PLAINROOT_PLUGIN_RENDER_RECTANGLE;
     translated.output_global = view->output_global;
     translated.surface_handle = view->surface_handle;
     memcpy(translated.color, source.base.color, sizeof(translated.color));
@@ -398,26 +398,26 @@ static int render_view(void* plugin_instance, void* view_instance,
     translated.clip_height = source.base.clip_height;
     success = context->emit(context, &translated);
   }
-  lattice_render_command_list_v2_destroy(commands);
+  plainroot_render_command_list_v2_destroy(commands);
   return success;
 }
 
-static const lattice_plugin_surface_options_v1 view_options = {
-    sizeof(lattice_plugin_surface_options_v1), LATTICE_PLUGIN_LAYER_BOTTOM,
-    LATTICE_PLUGIN_ANCHOR_TOP | LATTICE_PLUGIN_ANCHOR_RIGHT |
-        LATTICE_PLUGIN_ANCHOR_BOTTOM | LATTICE_PLUGIN_ANCHOR_LEFT,
+static const plainroot_plugin_surface_options_v1 view_options = {
+    sizeof(plainroot_plugin_surface_options_v1), PLAINROOT_PLUGIN_LAYER_BOTTOM,
+    PLAINROOT_PLUGIN_ANCHOR_TOP | PLAINROOT_PLUGIN_ANCHOR_RIGHT |
+        PLAINROOT_PLUGIN_ANCHOR_BOTTOM | PLAINROOT_PLUGIN_ANCHOR_LEFT,
     -1, 0, 0, 0};
 
-static const lattice_plugin_view_v1 views[] = {
-    {sizeof(lattice_plugin_view_v1), "bars", 0, view_options, create_view,
+static const plainroot_plugin_view_v1 views[] = {
+    {sizeof(plainroot_plugin_view_v1), "bars", 0, view_options, create_view,
      destroy_view, update_view, render_view},
 };
 
-static const lattice_plugin_descriptor_v1 descriptor = {
-    LATTICE_PLUGIN_ABI_VERSION, sizeof(lattice_plugin_descriptor_v1),
-    "sound-visualizer", "Lattice sound visualizer", 1, views, create_instance,
+static const plainroot_plugin_descriptor_v1 descriptor = {
+    PLAINROOT_PLUGIN_ABI_VERSION, sizeof(plainroot_plugin_descriptor_v1),
+    "sound-visualizer", "PlainrootDE sound visualizer", 1, views, create_instance,
     configure_instance, destroy_instance};
 
-const lattice_plugin_descriptor_v1* lattice_plugin_query_v1(void) {
+const plainroot_plugin_descriptor_v1* plainroot_plugin_query_v1(void) {
   return &descriptor;
 }

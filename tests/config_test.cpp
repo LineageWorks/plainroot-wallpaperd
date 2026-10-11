@@ -11,7 +11,7 @@ namespace {
 std::filesystem::path write_config(const std::string& name,
                                    const std::string& contents) {
   const auto directory = std::filesystem::temp_directory_path() /
-                         "lattice-wallpaperd-config-tests";
+                         "plainroot-wallpaperd-config-tests";
   std::filesystem::create_directories(directory);
   const auto path = directory / name;
   std::ofstream file(path);
@@ -33,9 +33,9 @@ void test_defaults_and_output_inheritance() {
       "audio_gain = 4 } }\n"
       "}\n");
 
-  lattice::config::WallpaperConfig config;
+  plainroot::config::WallpaperConfig config;
   std::string error;
-  assert(lattice::config::WallpaperConfigLoader::load_file(
+  assert(plainroot::config::WallpaperConfigLoader::load_file(
       path.string(), &config, &error));
   assert(error.empty());
   assert(config.fonts.size() == 2);
@@ -63,9 +63,9 @@ void test_invalid_value_is_rejected() {
       "invalid.lua",
       "return { default = { audio_gain = 11 } }\n");
 
-  lattice::config::WallpaperConfig config;
+  plainroot::config::WallpaperConfig config;
   std::string error;
-  assert(!lattice::config::WallpaperConfigLoader::load_file(
+  assert(!plainroot::config::WallpaperConfigLoader::load_file(
       path.string(), &config, &error));
   assert(error.find("audio_gain") != std::string::npos);
 }
@@ -77,12 +77,12 @@ void test_failed_load_preserves_previous_config() {
       "{ ['HDMI-A-1'] = { image = false } } }\n");
   const auto invalid = write_config(
       "invalid-preserved.lua", "return { default = { audio_gain = 99 } }\n");
-  lattice::config::WallpaperConfig config;
+  plainroot::config::WallpaperConfig config;
   std::string error;
-  assert(lattice::config::WallpaperConfigLoader::load_file(
+  assert(plainroot::config::WallpaperConfigLoader::load_file(
       valid.string(), &config, &error));
   assert(std::abs(config.defaults.audio_gain - 3.0F) < 0.001F);
-  assert(!lattice::config::WallpaperConfigLoader::load_file(
+  assert(!plainroot::config::WallpaperConfigLoader::load_file(
       invalid.string(), &config, &error));
   assert(std::abs(config.defaults.audio_gain - 3.0F) < 0.001F);
   assert(!config.for_output("HDMI-A-1").image_enabled);
@@ -93,9 +93,9 @@ void test_output_can_disable_inherited_image() {
       "disable-image.lua",
       "return { default = { image = 'wallpaper.png' }, outputs = "
       "{ ['HDMI-A-1'] = { image = false } } }\n");
-  lattice::config::WallpaperConfig config;
+  plainroot::config::WallpaperConfig config;
   std::string error;
-  assert(lattice::config::WallpaperConfigLoader::load_file(
+  assert(plainroot::config::WallpaperConfigLoader::load_file(
       path.string(), &config, &error));
   const auto& output = config.for_output("HDMI-A-1");
   assert(!output.image_enabled);
@@ -105,9 +105,9 @@ void test_output_can_disable_inherited_image() {
 void test_non_table_is_rejected() {
   const auto path = write_config("not-a-table.lua", "return true\n");
 
-  lattice::config::WallpaperConfig config;
+  plainroot::config::WallpaperConfig config;
   std::string error;
-  assert(!lattice::config::WallpaperConfigLoader::load_file(
+  assert(!plainroot::config::WallpaperConfigLoader::load_file(
       path.string(), &config, &error));
   assert(error == "configuration must return a table");
 }

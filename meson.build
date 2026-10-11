@@ -1,5 +1,5 @@
 project(
-  'lattice-wallpaperd',
+  'plainroot-wallpaperd',
   ['c', 'cpp'],
   version: '0.1.0',
   license: 'GPL-3.0-or-later',
@@ -17,18 +17,18 @@ dl_dep = cc.find_library('dl', required: false)
 
 wayland_dep = dependency('wayland-client', version: '>= 1.22')
 vulkan_dep = dependency('vulkan', version: '>= 1.2')
-audio_dep = dependency('lattice-audio', version: '>= 0.1.0')
-config_dep = dependency('lattice-config', version: '>= 0.1.0')
-image_dep = dependency('lattice-image', version: '>= 0.1.0')
-render_dep = dependency('lattice-render', version: '>= 0.1.0')
-gfx_vulkan_dep = dependency('lattice-gfx-vulkan', version: '>= 0.1.0')
-settings_client_dep = dependency('lattice-settings-client', version: '>= 0.1.0')
-audio_visualizer_dep = dependency('lattice-audio-visualizer', version: '>= 0.1.0')
-canvas_lua_dep = dependency('lattice-canvas-lua', version: '>= 0.2.0')
+audio_dep = dependency('plainroot-audio', version: '>= 0.1.0')
+config_dep = dependency('plainroot-config', version: '>= 0.1.0')
+image_dep = dependency('plainroot-image', version: '>= 0.1.0')
+render_dep = dependency('plainroot-render', version: '>= 0.1.0')
+gfx_vulkan_dep = dependency('plainroot-gfx-vulkan', version: '>= 0.1.0')
+settings_client_dep = dependency('plainroot-settings-client', version: '>= 0.1.0')
+audio_visualizer_dep = dependency('plainroot-audio-visualizer', version: '>= 0.1.0')
+canvas_lua_dep = dependency('plainroot-canvas-lua', version: '>= 0.2.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
-plugin_install_dir = get_option('libdir') / 'lattice-wallpaperd' / 'plugins'
+plugin_install_dir = get_option('libdir') / 'plainroot-wallpaperd' / 'plugins'
 xdg_shell_xml = files(
   wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
 )
@@ -53,7 +53,7 @@ layer_shell_code = custom_target(
 )
 
 wallpaperd = executable(
-  'lattice-wallpaperd',
+  'plainroot-wallpaperd',
   [
     'src/main.cpp',
     'src/runtime_control.cpp',
@@ -80,7 +80,7 @@ wallpaperd = executable(
 test('dependency smoke test', wallpaperd, args: ['--check-dependencies'])
 
 config_tests = executable(
-  'lattice-wallpaperd-config-tests',
+  'plainroot-wallpaperd-config-tests',
   ['tests/config_test.cpp', 'src/config/wallpaper_config.cpp'],
   dependencies: [config_dep],
 )
@@ -88,21 +88,21 @@ config_tests = executable(
 test('configuration parsing', config_tests)
 
 scene_tests = executable(
-  'lattice-wallpaperd-scene-tests',
+  'plainroot-wallpaperd-scene-tests',
   ['tests/scene_test.cpp', 'src/scene/audio_reactive_scene.cpp'],
 )
 
 test('scene effects', scene_tests)
 
 layout_tests = executable(
-  'lattice-wallpaperd-layout-tests',
+  'plainroot-wallpaperd-layout-tests',
   ['tests/layout_test.cpp', 'src/layout/layout.cpp'],
 )
 
 test('layout engine', layout_tests)
 
 ui_scene_tests = executable(
-  'lattice-wallpaperd-ui-scene-tests',
+  'plainroot-wallpaperd-ui-scene-tests',
   ['tests/ui_scene_test.cpp', 'src/ui/ui_scene.cpp',
    'src/layout/layout.cpp'],
   dependencies: [render_dep],
@@ -111,23 +111,23 @@ ui_scene_tests = executable(
 test('ui scene', ui_scene_tests)
 
 example_plugin = shared_module(
-  'lattice-example-plugin',
+  'plainroot-example-plugin',
   'examples/example_plugin.c',
   include_directories: include_directories('src'),
   install: false,
 )
 
 sound_visualizer_plugin = shared_module(
-  'lattice-sound-visualizer',
+  'plainroot-sound-visualizer',
   'src/plugins/sound_visualizer.c',
   include_directories: include_directories('src'),
   c_args: [
-    '-DLATTICE_AUDIO_VISUALIZER_VIEWS_DIR="' +
+    '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR="' +
       join_paths(get_option('prefix'), get_option('datadir'),
-                 'lattice-audio-visualizer', 'views') + '"',
-    '-DLATTICE_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR="' +
+                 'plainroot-audio-visualizer', 'views') + '"',
+    '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR="' +
       (meson.current_source_dir() /
-       '../lattice-audio-visualizer/views') + '"',
+       '../plainroot-audio-visualizer/views') + '"',
   ],
   dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep],
   install: true,
@@ -137,27 +137,27 @@ sound_visualizer_plugin = shared_module(
 install_data(
   'config.lua.example',
   'config.sound-visualizer.lua.example',
-  install_dir: get_option('datadir') / 'lattice-wallpaperd' / 'examples',
+  install_dir: get_option('datadir') / 'plainroot-wallpaperd' / 'examples',
 )
 install_data(
   'README.md',
   'docs/current-state.md',
   'docs/plugin-abi.md',
   'docs/runtime-testing.md',
-  install_dir: get_option('datadir') / 'doc' / 'lattice-wallpaperd',
+  install_dir: get_option('datadir') / 'doc' / 'plainroot-wallpaperd',
 )
 systemd_service_config = configuration_data()
 systemd_service_config.set('BINDIR', get_option('prefix') / get_option('bindir'))
 configure_file(
-  input: 'systemd/lattice-wallpaperd.service.in',
-  output: 'lattice-wallpaperd.service',
+  input: 'systemd/plainroot-wallpaperd.service.in',
+  output: 'plainroot-wallpaperd.service',
   configuration: systemd_service_config,
   install: true,
   install_dir: get_option('datadir') / 'systemd' / 'user',
 )
 
 plugin_loader_tests = executable(
-  'lattice-wallpaperd-plugin-loader-tests',
+  'plainroot-wallpaperd-plugin-loader-tests',
   ['tests/plugin_loader_test.cpp', 'src/plugins/plugin_loader.cpp'],
   dependencies: [audio_dep, dl_dep, render_dep],
 )
@@ -167,10 +167,10 @@ test('sound visualizer plugin loader', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer'])
 test('sound visualizer waveform view', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
-            meson.current_source_dir() / '../lattice-audio-visualizer/views/wave.lua'])
+            meson.current_source_dir() / '../plainroot-audio-visualizer/views/wave.lua'])
 test('sound visualizer wave-line view', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
-            meson.current_source_dir() / '../lattice-audio-visualizer/views/wave_line.lua'])
+            meson.current_source_dir() / '../plainroot-audio-visualizer/views/wave_line.lua'])
 
 test('example configuration validation', wallpaperd,
      args: ['--check-config', files('config.plugin-test.lua.example')])

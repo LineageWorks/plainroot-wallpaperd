@@ -7,28 +7,28 @@
 
 #include <cstdint>
 
-namespace lattice::plugins {
+namespace plainroot::plugins {
 
 class WaylandPluginHost final {
  public:
   explicit WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces);
 
-  const lattice_plugin_host_v1* api() const { return &api_; }
+  const plainroot_plugin_host_v1* api() const { return &api_; }
 
  private:
-  static std::uint32_t output_count(const lattice_plugin_host_v1* host);
-  static int get_output(const lattice_plugin_host_v1* host, std::uint32_t index,
-                        lattice_plugin_output_v1* output);
-  static int create_surface(const lattice_plugin_host_v1* host,
+  static std::uint32_t output_count(const plainroot_plugin_host_v1* host);
+  static int get_output(const plainroot_plugin_host_v1* host, std::uint32_t index,
+                        plainroot_plugin_output_v1* output);
+  static int create_surface(const plainroot_plugin_host_v1* host,
                             const char* plugin_id, const char* view_id,
                             std::uint32_t output_global,
-                            const lattice_plugin_surface_options_v1* options,
-                            lattice_plugin_surface_v1* surface);
-  static void destroy_surface(const lattice_plugin_host_v1* host,
-                              lattice_plugin_surface_v1* surface);
+                            const plainroot_plugin_surface_options_v1* options,
+                            plainroot_plugin_surface_v1* surface);
+  static void destroy_surface(const plainroot_plugin_host_v1* host,
+                              plainroot_plugin_surface_v1* surface);
 
   wayland::WallpaperSurfaceManager& surfaces_;
-  lattice_plugin_host_v1 api_{};
+  plainroot_plugin_host_v1 api_{};
 };
 
-}  // namespace lattice::plugins
+}  // namespace plainroot::plugins

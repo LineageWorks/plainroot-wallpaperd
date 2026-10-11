@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace lattice::scene {
+namespace plainroot::scene {
 
 SceneFrame AudioReactiveScene::update(const SceneInput& input) {
   double target = std::clamp(input.audio_level, 0.0, 1.0);
@@ -27,4 +27,4 @@ void AudioReactiveScene::reset() {
   last_timestamp_ns_ = 0;
 }
 
-}  // namespace lattice::scene
+}  // namespace plainroot::scene

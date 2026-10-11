@@ -11,7 +11,7 @@ struct wl_output;
 struct wl_registry;
 struct zwlr_layer_shell_v1;
 
-namespace lattice::wayland {
+namespace plainroot::wayland {
 
 struct OutputInfo {
   std::uint32_t global_name = 0;
@@ -83,4 +83,4 @@ class OutputManager final {
   bool debug_ = false;
 };
 
-}  // namespace lattice::wayland
+}  // namespace plainroot::wayland

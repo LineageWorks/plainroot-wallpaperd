@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 
-namespace lattice::layout {
+namespace plainroot::layout {
 
 struct Rect {
   float x = 0.0F;
@@ -73,4 +73,4 @@ class Node final {
   std::vector<std::unique_ptr<Node>> children_;
 };
 
-}  // namespace lattice::layout
+}  // namespace plainroot::layout

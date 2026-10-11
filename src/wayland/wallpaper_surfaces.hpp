@@ -11,7 +11,7 @@ struct zwlr_layer_surface_v1;
 struct wl_callback;
 struct wl_surface;
 
-namespace lattice::wayland {
+namespace plainroot::wayland {
 
 struct WallpaperSurfaceInfo {
   std::uint32_t output_global_name = 0;
@@ -92,4 +92,4 @@ class WallpaperSurfaceManager final {
   bool debug_ = false;
 };
 
-}  // namespace lattice::wayland
+}  // namespace plainroot::wayland

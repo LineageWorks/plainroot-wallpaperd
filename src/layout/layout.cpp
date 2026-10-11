@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace lattice::layout {
+namespace plainroot::layout {
 
 namespace {
 
@@ -160,4 +160,4 @@ void Node::layout_node(Rect bounds, std::vector<Rect>* damage) {
   }
 }
 
-}  // namespace lattice::layout
+}  // namespace plainroot::layout

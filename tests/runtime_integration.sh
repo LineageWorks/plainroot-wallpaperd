@@ -9,16 +9,16 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
   exit 77
 fi
 
-if ! outputs=$($daemon --list-outputs 2>/tmp/lattice-runtime-wayland-error); then
-  if grep -q 'unable to connect to the Wayland display' /tmp/lattice-runtime-wayland-error; then
-    rm -f /tmp/lattice-runtime-wayland-error
+if ! outputs=$($daemon --list-outputs 2>/tmp/plainroot-runtime-wayland-error); then
+  if grep -q 'unable to connect to the Wayland display' /tmp/plainroot-runtime-wayland-error; then
+    rm -f /tmp/plainroot-runtime-wayland-error
     exit 77
   fi
-  cat /tmp/lattice-runtime-wayland-error >&2
-  rm -f /tmp/lattice-runtime-wayland-error
+  cat /tmp/plainroot-runtime-wayland-error >&2
+  rm -f /tmp/plainroot-runtime-wayland-error
   exit 1
 fi
-rm -f /tmp/lattice-runtime-wayland-error
+rm -f /tmp/plainroot-runtime-wayland-error
 printf '%s\n' "$outputs" | grep -q 'output-\|eDP-\|HDMI-\|DP-'
 
 log=$(mktemp)

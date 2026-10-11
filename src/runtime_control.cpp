@@ -17,7 +17,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-namespace lattice::wallpaperd::runtime {
+namespace plainroot::wallpaperd::runtime {
 namespace {
 
 struct PidRecord {
@@ -53,7 +53,7 @@ bool process_is_wallpaperd(pid_t pid) {
                      std::ios::binary);
   std::string command;
   if (!file || !std::getline(file, command, '\0')) return false;
-  return command.find("lattice-wallpaperd") != std::string::npos;
+  return command.find("plainroot-wallpaperd") != std::string::npos;
 }
 
 bool process_matches(const PidRecord& record) {
@@ -109,7 +109,7 @@ bool read_runtime_status(RuntimeStatus* status) {
   std::ifstream file(runtime_file("status"), std::ios::binary);
   if (!file) return false;
   std::string line;
-  if (!read_line(file, &line) || line != "lattice-wallpaperd-status-v1" ||
+  if (!read_line(file, &line) || line != "plainroot-wallpaperd-status-v1" ||
       !read_line(file, &line) || !parse_integer(line, &status->process.pid) ||
       !read_line(file, &line) ||
       !parse_integer(line, &status->process.start_time) ||
@@ -164,7 +164,7 @@ std::string runtime_file(const char* suffix) {
           ? runtime_directory
           : "/tmp";
   std::string instance_suffix;
-  const char* instance = std::getenv("LATTICE_WALLPAPERD_INSTANCE_ID");
+  const char* instance = std::getenv("PLAINROOT_WALLPAPERD_INSTANCE_ID");
   if (instance != nullptr && instance[0] != '\0') {
     instance_suffix = ".";
     for (const unsigned char character : std::string(instance)) {
@@ -175,7 +175,7 @@ std::string runtime_file(const char* suffix) {
       instance_suffix.push_back(safe ? static_cast<char>(character) : '_');
     }
   }
-  return directory + "/lattice-wallpaperd" + instance_suffix + "." + suffix;
+  return directory + "/plainroot-wallpaperd" + instance_suffix + "." + suffix;
 }
 
 bool daemonize(std::string* error) {
@@ -219,7 +219,7 @@ bool PidFile::create(std::string* error) {
   PidRecord existing;
   if (read_pid_record(&existing)) {
     if (process_matches(existing)) {
-      if (error != nullptr) *error = "lattice-wallpaperd is already running";
+      if (error != nullptr) *error = "plainroot-wallpaperd is already running";
       return false;
     }
     std::remove(path_.c_str());
@@ -271,7 +271,7 @@ bool StatusFile::publish(
   }
 
   std::string contents;
-  append_line(&contents, "lattice-wallpaperd-status-v1");
+  append_line(&contents, "plainroot-wallpaperd-status-v1");
   append_line(&contents, std::to_string(static_cast<long>(process.pid)));
   append_line(&contents, std::to_string(process.start_time));
   append_blob(&contents, config_path);
@@ -323,7 +323,7 @@ StatusFile::~StatusFile() {
 int reload_running_instance() {
   PidRecord record;
   if (!read_pid_record(&record)) {
-    std::fprintf(stderr, "lattice-wallpaperd: no running instance found\n");
+    std::fprintf(stderr, "plainroot-wallpaperd: no running instance found\n");
     return 1;
   }
   const bool matches = process_matches(record);
@@ -332,17 +332,17 @@ int reload_running_instance() {
       std::remove(runtime_file("pid").c_str());
       std::remove(runtime_file("status").c_str());
     }
-    std::fprintf(stderr, "lattice-wallpaperd: unable to reload running instance\n");
+    std::fprintf(stderr, "plainroot-wallpaperd: unable to reload running instance\n");
     return 1;
   }
-  std::printf("lattice-wallpaperd: reload requested\n");
+  std::printf("plainroot-wallpaperd: reload requested\n");
   return 0;
 }
 
 int status_running_instance() {
   PidRecord process;
   if (read_pid_record(&process) && process_matches(process)) {
-    std::printf("lattice-wallpaperd is running (pid %ld)\n",
+    std::printf("plainroot-wallpaperd is running (pid %ld)\n",
                 static_cast<long>(process.pid));
     RuntimeStatus status;
     if (read_runtime_status(&status) && status.process.pid == process.pid &&
@@ -366,7 +366,7 @@ int status_running_instance() {
   }
   std::remove(runtime_file("pid").c_str());
   std::remove(runtime_file("status").c_str());
-  std::puts("lattice-wallpaperd is not running");
+  std::puts("plainroot-wallpaperd is not running");
   return 3;
 }
 
@@ -375,11 +375,11 @@ int stop_running_instance() {
   if (!read_pid_record(&record) || !process_matches(record)) {
     std::remove(runtime_file("pid").c_str());
     std::remove(runtime_file("status").c_str());
-    std::puts("lattice-wallpaperd is not running");
+    std::puts("plainroot-wallpaperd is not running");
     return 0;
   }
   if (kill(record.pid, SIGTERM) != 0) {
-    std::fprintf(stderr, "lattice-wallpaperd: unable to stop process %ld\n",
+    std::fprintf(stderr, "plainroot-wallpaperd: unable to stop process %ld\n",
                  static_cast<long>(record.pid));
     return 1;
   }
@@ -388,15 +388,15 @@ int stop_running_instance() {
         access(runtime_file("pid").c_str(), F_OK) != 0) {
       std::remove(runtime_file("pid").c_str());
       std::remove(runtime_file("status").c_str());
-      std::printf("lattice-wallpaperd stopped (pid %ld)\n",
+      std::printf("plainroot-wallpaperd stopped (pid %ld)\n",
                   static_cast<long>(record.pid));
       return 0;
     }
     usleep(20'000);
   }
-  std::fprintf(stderr, "lattice-wallpaperd: process %ld did not stop\n",
+  std::fprintf(stderr, "plainroot-wallpaperd: process %ld did not stop\n",
                static_cast<long>(record.pid));
   return 1;
 }
 
-}  // namespace lattice::wallpaperd::runtime
+}  // namespace plainroot::wallpaperd::runtime

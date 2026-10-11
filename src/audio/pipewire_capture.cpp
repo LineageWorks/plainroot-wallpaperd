@@ -1,15 +1,15 @@
 #include "pipewire_capture.hpp"
 
-#include <lattice/audio/audio.h>
+#include <plainroot/audio/audio.h>
 
 #include <array>
 
-namespace lattice::audio {
+namespace plainroot::audio {
 
 namespace {
 
 constexpr std::size_t max_spectrum_values =
-    LATTICE_AUDIO_MAX_SPECTRUM_BINS * 2u;
+    PLAINROOT_AUDIO_MAX_SPECTRUM_BINS * 2u;
 
 }  // namespace
 
@@ -25,7 +25,7 @@ bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
     if (error != nullptr) *error = "spectrum options cannot change while capture is active";
     return false;
   }
-  if (sample_count == 0 || sample_count > LATTICE_AUDIO_MAX_SPECTRUM_BINS ||
+  if (sample_count == 0 || sample_count > PLAINROOT_AUDIO_MAX_SPECTRUM_BINS ||
       (autosens != 0 && autosens != 1) || low_cutoff < 1 ||
       high_cutoff <= low_cutoff || high_cutoff > 24000 ||
       noise_reduction < 0.0 || noise_reduction > 1.0) {
@@ -41,9 +41,9 @@ bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
 }
 
 bool PipeWireCapture::create(std::string* error) {
-  lattice_audio_options_v1 options{};
-  if (lattice_audio_options_default_v1(&options) != LATTICE_AUDIO_RESULT_OK) {
-    if (error != nullptr) *error = "unable to initialize lattice-audio options";
+  plainroot_audio_options_v1 options{};
+  if (plainroot_audio_options_default_v1(&options) != PLAINROOT_AUDIO_RESULT_OK) {
+    if (error != nullptr) *error = "unable to initialize plainroot-audio options";
     return false;
   }
   options.spectrum_bins = spectrum_bins_;
@@ -52,43 +52,43 @@ bool PipeWireCapture::create(std::string* error) {
   options.high_cutoff_hz = static_cast<std::uint32_t>(high_cutoff_hz_);
   options.autosensitivity = static_cast<std::uint32_t>(autosensitivity_);
   std::array<char, 512> message{};
-  const auto result = lattice_audio_capture_create_v1(
+  const auto result = plainroot_audio_capture_create_v1(
       &options, &capture_, message.data(), message.size());
-  if (result != LATTICE_AUDIO_RESULT_OK) {
+  if (result != PLAINROOT_AUDIO_RESULT_OK) {
     if (error != nullptr) *error = message.data();
     return false;
   }
-  lattice_audio_capture_set_debug_v1(capture_, debug_ ? 1u : 0u);
+  plainroot_audio_capture_set_debug_v1(capture_, debug_ ? 1u : 0u);
   return true;
 }
 
 bool PipeWireCapture::start(std::string* error) {
   if (capture_ == nullptr && !create(error)) return false;
   std::array<char, 512> message{};
-  const auto result = lattice_audio_capture_start_v1(
+  const auto result = plainroot_audio_capture_start_v1(
       capture_, message.data(), message.size());
-  if (result == LATTICE_AUDIO_RESULT_OK) return true;
+  if (result == PLAINROOT_AUDIO_RESULT_OK) return true;
   if (error != nullptr) *error = message.data();
   return false;
 }
 
 void PipeWireCapture::stop() {
   if (capture_ == nullptr) return;
-  lattice_audio_capture_stop_v1(capture_);
-  lattice_audio_capture_destroy_v1(capture_);
+  plainroot_audio_capture_stop_v1(capture_);
+  plainroot_audio_capture_destroy_v1(capture_);
   capture_ = nullptr;
 }
 
 AudioSnapshot PipeWireCapture::latest_snapshot() const {
   AudioSnapshot result;
   if (capture_ == nullptr) return result;
-  std::array<float, LATTICE_AUDIO_WAVEFORM_FRAMES> waveform{};
+  std::array<float, PLAINROOT_AUDIO_WAVEFORM_FRAMES> waveform{};
   std::array<double, max_spectrum_values> spectrum{};
-  lattice_audio_snapshot_v1 snapshot{};
+  plainroot_audio_snapshot_v1 snapshot{};
   snapshot.struct_size = sizeof(snapshot);
-  if (lattice_audio_capture_read_v1(
+  if (plainroot_audio_capture_read_v1(
           capture_, nullptr, 0, waveform.data(), waveform.size(), spectrum.data(),
-          spectrum.size(), &snapshot) != LATTICE_AUDIO_RESULT_OK)
+          spectrum.size(), &snapshot) != PLAINROOT_AUDIO_RESULT_OK)
     return result;
   result.waveform.assign(waveform.begin(),
                          waveform.begin() + snapshot.waveform_frames);
@@ -105,14 +105,14 @@ AudioSnapshot PipeWireCapture::latest_snapshot() const {
 
 bool PipeWireCapture::streaming() const {
   if (capture_ == nullptr) return false;
-  std::array<float, LATTICE_AUDIO_WAVEFORM_FRAMES> waveform{};
+  std::array<float, PLAINROOT_AUDIO_WAVEFORM_FRAMES> waveform{};
   std::array<double, max_spectrum_values> spectrum{};
-  lattice_audio_snapshot_v1 snapshot{};
+  plainroot_audio_snapshot_v1 snapshot{};
   snapshot.struct_size = sizeof(snapshot);
-  (void)lattice_audio_capture_read_v1(
+  (void)plainroot_audio_capture_read_v1(
       capture_, nullptr, 0, waveform.data(), waveform.size(), spectrum.data(),
       spectrum.size(), &snapshot);
   return snapshot.is_streaming != 0;
 }
 
-}  // namespace lattice::audio
+}  // namespace plainroot::audio

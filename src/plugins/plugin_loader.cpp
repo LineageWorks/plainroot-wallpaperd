@@ -9,26 +9,26 @@
 #include <string>
 #include <utility>
 
-namespace lattice::plugins {
+namespace plainroot::plugins {
 
 namespace {
 
 constexpr std::size_t descriptor_required_size =
-    offsetof(lattice_plugin_descriptor_v1, destroy) + sizeof(void*);
+    offsetof(plainroot_plugin_descriptor_v1, destroy) + sizeof(void*);
 constexpr std::size_t view_required_size =
-    offsetof(lattice_plugin_view_v1, destroy) + sizeof(void*);
+    offsetof(plainroot_plugin_view_v1, destroy) + sizeof(void*);
 
 bool nonempty(const char* value) {
   return value != nullptr && value[0] != '\0';
 }
 
-bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
+bool validate_descriptor(const plainroot_plugin_descriptor_v1* descriptor,
                          std::string* error) {
   if (descriptor == nullptr) {
     if (error != nullptr) *error = "plugin query returned a null descriptor";
     return false;
   }
-  if (descriptor->abi_version != LATTICE_PLUGIN_ABI_VERSION) {
+  if (descriptor->abi_version != PLAINROOT_PLUGIN_ABI_VERSION) {
     if (error != nullptr) *error = "plugin ABI version is unsupported";
     return false;
   }
@@ -53,8 +53,8 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
     if (view.struct_size < view_required_size || !nonempty(view.id) ||
         view.create == nullptr || view.destroy == nullptr ||
         view.update == nullptr || view.render == nullptr ||
-        view.surface_options.struct_size < sizeof(lattice_plugin_surface_options_v1) ||
-        view.surface_options.layer > LATTICE_PLUGIN_LAYER_OVERLAY ||
+        view.surface_options.struct_size < sizeof(plainroot_plugin_surface_options_v1) ||
+        view.surface_options.layer > PLAINROOT_PLUGIN_LAYER_OVERLAY ||
         view.surface_options.keyboard_interactivity > 2) {
       if (error != nullptr) *error = "plugin view descriptor is invalid";
       return false;
@@ -69,24 +69,24 @@ bool validate_descriptor(const lattice_plugin_descriptor_v1* descriptor,
   return true;
 }
 
-int emit_render_command(const lattice_plugin_render_context_v1* context,
-                        const lattice_plugin_render_command_v1* command) {
+int emit_render_command(const plainroot_plugin_render_context_v1* context,
+                        const plainroot_plugin_render_command_v1* command) {
   constexpr std::size_t required_command_size =
-      offsetof(lattice_plugin_render_command_v1, font_size) + sizeof(float);
+      offsetof(plainroot_plugin_render_command_v1, font_size) + sizeof(float);
   constexpr std::size_t clip_command_size =
-      offsetof(lattice_plugin_render_command_v1, clip_height) + sizeof(float);
+      offsetof(plainroot_plugin_render_command_v1, clip_height) + sizeof(float);
   if (context == nullptr || command == nullptr || context->user_data == nullptr ||
       command->struct_size < required_command_size ||
-      (command->type != LATTICE_PLUGIN_RENDER_CLEAR_COLOR &&
-       command->type != LATTICE_PLUGIN_RENDER_RECTANGLE &&
-       command->type != LATTICE_PLUGIN_RENDER_ELLIPSE &&
-       command->type != LATTICE_PLUGIN_RENDER_TEXT &&
-       command->type != LATTICE_PLUGIN_RENDER_SPECTRUM_BARS))
+      (command->type != PLAINROOT_PLUGIN_RENDER_CLEAR_COLOR &&
+       command->type != PLAINROOT_PLUGIN_RENDER_RECTANGLE &&
+       command->type != PLAINROOT_PLUGIN_RENDER_ELLIPSE &&
+       command->type != PLAINROOT_PLUGIN_RENDER_TEXT &&
+       command->type != PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS))
     return 0;
-  lattice_render_command_v1 translated{};
+  plainroot_render_command_v1 translated{};
   translated.struct_size = sizeof(translated);
-  translated.type = command->type == LATTICE_PLUGIN_RENDER_ELLIPSE
-      ? static_cast<uint32_t>(LATTICE_RENDER_COMMAND_ELLIPSE) : command->type;
+  translated.type = command->type == PLAINROOT_PLUGIN_RENDER_ELLIPSE
+      ? static_cast<uint32_t>(PLAINROOT_RENDER_COMMAND_ELLIPSE) : command->type;
   translated.target_id = command->output_global;
   translated.user_tag = command->surface_handle;
   std::copy(std::begin(command->color), std::end(command->color),
@@ -105,8 +105,8 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
     translated.clip_height = command->clip_height;
   }
   const std::size_t bars_size =
-      offsetof(lattice_plugin_render_command_v1, spectrum_count) + sizeof(uint32_t);
-  if (translated.type == LATTICE_PLUGIN_RENDER_SPECTRUM_BARS &&
+      offsetof(plainroot_plugin_render_command_v1, spectrum_count) + sizeof(uint32_t);
+  if (translated.type == PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS &&
       command->struct_size >= bars_size && command->spectrum != nullptr &&
       command->bar_count > 0 && command->spectrum_count >= command->bar_count) {
     translated.bar_count = command->bar_count;
@@ -116,14 +116,14 @@ int emit_render_command(const lattice_plugin_render_context_v1* context,
     translated.spectrum = command->spectrum;
     translated.spectrum_count = command->spectrum_count;
   }
-  auto* commands = static_cast<lattice::render::CommandList*>(context->user_data);
+  auto* commands = static_cast<plainroot::render::CommandList*>(context->user_data);
   return commands->emit(translated) ? 1 : 0;
 }
 
 }  // namespace
 
 PluginModule::PluginModule(void* handle, std::string path,
-                           const lattice_plugin_descriptor_v1* descriptor)
+                           const plainroot_plugin_descriptor_v1* descriptor)
     : handle_(handle), path_(std::move(path)), descriptor_(descriptor) {}
 
 PluginModule::PluginModule(PluginModule&& other) noexcept
@@ -176,10 +176,10 @@ bool PluginInstance::configure(
       *error = "plugin does not accept configuration settings";
     return settings.empty();
   }
-  std::vector<lattice_plugin_setting_v1> values;
+  std::vector<plainroot_plugin_setting_v1> values;
   values.reserve(settings.size());
   for (const auto& [key, value] : settings)
-    values.push_back({sizeof(lattice_plugin_setting_v1), key.c_str(), value.c_str()});
+    values.push_back({sizeof(plainroot_plugin_setting_v1), key.c_str(), value.c_str()});
   if (module_.descriptor().configure(
           instance_, values.data(), static_cast<uint32_t>(values.size())) == 0) {
     if (error != nullptr)
@@ -190,7 +190,7 @@ bool PluginInstance::configure(
   return true;
 }
 
-bool PluginInstance::update(const lattice_plugin_frame_v1& frame,
+bool PluginInstance::update(const plainroot_plugin_frame_v1& frame,
                             std::string* error) {
   const auto& descriptor = module_.descriptor();
   for (std::size_t index = 0; index < views_.size(); ++index) {
@@ -200,7 +200,7 @@ bool PluginInstance::update(const lattice_plugin_frame_v1& frame,
   return true;
 }
 
-bool PluginInstance::render(const lattice_plugin_frame_v1& frame,
+bool PluginInstance::render(const plainroot_plugin_frame_v1& frame,
                             render::CommandList* commands,
                             std::string* error) {
   if (commands == nullptr) {
@@ -209,8 +209,8 @@ bool PluginInstance::render(const lattice_plugin_frame_v1& frame,
   }
   const auto& descriptor = module_.descriptor();
   for (std::size_t index = 0; index < views_.size(); ++index) {
-    const lattice_plugin_render_context_v1 context = {
-        sizeof(lattice_plugin_render_context_v1), host_, &frame, nullptr, 0,
+    const plainroot_plugin_render_context_v1 context = {
+        sizeof(plainroot_plugin_render_context_v1), host_, &frame, nullptr, 0,
         commands, emit_render_command};
     if (descriptor.views[index].render(instance_, views_[index], &context) == 0) {
       if (error != nullptr)
@@ -221,7 +221,7 @@ bool PluginInstance::render(const lattice_plugin_frame_v1& frame,
   return true;
 }
 
-bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
+bool PluginInstance::create_views(const plainroot_plugin_host_v1* host,
                                   std::string* error) {
   if (!views_.empty()) {
     if (error != nullptr) *error = "plugin views have already been created";
@@ -231,8 +231,8 @@ bool PluginInstance::create_views(const lattice_plugin_host_v1* host,
   host_ = host;
   views_.reserve(descriptor.view_count);
   for (uint32_t index = 0; index < descriptor.view_count; ++index) {
-    const lattice_plugin_view_context_v1 context = {
-        sizeof(lattice_plugin_view_context_v1), host, descriptor.id,
+    const plainroot_plugin_view_context_v1 context = {
+        sizeof(plainroot_plugin_view_context_v1), host, descriptor.id,
         descriptor.views[index].id, &descriptor.views[index].surface_options};
     void* view = descriptor.views[index].create(instance_, &context);
     if (view == nullptr) {
@@ -260,8 +260,8 @@ std::unique_ptr<PluginModule> PluginModule::load(const std::string& path,
     return nullptr;
   }
   dlerror();
-  auto query = reinterpret_cast<lattice_plugin_query_v1_fn>(
-      dlsym(handle, "lattice_plugin_query_v1"));
+  auto query = reinterpret_cast<plainroot_plugin_query_v1_fn>(
+      dlsym(handle, "plainroot_plugin_query_v1"));
   const char* symbol_error = dlerror();
   if (symbol_error != nullptr || query == nullptr) {
     if (error != nullptr)
@@ -279,7 +279,7 @@ std::unique_ptr<PluginModule> PluginModule::load(const std::string& path,
 }
 
 std::unique_ptr<PluginInstance> PluginModule::create(
-    const lattice_plugin_host_v1* host, std::string* error) const {
+    const plainroot_plugin_host_v1* host, std::string* error) const {
   void* instance = descriptor_->create(host);
   if (instance == nullptr && error != nullptr)
     *error = std::string("plugin instance creation failed for ") + descriptor_->id;
@@ -308,7 +308,7 @@ const PluginModule* PluginRegistry::find(const std::string& id) const {
 
 std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
     const std::vector<config::PluginSpec>& plugins,
-    const lattice_plugin_host_v1* host,
+    const plainroot_plugin_host_v1* host,
     std::string* error) {
   auto runtime = std::unique_ptr<PluginRuntime>(new PluginRuntime());
   for (const auto& plugin : plugins) {
@@ -334,7 +334,7 @@ std::vector<std::string> PluginRuntime::plugin_ids() const {
   return result;
 }
 
-bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
+bool PluginRuntime::update(const plainroot_plugin_frame_v1& frame,
                            std::string* error) {
   for (const auto& instance : instances_) {
     if (!instance->update(frame, error)) return false;
@@ -342,7 +342,7 @@ bool PluginRuntime::update(const lattice_plugin_frame_v1& frame,
   return true;
 }
 
-bool PluginRuntime::render(const lattice_plugin_frame_v1& frame,
+bool PluginRuntime::render(const plainroot_plugin_frame_v1& frame,
                            render::CommandList* commands,
                            std::string* error) {
   for (const auto& instance : instances_) {
@@ -351,4 +351,4 @@ bool PluginRuntime::render(const lattice_plugin_frame_v1& frame,
   return true;
 }
 
-}  // namespace lattice::plugins
+}  // namespace plainroot::plugins

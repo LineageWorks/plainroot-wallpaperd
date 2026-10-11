@@ -5,7 +5,7 @@ should survive the rewrite. It is a project state note, not a historical log.
 
 ## Working daemon
 
-`lattice-wallpaperd` is a single-process Wayland daemon. It owns one Wayland
+`plainroot-wallpaperd` is a single-process Wayland daemon. It owns one Wayland
 connection, discovers outputs, creates background layer-shell wallpaper
 surfaces, and presents scenes through Vulkan. Plugin views are part of their
 plugin's lifecycle and may own separate layer-shell surfaces; a view is not a
@@ -13,7 +13,7 @@ second module loaded after the plugin.
 
 The daemon currently supports:
 
-- Constrained Lua 5.4 configuration through `lattice-config`, with typed
+- Constrained Lua 5.4 configuration through `plainroot-config`, with typed
   values and transactional candidate publication.
 - Per-output images or solid-color backgrounds.
 - Output add/remove reconciliation and compositor-driven lifecycle changes.
@@ -22,25 +22,25 @@ The daemon currently supports:
 - PipeWire capture from the default sink monitor through WirePlumber.
 - Required Cava DSP integration.
 - `--run`, `--headless`, `--reload`, `--stop`, `--status`, and `--debug`.
-- Optional `LATTICE_WALLPAPERD_INSTANCE_ID` namespacing for isolated runtime
+- Optional `PLAINROOT_WALLPAPERD_INSTANCE_ID` namespacing for isolated runtime
   PID and log files.
 
 ## Audio and visualizer decisions
 
-`lattice-audio` owns PipeWire capture and Cava analysis; wallpaperd configures
+`plainroot-audio` owns PipeWire capture and Cava analysis; wallpaperd configures
 and reads its versioned C API. The daemon does not use Cava's capture backend.
 The current high-resolution analyzer setup is 2048 samples/bins with 4096-frame
 processing chunks. Lua views receive the current normalized PCM waveform and
 spectrum levels. They can request up to 1024 rendered bars; the plugin's
 `bar_count` setting caps that request.
 
-The `lattice-audio-visualizer` library aggregates complete frequency bands
+The `plainroot-audio-visualizer` library aggregates complete frequency bands
 into normalized bar levels. The wallpaperd plugin owns its geometry, color,
 surface, and capture choice, then renders the shared levels on a full-output
 bottom-layer surface above wallpaperd's background layer. Its negative
 exclusive zone keeps the surface aligned with output-pixel coordinates even
 when another layer surface reserves screen space. Analyzer settings are passed
-to `lattice-audio`.
+to `plainroot-audio`.
 
 ## Configuration and installation
 
@@ -55,11 +55,11 @@ prefix. The generated user systemd unit runs the daemon in the foreground and
 reads:
 
 ```text
-%h/.config/lattice-wallpaperd/config.lua
+%h/.config/plainroot/wallpaperd/config.lua
 ```
 
 Shared desktop settings belong in the settings daemon. Wallpaperd uses
-`lattice-config` for constrained Lua loading and typed values; `include(path)`
+`plainroot-config` for constrained Lua loading and typed values; `include(path)`
 shares application configuration deliberately.
 
 ## Verification status
@@ -72,7 +72,7 @@ manual checks in the target desktop session; see `docs/runtime-testing.md`.
 ## Render library boundary
 
 The platform-independent render command model, command-list ownership, and
-validation live in `lattice-render`. The separate `lattice-gfx-vulkan` library
+validation live in `plainroot-render`. The separate `plainroot-gfx-vulkan` library
 owns Vulkan resources, shaders, swapchains, text rendering, and frame
 scheduling. Its public C API accepts host-provided surface callbacks and does
 not depend on wallpaperd or Wayland headers. Wallpaperd keeps Wayland surface

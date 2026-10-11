@@ -1,23 +1,23 @@
-# lattice-wallpaperd
+# plainroot-wallpaperd
 
 ## Project role
 
-This repository is the starting project for `lattice-wallpaperd`, a Wayland
-wallpaper and ambient-scene daemon for PraxionLinux and LatticeDesktop.
+This repository is the starting project for `plainroot-wallpaperd`, a Wayland
+wallpaper and ambient-scene daemon for PlainrootOS and PlainrootDE.
 
 The first implementation stays focused on wallpaperd. The render command API
-and Vulkan renderer are provided by the sibling `lattice-render` and
-`lattice-gfx-vulkan` shared libraries. Wallpaperd owns Wayland surface
+and Vulkan renderer are provided by the sibling `plainroot-render` and
+`plainroot-gfx-vulkan` shared libraries. Wallpaperd owns Wayland surface
 management and adapts those surfaces to the backend; configuration, Wayland
 integration, and UI remain application-owned. Audio capture and analysis come
-from the shared `lattice-audio` library.
+from the shared `plainroot-audio` library.
 
 ## Current priorities
 
 1. Establish a clean, testable wallpaperd implementation.
 2. Use one coordinated daemon process for all outputs.
 3. Consume shared PipeWire capture and required Cava DSP support from
-   `lattice-audio`.
+   `plainroot-audio`.
 4. Keep configuration typed, validated, reloadable, and transaction-safe.
 5. Keep rendering, Wayland, audio, configuration, and plugin responsibilities
    separated so remaining subsystems can become shared libraries without
@@ -26,7 +26,7 @@ from the shared `lattice-audio` library.
 ## Current implementation state
 
 - The daemon is a single-process Wayland application using layer-shell, the
-  shared Vulkan backend, `lattice-audio`, Lua 5.4, and required Cava DSP
+  shared Vulkan backend, `plainroot-audio`, Lua 5.4, and required Cava DSP
   support.
 - Wallpaper surfaces occupy the background layer. Plugin views own their
   layer-shell surfaces and are configured as part of the plugin lifecycle;
@@ -39,7 +39,7 @@ from the shared `lattice-audio` library.
 - The visualizer aggregates complete frequency bands into bars, supports
   configurable geometry and colors, restores the amplitude-based gradient, and
   renders on the bottom layer above the wallpaper background.
-- Configuration is loaded through `lattice-config`, with constrained Lua 5.4
+- Configuration is loaded through `plainroot-config`, with constrained Lua 5.4
   execution and typed values; use `include` for shared Lua configuration.
   Persistent desktop settings belong in the shared settings daemon rather than
   duplicated application files.
@@ -51,10 +51,10 @@ from the shared `lattice-audio` library.
 
 Meson installs the executable, the sound visualizer plugin, examples,
 developer documentation, and a generated user systemd unit. The shared
-`lattice-gfx-vulkan` library installs Vulkan SPIR-V shaders and must be
+`plainroot-gfx-vulkan` library installs Vulkan SPIR-V shaders and must be
 installed before wallpaperd.
 The service runs in the foreground under systemd and reads
-`%h/.config/lattice-wallpaperd/config.lua`; it must run inside a graphical
+`%h/.config/plainroot/wallpaperd/config.lua`; it must run inside a graphical
 Wayland user session. Shader lookup is compiled against the configured Meson
 prefix, with development-tree and current-directory fallbacks retained.
 
@@ -90,7 +90,7 @@ runtime remains unchanged and the error is reported clearly.
 - Keep swapchain state per output.
 - Recreate swapchains safely after resize, scale, or presentation changes.
 - Keep Vulkan types out of configuration, scene, audio, and plugin interfaces.
-- Keep backend implementation and shaders in `lattice-gfx-vulkan`; wallpaperd
+- Keep backend implementation and shaders in `plainroot-gfx-vulkan`; wallpaperd
   supplies surface-provider callbacks and scene resources through its public C
   API.
 - Use typed render commands instead of overloaded generic parameter records.
@@ -100,7 +100,7 @@ rectangles, circles, lines, polygons, text, waveforms, and spectrum bars.
 
 ### Audio and DSP
 
-`lattice-audio` owns PipeWire capture, normalized PCM waveform snapshots,
+`plainroot-audio` owns PipeWire capture, normalized PCM waveform snapshots,
 bounded real-time handoff, reconnect behavior, and Cava spectrum analysis.
 Wallpaperd configures capture through its public API and does not depend on
 Cava's internal capture backend.
@@ -110,7 +110,7 @@ underruns, PipeWire reconnects, sample-rate changes, and analyzer reset.
 
 ### Configuration
 
-Use `lattice-config` for constrained Lua 5.4 loading, typed values, includes,
+Use `plainroot-config` for constrained Lua 5.4 loading, typed values, includes,
 and schema validation. Convert its generic value tree into wallpaperd-owned
 runtime models, then publish complete candidates transactionally. Keep
 application schemas in wallpaperd. Persistent desktop-wide preferences belong

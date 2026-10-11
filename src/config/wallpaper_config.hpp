@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace lattice::config {
+namespace plainroot::config {
 
 struct WallpaperSettings {
   std::array<float, 4> clear_color{0.025F, 0.035F, 0.06F, 1.0F};
@@ -36,4 +36,4 @@ class WallpaperConfigLoader final {
                         std::string* error);
 };
 
-}  // namespace lattice::config
+}  // namespace plainroot::config

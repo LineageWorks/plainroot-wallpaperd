@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace lattice::ui {
+namespace plainroot::ui {
 
 namespace {
 
@@ -67,7 +67,7 @@ bool Node::emit_primitive(render::CommandList* commands,
     return false;
   if (visual_.draw_rectangle) {
     render::Command rectangle{};
-    rectangle.type = LATTICE_RENDER_COMMAND_RECTANGLE;
+    rectangle.type = PLAINROOT_RENDER_COMMAND_RECTANGLE;
     rectangle.target_id = output_global;
     rectangle.user_tag = surface_handle;
     std::copy(visual_.rectangle_color.begin(), visual_.rectangle_color.end(),
@@ -87,7 +87,7 @@ bool Node::emit_primitive(render::CommandList* commands,
   }
   if (visual_.text != nullptr && visual_.text[0] != '\0') {
     render::Command text{};
-    text.type = LATTICE_RENDER_COMMAND_TEXT;
+    text.type = PLAINROOT_RENDER_COMMAND_TEXT;
     text.target_id = output_global;
     text.user_tag = surface_handle;
     std::copy(visual_.text_color.begin(), visual_.text_color.end(), text.color);
@@ -154,7 +154,7 @@ bool Scene::render(render::CommandList* commands,
                    std::uint32_t output_global, void* surface_handle) {
   if (commands == nullptr || !valid_color(background_)) return false;
   render::Command background{};
-  background.type = LATTICE_RENDER_COMMAND_CLEAR_COLOR;
+  background.type = PLAINROOT_RENDER_COMMAND_CLEAR_COLOR;
   background.target_id = output_global;
   background.user_tag = surface_handle;
   std::copy(background_.begin(), background_.end(), background.color);
@@ -162,4 +162,4 @@ bool Scene::render(render::CommandList* commands,
          root_.emit(commands, output_global, surface_handle);
 }
 
-}  // namespace lattice::ui
+}  // namespace plainroot::ui

@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace lattice::wayland {
+namespace plainroot::wayland {
 
 struct OutputManager::OutputState {
   OutputManager* manager = nullptr;
@@ -126,7 +126,7 @@ void OutputManager::registry_global(void* data, wl_registry* registry,
   manager->outputs_[name].global_name = name;
   ++manager->revision_;
   if (manager->debug_)
-    std::fprintf(stderr, "lattice-wallpaperd: debug: output global added: %u\n",
+    std::fprintf(stderr, "plainroot-wallpaperd: debug: output global added: %u\n",
                  name);
 }
 
@@ -138,7 +138,7 @@ void OutputManager::registry_global_remove(void* data, wl_registry*,
 void OutputManager::remove_output(std::uint32_t name) {
   if (states_.find(name) == states_.end()) return;
   if (debug_)
-    std::fprintf(stderr, "lattice-wallpaperd: debug: output global removed: %u\n",
+    std::fprintf(stderr, "plainroot-wallpaperd: debug: output global removed: %u\n",
                  name);
   states_.erase(name);
   outputs_.erase(name);
@@ -209,4 +209,4 @@ void OutputManager::output_description(void* data, wl_output*,
   info.description = value;
 }
 
-}  // namespace lattice::wayland
+}  // namespace plainroot::wayland

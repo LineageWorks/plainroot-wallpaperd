@@ -1,14 +1,14 @@
 # Example plugin fixture
 
-`config.plugin-test.lua.example` and the `lattice-example-plugin` build target
+`config.plugin-test.lua.example` and the `plainroot-example-plugin` build target
 provide a small plugin fixture for validating the versioned plugin ABI. It
 creates one background-layer view, targets a configured output, and emits
 text. Build and run the fixture from the repository root:
 
 ```sh
-meson compile -C builddir lattice-example-plugin
-./builddir/lattice-wallpaperd --check-config config.plugin-test.lua.example
-./builddir/lattice-wallpaperd --render-frame \
+meson compile -C builddir plainroot-example-plugin
+./builddir/plainroot-wallpaperd --check-config config.plugin-test.lua.example
+./builddir/plainroot-wallpaperd --render-frame \
   --config config.plugin-test.lua.example --debug
 ```
 

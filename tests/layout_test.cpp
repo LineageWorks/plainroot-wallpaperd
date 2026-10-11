@@ -10,17 +10,17 @@ void assert_close(float actual, float expected) {
 }
 
 void test_row_layout_and_damage() {
-  lattice::layout::Style root_style;
+  plainroot::layout::Style root_style;
   root_style.padding = {10.0F, 20.0F, 10.0F, 20.0F};
   root_style.spacing = 5.0F;
-  lattice::layout::Node root(lattice::layout::Direction::row, root_style);
-  lattice::layout::Style fixed;
+  plainroot::layout::Node root(plainroot::layout::Direction::row, root_style);
+  plainroot::layout::Style fixed;
   fixed.width = 100.0F;
   fixed.height = 40.0F;
-  fixed.align = lattice::layout::Alignment::center;
-  auto& first = root.emplace_child(lattice::layout::Direction::overlay, fixed);
+  fixed.align = plainroot::layout::Alignment::center;
+  auto& first = root.emplace_child(plainroot::layout::Direction::overlay, fixed);
   auto& second = root.emplace_child();
-  std::vector<lattice::layout::Rect> damage;
+  std::vector<plainroot::layout::Rect> damage;
   root.layout({0.0F, 0.0F, 400.0F, 100.0F}, &damage);
   assert(!damage.empty());
   assert_close(first.bounds().x, 20.0F);
@@ -38,13 +38,13 @@ void test_row_layout_and_damage() {
 }
 
 void test_nested_overlay_and_removed_damage() {
-  lattice::layout::Node root;
-  auto& overlay = root.emplace_child(lattice::layout::Direction::overlay);
-  lattice::layout::Style child_style;
+  plainroot::layout::Node root;
+  auto& overlay = root.emplace_child(plainroot::layout::Direction::overlay);
+  plainroot::layout::Style child_style;
   child_style.width = 50.0F;
   child_style.height = 20.0F;
-  auto& child = overlay.emplace_child(lattice::layout::Direction::overlay, child_style);
-  std::vector<lattice::layout::Rect> damage;
+  auto& child = overlay.emplace_child(plainroot::layout::Direction::overlay, child_style);
+  std::vector<plainroot::layout::Rect> damage;
   root.layout({0.0F, 0.0F, 200.0F, 100.0F}, &damage);
   assert_close(child.bounds().width, 50.0F);
   damage.clear();

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace lattice::scene {
+namespace plainroot::scene {
 
 struct SceneInput {
   double audio_level = 0.0;
@@ -21,4 +21,4 @@ class SceneEffect {
   virtual SceneFrame update(const SceneInput& input) = 0;
 };
 
-}  // namespace lattice::scene
+}  // namespace plainroot::scene

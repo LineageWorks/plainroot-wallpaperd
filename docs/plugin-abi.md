@@ -1,4 +1,4 @@
-# Lattice plugin ABI
+# PlainrootDE plugin ABI
 
 This document defines the first plugin boundary for future wallpaper and
 desktop components. It is a design contract, not an implementation. The
@@ -50,7 +50,7 @@ surface ownership and presentation separate from plugin command generation.
 The first ABI should expose one symbol:
 
 ```c
-const lattice_plugin_descriptor_v1 *lattice_plugin_query_v1(void);
+const plainroot_plugin_descriptor_v1 *plainroot_plugin_query_v1(void);
 ```
 
 The descriptor contains the plugin id, human-readable metadata, supported ABI

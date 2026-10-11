@@ -2,7 +2,7 @@
 
 #include "scene.hpp"
 
-namespace lattice::scene {
+namespace plainroot::scene {
 
 class AudioReactiveScene final : public SceneEffect {
  public:
@@ -14,4 +14,4 @@ class AudioReactiveScene final : public SceneEffect {
   std::uint64_t last_timestamp_ns_ = 0;
 };
 
-}  // namespace lattice::scene
+}  // namespace plainroot::scene

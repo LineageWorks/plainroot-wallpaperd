@@ -4,14 +4,14 @@
 
 #include "../config/wallpaper_config.hpp"
 
-#include <lattice/render/render.h>
+#include <plainroot/render/render.h>
 
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace lattice::plugins {
+namespace plainroot::plugins {
 
 class PluginModule;
 
@@ -21,11 +21,11 @@ class PluginInstance final {
   PluginInstance& operator=(const PluginInstance&) = delete;
   ~PluginInstance();
 
-  bool create_views(const lattice_plugin_host_v1* host, std::string* error);
+  bool create_views(const plainroot_plugin_host_v1* host, std::string* error);
   bool configure(const std::map<std::string, std::string>& settings,
                  std::string* error);
-  bool update(const lattice_plugin_frame_v1& frame, std::string* error);
-  bool render(const lattice_plugin_frame_v1& frame,
+  bool update(const plainroot_plugin_frame_v1& frame, std::string* error);
+  bool render(const plainroot_plugin_frame_v1& frame,
               render::CommandList* commands, std::string* error);
   std::size_t view_count() const { return views_.size(); }
 
@@ -35,7 +35,7 @@ class PluginInstance final {
 
   const PluginModule& module_;
   void* instance_ = nullptr;
-  const lattice_plugin_host_v1* host_ = nullptr;
+  const plainroot_plugin_host_v1* host_ = nullptr;
   std::vector<void*> views_;
 };
 
@@ -52,18 +52,18 @@ class PluginModule final {
                                              std::string* error);
 
   const std::string& path() const { return path_; }
-  const lattice_plugin_descriptor_v1& descriptor() const { return *descriptor_; }
-  std::unique_ptr<PluginInstance> create(const lattice_plugin_host_v1* host,
+  const plainroot_plugin_descriptor_v1& descriptor() const { return *descriptor_; }
+  std::unique_ptr<PluginInstance> create(const plainroot_plugin_host_v1* host,
                                          std::string* error) const;
 
  private:
   PluginModule(void* handle, std::string path,
-               const lattice_plugin_descriptor_v1* descriptor);
+               const plainroot_plugin_descriptor_v1* descriptor);
   void close();
 
   void* handle_ = nullptr;
   std::string path_;
-  const lattice_plugin_descriptor_v1* descriptor_ = nullptr;
+  const plainroot_plugin_descriptor_v1* descriptor_ = nullptr;
 };
 
 class PluginRegistry final {
@@ -83,12 +83,12 @@ class PluginRuntime final {
  public:
   static std::unique_ptr<PluginRuntime> prepare(
       const std::vector<config::PluginSpec>& plugins,
-      const lattice_plugin_host_v1* host, std::string* error);
+      const plainroot_plugin_host_v1* host, std::string* error);
 
   std::size_t size() const { return instances_.size(); }
   std::vector<std::string> plugin_ids() const;
-  bool update(const lattice_plugin_frame_v1& frame, std::string* error);
-  bool render(const lattice_plugin_frame_v1& frame,
+  bool update(const plainroot_plugin_frame_v1& frame, std::string* error);
+  bool render(const plainroot_plugin_frame_v1& frame,
               render::CommandList* commands, std::string* error);
 
  private:
@@ -96,4 +96,4 @@ class PluginRuntime final {
   std::vector<std::unique_ptr<PluginInstance>> instances_;
 };
 
-}  // namespace lattice::plugins
+}  // namespace plainroot::plugins

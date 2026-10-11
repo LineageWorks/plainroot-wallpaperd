@@ -5,7 +5,7 @@ return {
   plugins = {
     -- {
     --   -- The example fixture is built in builddir and is not installed.
-    --   path = "builddir/liblattice-example-plugin.so",
+    --   path = "builddir/libplainroot-example-plugin.so",
     --   settings = { mode = "ambient", gain = 1.0 },
     -- },
   },

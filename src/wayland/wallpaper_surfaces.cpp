@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace lattice::wayland {
+namespace plainroot::wayland {
 
 struct WallpaperSurfaceManager::SurfaceState {
   WallpaperSurfaceManager* manager = nullptr;
@@ -87,7 +87,7 @@ void* WallpaperSurfaceManager::create_plugin_surface(
   ++revision_;
   if (debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: plugin surface created: %s/%s "
+                 "plainroot-wallpaperd: debug: plugin surface created: %s/%s "
                  "on output %u (handle %p)\n",
                  plugin_id, view_id, output_global_name, handle);
   return handle;
@@ -99,7 +99,7 @@ void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
   auto& state = it->second;
   if (debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: plugin surface destroyed: "
+                 "plainroot-wallpaperd: debug: plugin surface destroyed: "
                  "%s/%s (handle %p)\n",
                  state->plugin_id.c_str(), state->view_id.c_str(), handle);
   if (state->layer_surface != nullptr)
@@ -233,7 +233,7 @@ bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
   state->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
       outputs_.layer_shell(), state->surface,
       outputs_.output_object(global_name),
-      ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, "lattice-wallpaperd");
+      ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, "plainroot-wallpaperd");
   if (state->layer_surface == nullptr) {
     if (error != nullptr) *error = "unable to create a layer-shell surface";
     wl_surface_destroy(state->surface);
@@ -255,7 +255,7 @@ bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
   states_.emplace(global_name, std::move(state));
   if (debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: wallpaper surface created: %u\n",
+                 "plainroot-wallpaperd: debug: wallpaper surface created: %u\n",
                  global_name);
   return true;
 }
@@ -271,7 +271,7 @@ void WallpaperSurfaceManager::destroy_surface(std::uint32_t global_name) {
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
   if (debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: wallpaper surface destroyed: %u\n",
+                 "plainroot-wallpaperd: debug: wallpaper surface destroyed: %u\n",
                  global_name);
   states_.erase(it);
   surfaces_.erase(global_name);
@@ -299,7 +299,7 @@ void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
   ++state->manager->revision_;
   if (state->manager->debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: wallpaper surface closed: %u\n",
+                 "plainroot-wallpaperd: debug: wallpaper surface closed: %u\n",
                  state->output_global_name);
 }
 
@@ -327,7 +327,7 @@ void WallpaperSurfaceManager::plugin_surface_configure(
   if (changed) ++state->manager->revision_;
   if (state->manager->debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: plugin surface configured: "
+                 "plainroot-wallpaperd: debug: plugin surface configured: "
                  "%s/%s at %ux%u (handle %p)\n",
                  state->plugin_id.c_str(), state->view_id.c_str(), width,
                  height, static_cast<void*>(state));
@@ -339,7 +339,7 @@ void WallpaperSurfaceManager::plugin_surface_closed(
   auto* state = static_cast<PluginSurfaceState*>(data);
   if (state->manager->debug_)
     std::fprintf(stderr,
-                 "lattice-wallpaperd: debug: plugin surface closed: "
+                 "plainroot-wallpaperd: debug: plugin surface closed: "
                  "%s/%s (handle %p)\n",
                  state->plugin_id.c_str(), state->view_id.c_str(),
                  static_cast<void*>(state));
@@ -347,4 +347,4 @@ void WallpaperSurfaceManager::plugin_surface_closed(
   ++state->manager->revision_;
 }
 
-}  // namespace lattice::wayland
+}  // namespace plainroot::wayland
