@@ -103,29 +103,38 @@ int main(int argc, char** argv) {
       waveform_view ? waveform : nullptr,
       waveform_view ? PLAINROOT_AUDIO_WAVEFORM_FRAMES : 0u};
   assert(instance->update(frame, &error));
-  plainroot::render::CommandList commands;
+  plainroot::render::CommandListV2 commands;
   assert(instance->render(frame, &commands, &error));
   if (sound_visualizer) {
     // bars.lua emits 24 bars; the waveform views consume PCM samples instead.
     assert(commands.size() > 0);
     if (!waveform_view) assert(commands.size() == 24);
     for (std::size_t index = 0; index < commands.size(); ++index) {
-      plainroot::render::Command command{};
+      plainroot::render::CommandV2 command{};
       assert(commands.get(index, &command));
-      assert(command.type == PLAINROOT_RENDER_COMMAND_RECTANGLE);
-      assert(command.target_id == 7);
-      assert(command.user_tag != nullptr);
-      assert(command.width > 0.0F);
-      assert(command.height > 0.0F);
-      assert(command.color[3] > 0.0F);
+      const bool polyline = command.base.type == PLAINROOT_RENDER_COMMAND_POLYLINE;
+      assert(command.base.type == PLAINROOT_RENDER_COMMAND_RECTANGLE || polyline);
+      assert(command.base.target_id == 7);
+      assert(command.base.user_tag != nullptr);
+      if (polyline) {
+        assert(waveform_view);
+        assert(command.base.bar_count > 2);
+        assert(command.base.spectrum_count == command.base.bar_count * 6);
+        assert(command.base.spectrum != nullptr);
+        assert(command.base.corner_radius > 0.0F);
+      } else {
+        assert(command.base.width > 0.0F);
+        assert(command.base.height > 0.0F);
+        assert(command.base.color[3] > 0.0F);
+      }
     }
   } else {
     assert(commands.size() == 1);
-    plainroot::render::Command command{};
+    plainroot::render::CommandV2 command{};
     assert(commands.get(0, &command));
-    assert(command.type == PLAINROOT_RENDER_COMMAND_TEXT);
-    assert(std::strcmp(command.text, "PlainrootDE") == 0);
-    assert(command.font_size == 24.0F);
+    assert(command.base.type == PLAINROOT_RENDER_COMMAND_TEXT);
+    assert(std::strcmp(command.base.text, "PlainrootDE") == 0);
+    assert(command.base.font_size == 24.0F);
   }
   instance.reset();
   assert(created_surfaces == 1);

@@ -72,9 +72,6 @@ static void* create_instance(const plainroot_plugin_host_v1* host) {
     free(state);
     return NULL;
   }
-  // Curved spectrum views expand each trace into many small line stamps.
-  // Match the bounded budget used by the standalone visualizer demo.
-  lua_options.max_commands_per_call = 65536U;
   state->lua_view = plainroot_canvas_lua_view_create_v1(&lua_options);
   if (state->lua_view == NULL) {
     plainroot_audio_visualizer_destroy(state->audio_visualizer);
@@ -375,14 +372,18 @@ static int render_view(void* plugin_instance, void* view_instance,
     source.struct_size = sizeof(source);
     if (!plainroot_render_command_list_v2_get(commands, index, &source) ||
         (source.base.type != PLAINROOT_RENDER_COMMAND_RECTANGLE &&
-         source.base.type != PLAINROOT_RENDER_COMMAND_ELLIPSE)) {
+         source.base.type != PLAINROOT_RENDER_COMMAND_ELLIPSE &&
+         source.base.type != PLAINROOT_RENDER_COMMAND_POLYLINE)) {
       success = 0;
       break;
     }
     plainroot_plugin_render_command_v1 translated = {0};
     translated.struct_size = sizeof(translated);
     translated.type = source.base.type == PLAINROOT_RENDER_COMMAND_ELLIPSE
-        ? PLAINROOT_PLUGIN_RENDER_ELLIPSE : PLAINROOT_PLUGIN_RENDER_RECTANGLE;
+        ? PLAINROOT_PLUGIN_RENDER_ELLIPSE
+        : source.base.type == PLAINROOT_RENDER_COMMAND_POLYLINE
+            ? PLAINROOT_PLUGIN_RENDER_POLYLINE
+            : PLAINROOT_PLUGIN_RENDER_RECTANGLE;
     translated.output_global = view->output_global;
     translated.surface_handle = view->surface_handle;
     memcpy(translated.color, source.base.color, sizeof(translated.color));
@@ -396,6 +397,10 @@ static int render_view(void* plugin_instance, void* view_instance,
     translated.clip_y = source.base.clip_y;
     translated.clip_width = source.base.clip_width;
     translated.clip_height = source.base.clip_height;
+    translated.bar_count = source.base.bar_count;
+    translated.corner_radius = source.base.corner_radius;
+    translated.spectrum = source.base.spectrum;
+    translated.spectrum_count = source.base.spectrum_count;
     success = context->emit(context, &translated);
   }
   plainroot_render_command_list_v2_destroy(commands);

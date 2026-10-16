@@ -75,48 +75,55 @@ int emit_render_command(const plainroot_plugin_render_context_v1* context,
       offsetof(plainroot_plugin_render_command_v1, font_size) + sizeof(float);
   constexpr std::size_t clip_command_size =
       offsetof(plainroot_plugin_render_command_v1, clip_height) + sizeof(float);
+  constexpr std::size_t polyline_command_size =
+      offsetof(plainroot_plugin_render_command_v1, spectrum_count) +
+      sizeof(uint32_t);
   if (context == nullptr || command == nullptr || context->user_data == nullptr ||
       command->struct_size < required_command_size ||
       (command->type != PLAINROOT_PLUGIN_RENDER_CLEAR_COLOR &&
        command->type != PLAINROOT_PLUGIN_RENDER_RECTANGLE &&
        command->type != PLAINROOT_PLUGIN_RENDER_ELLIPSE &&
        command->type != PLAINROOT_PLUGIN_RENDER_TEXT &&
-       command->type != PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS))
+       command->type != PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS &&
+       command->type != PLAINROOT_PLUGIN_RENDER_POLYLINE))
     return 0;
-  plainroot_render_command_v1 translated{};
+  plainroot_render_command_v2 translated{};
   translated.struct_size = sizeof(translated);
-  translated.type = command->type == PLAINROOT_PLUGIN_RENDER_ELLIPSE
-      ? static_cast<uint32_t>(PLAINROOT_RENDER_COMMAND_ELLIPSE) : command->type;
-  translated.target_id = command->output_global;
-  translated.user_tag = command->surface_handle;
+  translated.base.struct_size = sizeof(translated.base);
+  translated.base.type = command->type == PLAINROOT_PLUGIN_RENDER_ELLIPSE
+      ? static_cast<uint32_t>(PLAINROOT_RENDER_COMMAND_ELLIPSE)
+      : command->type == PLAINROOT_PLUGIN_RENDER_POLYLINE
+          ? static_cast<uint32_t>(PLAINROOT_RENDER_COMMAND_POLYLINE)
+          : command->type;
+  translated.base.target_id = command->output_global;
+  translated.base.user_tag = command->surface_handle;
   std::copy(std::begin(command->color), std::end(command->color),
-            std::begin(translated.color));
-  translated.x = command->x;
-  translated.y = command->y;
-  translated.width = command->width;
-  translated.height = command->height;
-  translated.text = command->text;
-  translated.font_size = command->font_size;
+            std::begin(translated.base.color));
+  translated.base.x = command->x;
+  translated.base.y = command->y;
+  translated.base.width = command->width;
+  translated.base.height = command->height;
+  translated.base.text = command->text;
+  translated.base.font_size = command->font_size;
   if (command->struct_size >= clip_command_size && command->clip_enabled != 0) {
-    translated.has_clip = true;
-    translated.clip_x = command->clip_x;
-    translated.clip_y = command->clip_y;
-    translated.clip_width = command->clip_width;
-    translated.clip_height = command->clip_height;
+    translated.base.has_clip = true;
+    translated.base.clip_x = command->clip_x;
+    translated.base.clip_y = command->clip_y;
+    translated.base.clip_width = command->clip_width;
+    translated.base.clip_height = command->clip_height;
   }
-  const std::size_t bars_size =
-      offsetof(plainroot_plugin_render_command_v1, spectrum_count) + sizeof(uint32_t);
-  if (translated.type == PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS &&
-      command->struct_size >= bars_size && command->spectrum != nullptr &&
-      command->bar_count > 0 && command->spectrum_count >= command->bar_count) {
-    translated.bar_count = command->bar_count;
-    translated.bar_channel = command->bar_channel;
-    translated.bar_gap = command->bar_gap;
-    translated.corner_radius = command->corner_radius;
-    translated.spectrum = command->spectrum;
-    translated.spectrum_count = command->spectrum_count;
+  if (command->struct_size >= polyline_command_size &&
+      command->spectrum != nullptr && command->bar_count > 0 &&
+      command->spectrum_count > 0) {
+    translated.base.bar_count = command->bar_count;
+    translated.base.bar_channel = command->bar_channel;
+    translated.base.bar_gap = command->bar_gap;
+    translated.base.corner_radius = command->corner_radius;
+    translated.base.spectrum = command->spectrum;
+    translated.base.spectrum_count = command->spectrum_count;
   }
-  auto* commands = static_cast<plainroot::render::CommandList*>(context->user_data);
+  auto* commands =
+      static_cast<plainroot::render::CommandListV2*>(context->user_data);
   return commands->emit(translated) ? 1 : 0;
 }
 
@@ -201,7 +208,7 @@ bool PluginInstance::update(const plainroot_plugin_frame_v1& frame,
 }
 
 bool PluginInstance::render(const plainroot_plugin_frame_v1& frame,
-                            render::CommandList* commands,
+                            render::CommandListV2* commands,
                             std::string* error) {
   if (commands == nullptr) {
     if (error != nullptr) *error = "plugin render command list is null";
@@ -343,7 +350,7 @@ bool PluginRuntime::update(const plainroot_plugin_frame_v1& frame,
 }
 
 bool PluginRuntime::render(const plainroot_plugin_frame_v1& frame,
-                           render::CommandList* commands,
+                           render::CommandListV2* commands,
                            std::string* error) {
   for (const auto& instance : instances_) {
     if (!instance->render(frame, commands, error)) return false;

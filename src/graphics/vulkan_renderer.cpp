@@ -111,7 +111,7 @@ bool VulkanRenderer::update_scene(const scene::SceneFrame& frame,
 }
 
 bool VulkanRenderer::update_commands(
-    const render::CommandList& commands, std::string* error) {
+    const render::CommandListV2& commands, std::string* error) {
   if (!renderer_) return false;
   size_t count = 0;
   if (!target_count(this, &count)) {
@@ -127,28 +127,28 @@ bool VulkanRenderer::update_commands(
       return false;
     }
 
-    render::CommandList target_commands;
+    render::CommandListV2 target_commands;
     if (!target_commands.valid()) {
       write_error(error, "unable to allocate target render commands");
       return false;
     }
     for (size_t command_index = 0; command_index < commands.size();
          ++command_index) {
-      render::Command command{};
+      render::CommandV2 command{};
       if (!commands.get(command_index, &command)) {
         write_error(error, "unable to read render command");
         return false;
       }
 
       const bool matches_target =
-          command.user_tag != nullptr
-              ? command.user_tag == target.user_tag
+          command.base.user_tag != nullptr
+              ? command.base.user_tag == target.user_tag
               : target.user_tag == nullptr &&
-                    (command.target_id == 0 ||
-                     command.target_id == target.target_id);
+                    (command.base.target_id == 0 ||
+                     command.base.target_id == target.target_id);
       if (matches_target) {
-        command.target_id = target.target_id;
-        command.user_tag = target.user_tag;
+        command.base.target_id = target.target_id;
+        command.base.user_tag = target.user_tag;
         if (!target_commands.emit(command)) {
           write_error(error, "unable to copy render command for target");
           return false;
@@ -156,7 +156,7 @@ bool VulkanRenderer::update_commands(
       }
     }
 
-    plainroot_gfx_vulkan_frame_v1 frame{};
+    plainroot_gfx_vulkan_frame_v2 frame{};
     frame.struct_size = sizeof(frame);
     frame.target_id = target.target_id;
     frame.target_generation = target.generation;
@@ -164,7 +164,7 @@ bool VulkanRenderer::update_commands(
     frame.scale = 1.0F;
     frame.commands = target_commands.native_handle();
     std::array<char, 512> message{};
-    if (!plainroot_gfx_vulkan_renderer_submit_frame(
+    if (!plainroot_gfx_vulkan_renderer_submit_frame_v2(
             renderer_.get(), &frame, message.data(), message.size())) {
       write_error(error, message.data());
       return false;

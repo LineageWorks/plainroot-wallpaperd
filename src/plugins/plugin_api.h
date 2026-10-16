@@ -70,6 +70,9 @@ enum {
   PLAINROOT_PLUGIN_RENDER_TEXT = 3u,
   PLAINROOT_PLUGIN_RENDER_SPECTRUM_BARS = 4u,
   PLAINROOT_PLUGIN_RENDER_ELLIPSE = 5u,
+  /* Geometry is x/y/width/height bounds, corner_radius is stroke width,
+   * bar_count is point count, and spectrum stores [x,y,r,g,b,a] tuples. */
+  PLAINROOT_PLUGIN_RENDER_POLYLINE = 6u,
 };
 
 typedef struct plainroot_plugin_render_command_v1 {

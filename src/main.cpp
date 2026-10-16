@@ -582,7 +582,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
                      error.c_str());
         return 1;
       }
-      plainroot::render::CommandList plugin_commands;
+      plainroot::render::CommandListV2 plugin_commands;
       if (!plugin_runtime->render(plugin_frame, &plugin_commands, &error)) {
         std::fprintf(stderr, "plainroot-wallpaperd: plugin render failed: %s\n",
                      error.c_str());
@@ -594,18 +594,19 @@ int run_renderer(bool continuous, bool debug, bool headless,
       if (debug && plugin_render_now - last_plugin_render_debug >=
                        std::chrono::seconds(1)) {
         last_plugin_render_debug = plugin_render_now;
-        plainroot::render::Command first_command{};
+        plainroot::render::CommandV2 first_command{};
         if (plugin_commands.size() != 0 &&
             plugin_commands.get(0, &first_command)) {
           debug_log(debug,
                     "plugin render: commands=%zu first={type=%u target=%llu "
                     "tag=%p rect=%0.1f,%0.1f %0.1fx%0.1f rgba=%0.2f,%0.2f,%0.2f,%0.2f}",
-                    plugin_commands.size(), first_command.type,
-                    static_cast<unsigned long long>(first_command.target_id),
-                    first_command.user_tag, first_command.x, first_command.y,
-                    first_command.width, first_command.height,
-                    first_command.color[0], first_command.color[1],
-                    first_command.color[2], first_command.color[3]);
+                    plugin_commands.size(), first_command.base.type,
+                    static_cast<unsigned long long>(first_command.base.target_id),
+                    first_command.base.user_tag, first_command.base.x,
+                    first_command.base.y, first_command.base.width,
+                    first_command.base.height, first_command.base.color[0],
+                    first_command.base.color[1], first_command.base.color[2],
+                    first_command.base.color[3]);
         } else {
           debug_log(debug, "plugin render: commands=%zu",
                     plugin_commands.size());

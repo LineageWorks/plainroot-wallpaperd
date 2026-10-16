@@ -26,7 +26,7 @@ class VulkanRenderer final {
 
   bool initialize(std::string* error);
   bool update_scene(const scene::SceneFrame& frame, std::string* error);
-  bool update_commands(const render::CommandList& commands,
+  bool update_commands(const render::CommandListV2& commands,
                        std::string* error);
   bool reconcile(std::string* error);
   bool needs_recreate() const;

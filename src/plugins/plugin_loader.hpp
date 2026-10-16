@@ -26,7 +26,7 @@ class PluginInstance final {
                  std::string* error);
   bool update(const plainroot_plugin_frame_v1& frame, std::string* error);
   bool render(const plainroot_plugin_frame_v1& frame,
-              render::CommandList* commands, std::string* error);
+              render::CommandListV2* commands, std::string* error);
   std::size_t view_count() const { return views_.size(); }
 
  private:
@@ -89,7 +89,7 @@ class PluginRuntime final {
   std::vector<std::string> plugin_ids() const;
   bool update(const plainroot_plugin_frame_v1& frame, std::string* error);
   bool render(const plainroot_plugin_frame_v1& frame,
-              render::CommandList* commands, std::string* error);
+              render::CommandListV2* commands, std::string* error);
 
  private:
   PluginRegistry registry_;
