@@ -292,12 +292,6 @@ static int render_view(void* plugin_instance, void* view_instance,
           PLAINROOT_AUDIO_VISUALIZER_MAX_BARS, &required_bars) !=
       PLAINROOT_AUDIO_VISUALIZER_RESULT_OK)
     return 1;
-  const float origin_x = state->centered && view->output_width > state->width
-      ? ((float)view->output_width - state->width) * 0.5F
-      : (state->centered ? 0.0F : state->x);
-  const float origin_y = state->centered && view->output_height > state->height
-      ? ((float)view->output_height - state->height) * 0.5F
-      : (state->centered ? 0.0F : state->y);
   plainroot_canvas_lua_value_v1 bar_values[PLAINROOT_AUDIO_VISUALIZER_MAX_BARS] = {0};
   for (uint32_t index = 0; index < state->bar_count; ++index) {
     bar_values[index].struct_size = sizeof(bar_values[index]);
@@ -318,6 +312,27 @@ static int render_view(void* plugin_instance, void* view_instance,
     waveform_values[index].type = PLAINROOT_CANVAS_LUA_VALUE_NUMBER;
     waveform_values[index].number_value = context->frame->waveform[index];
   }
+  float area_width = state->width;
+  float area_height = state->height;
+  if (view->output_width > 0)
+    area_width = fminf(area_width, (float)view->output_width);
+  if (view->output_height > 0)
+    area_height = fminf(area_height, (float)view->output_height);
+  const float origin_x = state->centered
+      ? fmaxf(0.0F, ((float)view->output_width - area_width) * 0.5F)
+      : state->x;
+  const float origin_y = state->centered
+      ? fmaxf(0.0F, ((float)view->output_height - area_height) * 0.5F)
+      : state->y;
+  if (view->output_width > 0) {
+    if (origin_x >= (float)view->output_width) return 1;
+    area_width = fminf(area_width, (float)view->output_width - origin_x);
+  }
+  if (view->output_height > 0) {
+    if (origin_y >= (float)view->output_height) return 1;
+    area_height = fminf(area_height, (float)view->output_height - origin_y);
+  }
+  if (area_width <= 0.0F || area_height <= 0.0F) return 1;
   plainroot_canvas_lua_value_v1 bars_field = {0};
   bars_field.struct_size = sizeof(bars_field);
   bars_field.type = PLAINROOT_CANVAS_LUA_VALUE_ARRAY;
@@ -350,8 +365,8 @@ static int render_view(void* plugin_instance, void* view_instance,
   lua_context.area.struct_size = sizeof(lua_context.area);
   lua_context.area.x = origin_x;
   lua_context.area.y = origin_y;
-  lua_context.area.width = state->width;
-  lua_context.area.height = state->height;
+  lua_context.area.width = area_width;
+  lua_context.area.height = area_height;
   lua_context.area.scale = 1.0F;
   lua_context.theme.struct_size = sizeof(lua_context.theme);
   lua_context.theme.flags = PLAINROOT_CANVAS_LUA_THEME_DARK;
