@@ -1,20 +1,22 @@
 # PlainrootDE plugin ABI
 
-This document defines the first plugin boundary for future wallpaper and
-desktop components. It is a design contract, not an implementation. The
-playerctl integration is intentionally out of scope.
+This document describes the implemented version 1 plugin ABI used by
+`plainroot-wallpaperd`. Its C-compatible header is
+`src/plugins/plugin_api.h`; it is not installed, so this is currently an
+internal development interface rather than a packaged third-party extension
+API. The playerctl integration is out of scope.
 
 ## Ownership
 
-A plugin owns its complete feature, including its views. A host loads one
-plugin module and receives the plugin's metadata, lifecycle, configuration
-schema, and view descriptors from the same entry point. The host does not load
-one module and then search for a separate view module.
+A plugin owns its feature and its views. A host loads one plugin module and
+receives the plugin id and name, view descriptors, and instance lifecycle
+callbacks from the same entry point. ABI v1 has no configuration-schema or
+settings-introspection callback. The host does not load one module and then
+search for a separate view module.
 
-Each view is identified by a stable plugin-local name and may expose a
-Wayland surface role, preferred layer, input policy, and render/update hooks.
-The host owns compositor connections and scheduling; the plugin owns view
-state and its feature-specific behavior.
+Each view has a plugin-local id, layer-shell surface options, and create,
+destroy, update, and render callbacks. The host owns compositor connections
+and scheduling; the plugin owns view state and feature-specific behavior.
 
 View descriptors declare default layer-shell options: background, bottom, top,
 or overlay layer; top/right/bottom/left anchors; exclusive zone; and keyboard
@@ -32,33 +34,34 @@ surface ownership and presentation separate from plugin command generation.
 ## Boundary rules
 
 - The ABI is C-compatible and uses fixed-width integer types.
-- Every exported structure begins with an ABI version and structure size.
+- The plugin descriptor carries the ABI version and structure size. Other
+  extensible records carry a structure size so the host can check the fields
+  it reads.
 - Strings and arrays are borrowed for the duration of the callback unless an
   explicit copy function is provided.
 - The host allocates host-owned objects; plugins release only objects returned
   through plugin-owned destroy functions.
 - Plugin callbacks must not block the Wayland dispatch thread.
-- High-rate audio and render data use typed host interfaces, not serialized
-  configuration or ad-hoc globals.
-- A plugin must report unavailable host services precisely. Required services
-  such as the daemon's PipeWire/Cava audio path must fail configuration
-  preparation clearly; optional plugin features may disable themselves when
-  their service is unavailable.
+- Audio snapshots use the typed frame structure; plugin settings use the
+  configuration callback's string key/value array.
+- The host exposes logging, output queries, and plugin-surface creation and
+  destruction. Plugin callbacks return success or failure; the loader reports
+  a plugin-specific error when preparation or rendering fails.
 
 ## Module entry point
 
-The first ABI should expose one symbol:
+ABI v1 exposes one query symbol:
 
 ```c
 const plainroot_plugin_descriptor_v1 *plainroot_plugin_query_v1(void);
 ```
 
-The descriptor contains the plugin id, human-readable metadata, supported ABI
-versions, view descriptors, and callbacks for instance creation,
-configuration, and destruction. Configuration is passed as a bounded array of
-namespaced string key/value pairs. Each view descriptor includes its own
-create and destroy callbacks, so the loader can create all plugin-owned views
-transactionally.
+The descriptor contains the plugin id and name, view descriptors, and callbacks
+for instance creation, optional configuration, and destruction. ABI v1 accepts
+one ABI version; the descriptor has no supported-version list. Configuration
+is passed as an array of string key/value pairs, and the loader checks keys are
+1–256 bytes and values are no longer than 4096 bytes. Each view
+descriptor includes create, destroy, update, and render callbacks.
 The descriptor is immutable after the query call. A later ABI version gets a
 new symbol or an explicit versioned query function; existing hosts must not
 reinterpret a newer structure.
@@ -67,33 +70,35 @@ reinterpret a newer structure.
 
 The host lifecycle is:
 
-1. Load the module and validate the descriptor.
-2. Validate the plugin configuration without mutating the active instance.
-3. Create the plugin instance and all declared views transactionally, passing
-   a typed host context to the plugin. Each view receives its plugin id, view
-   id, and host context through a view context structure.
-4. Attach views to the host's Wayland and graphics services.
-5. Deliver scene, audio, settings, and host logging services through typed
-   callbacks.
-6. Replace the instance only after the new configuration is fully prepared.
-7. Destroy the old instance and unload the module after all views are detached.
+1. Load the module and validate its descriptor and view descriptors.
+2. Create the plugin instance and pass its configured key/value settings to
+   the optional configure callback. The plugin validates its own settings.
+3. Create each declared view. Each view receives its plugin id, view id, host
+   context, and surface options.
+4. The host context allows output queries and plugin-owned surface creation;
+   the frame passed to update/render contains a timestamp and audio snapshots.
+5. Render callbacks emit commands into a host-owned command list.
+6. Destroy views and the plugin instance before unloading the module.
 
-If preparation fails, the active instance remains unchanged. This mirrors the
-daemon's configuration reload guarantee.
+Plugin loading, configuration, view creation, and renderer preparation must all
+succeed before a configuration takes effect. For reloads, wallpaperd retires
+the current renderer and plugin runtime before preparing replacements because
+the Wayland FIFO protocol permits one active FIFO per surface. If preparation
+fails, it attempts to recreate the previous runtime; the daemon exits if that
+restoration fails. This is best-effort runtime restoration, not uninterrupted
+presentation during reload.
 
 ## View model
 
-Views should be descriptors plus instance state, not independent modules. A
-descriptor declares stable identity and capabilities; the instance receives
-the host surface/context when created. This supports panel, lock, settings,
-terminal, and wallpaper views while keeping compositor resource ownership in
-one place.
+Views are descriptors plus instance state, not independent modules. A
+descriptor declares stable identity and layer-shell options; the instance
+receives the host surface/context when created. The current implementation
+uses this model for wallpaperd plugins.
 
-The host context exposes stable output metadata through a bounded query
-callback. It must not expose Vulkan or private compositor structs. Surface
-creation returns an opaque handle, and render services use small typed command
-interfaces so the ABI can remain stable while the graphics implementation
-evolves.
+The host context exposes output metadata through indexed query callbacks. It
+does not expose Vulkan or private Wayland structs. Surface creation returns an
+opaque handle, and render services use typed command structures. ABI v1 does
+not provide general scene or settings callbacks.
 
 On each scheduled frame, the host sends a timestamp, normalized audio level,
 and borrowed waveform and Cava spectrum snapshots to every view. Both data
@@ -104,27 +109,25 @@ failure aborts the frame with a plugin-specific error; plugin code does not
 control the host's Wayland dispatch or frame pacing.
 
 Render callbacks emit backend-neutral commands into a host-owned command list.
-The initial commands include `clear_color`, `rectangle`, `ellipse`, `text`, and the
-batched `spectrum_bars` command. Plugins do not receive Vulkan handles or command
-buffers. The Vulkan bridge consumes `clear_color` for solid-color wallpaper
-outputs and plugin surfaces, and `rectangle` for alpha-blended pixel-space
-rectangles, `text` for UTF-8 text positioned in pixel space, and
-`spectrum_bars` for bounded Cava bins with renderer-side bar geometry. Text uses the
-output's bottom-origin pixel space: `x` is the left edge and `y` is the bottom
-of the line box. The initial text implementation uses a host-side FreeType
-rasterizer with HarfBuzz shaping
-and a persistent glyph cache. Font selection and fallback are host-managed
-through the root-level configuration `fonts` array. Commands target an output
-global ID or an opaque surface handle. After the target background is
-established, rectangle and text commands execute in the order emitted, so
-later commands appear above earlier ones. `clear_color` establishes the target
-background and is not a draw-order primitive;
-an output ID of `0` with no surface handle means all outputs, while a nonzero
-ID limits the command to one output. A surface handle takes precedence over
-output targeting. Further image and geometry commands will be added through
-later versioned command types. The built-in sound visualizer demonstrates the
-complete spectrum-bars path and keeps its view in the same plugin module as
-its lifecycle and configuration.
+ABI v1 supports `clear_color`, `rectangle`, `ellipse`, `polyline`, `text`, and
+the batched `spectrum_bars` command. Plugins do not receive Vulkan handles or
+command buffers. The Vulkan bridge consumes `clear_color` for target
+backgrounds, shape commands for pixel-space geometry, `text` for UTF-8 text,
+and `spectrum_bars` for bounded Cava bins with renderer-side bar geometry.
+Polyline points are passed as six-value `x, y, r, g, b, a` tuples. Text uses
+bottom-origin output pixel space: `x` is the left edge and `y` is the glyph
+baseline. Text is shaped with HarfBuzz and rasterized with FreeType into a
+persistent glyph cache. Font selection and fallback are host-managed through
+the root-level configuration `fonts` array. Commands target an output global
+ID or an opaque surface handle. After the target background is established,
+drawable commands execute in emission order, so later commands appear above
+earlier ones. `clear_color` establishes the target background and is not a
+draw-order primitive. An output ID of `0` with no surface handle means all
+outputs, while a nonzero ID limits the command to one output. A surface handle
+takes precedence over output targeting. ABI v1 has no image command; a later
+ABI revision may add one. The built-in sound visualizer demonstrates the
+spectrum-bars path and keeps its view in the same plugin module as its
+lifecycle and configuration.
 
 Rectangle and text commands may include an optional pixel-space clip rectangle.
 The host intersects it with the output bounds and applies it only to that
@@ -134,15 +137,17 @@ report the original structure size continue to render without clipping.
 
 ## Configuration
 
-Plugin configuration is namespaced by plugin id and validated before publish.
-The common configuration layer should own Lua loading, schema validation,
-path resolution, and transactional replacement. A plugin supplies schema and
-typed decode callbacks; it should not independently implement file watching
-or reload signal handling.
+Wallpaperd uses `plainroot-config` to load and validate the host's Lua
+configuration. Plugin settings are passed to each plugin's configure callback
+as scalar string key/value pairs. The plugin validates its own keys and values;
+ABI v1 does not expose schema or typed-decode callbacks. Plugins do not own
+configuration file watching or reload signal handling.
 
 ## Compatibility and safety
 
-The loader must reject duplicate plugin ids, unsupported ABI versions,
-malformed descriptors, missing required callbacks, and view-name collisions
-within a plugin. Plugin failures should disable only the affected plugin and
-leave unrelated desktop components running when policy permits.
+The loader rejects duplicate plugin ids, unsupported ABI versions, malformed
+descriptors, missing required callbacks, and duplicate view ids within a
+plugin. A plugin preparation or render failure is reported to wallpaperd; a
+configured plugin failure aborts startup or the reload candidate rather than
+being silently ignored. On reload, wallpaperd attempts to restore the prior
+runtime as described above.

@@ -13,11 +13,13 @@ second module loaded after the plugin.
 
 The daemon currently supports:
 
-- Constrained Lua 5.4 configuration through `plainroot-config`, with typed
-  values and transactional candidate publication.
+- Constrained Lua 5.4 loading and typed configuration values through
+  `plainroot-config`; wallpaperd validates and applies configuration
+  candidates.
 - Per-output images or solid-color backgrounds.
 - Output add/remove reconciliation and compositor-driven lifecycle changes.
-- Plugin-owned text and rectangle views.
+- Plugin-owned views, with rectangle, ellipse, polyline, text, and batched
+  spectrum-bar render commands available through the current plugin ABI.
 - A built-in sound visualizer using batched spectrum bars.
 - PipeWire capture from the default sink monitor through WirePlumber.
 - Required Cava DSP integration.
@@ -62,20 +64,23 @@ Shared desktop settings belong in the settings daemon. Wallpaperd uses
 `plainroot-config` for constrained Lua loading and typed values; `include(path)`
 shares application configuration deliberately.
 
-## Verification status
+## Test coverage and runtime checks
 
-The deterministic test suite passes in the build tree. Runtime integration is
-skipped when no live Wayland/PipeWire session is available. Output hotplug,
-PipeWire reconnect, installed shader lookup, and systemd behavior require
-manual checks in the target desktop session; see `docs/runtime-testing.md`.
+Meson defines deterministic tests for configuration parsing, scenes, layout,
+UI scenes, plugin loading, and the shared-library dependency check. Its runtime
+integration test needs a live Wayland and PipeWire session; see
+`docs/runtime-testing.md`. Output hotplug, PipeWire reconnect, installed shader
+lookup, and systemd behavior still require manual checks in the target desktop
+session. This note describes available coverage; test results depend on the
+build and session being checked.
 
 ## Render library boundary
 
 The platform-independent render command model, command-list ownership, and
-validation live in `plainroot-render`. The separate `plainroot-gfx-vulkan` library
-owns Vulkan resources, shaders, swapchains, text rendering, and frame
+validation live in `plainroot-render`. The separate `plainroot-gfx-vulkan`
+library owns Vulkan resources, shaders, swapchains, text rendering, and frame
 scheduling. Its public C API accepts host-provided surface callbacks and does
-not depend on wallpaperd or Wayland headers. Wallpaperd keeps Wayland surface
-management and adapts those surfaces into the shared renderer. Future
-extraction candidates include audio capture and DSP, configuration
-loading/validation, and Wayland output handling.
+not depend on wallpaperd or Wayland headers. Wallpaperd keeps Wayland output
+and layer-shell surface management and adapts those surfaces into the shared
+renderer. Audio capture and DSP, image decoding, visualization transforms, and
+Lua configuration loading already use shared libraries.

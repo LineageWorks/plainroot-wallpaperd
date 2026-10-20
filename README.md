@@ -1,48 +1,52 @@
 # plainroot-wallpaperd
 
-The first project in the PlainrootDE project family. This repository will
-develop the wallpaper and ambient-scene daemon and consume shared libraries
-extracted for later applications.
+`plainroot-wallpaperd` is the PlainrootDE wallpaper and ambient-scene daemon.
+It manages Wayland outputs and background layer-shell surfaces, renders with
+Vulkan, loads constrained Lua configuration, and can host feature plugins.
 
 ## Required development dependencies
 
 - C++23 compiler
 - Meson 1.3 or newer
 - Ninja
-- Wayland client development files
-- Vulkan development files
-- FreeType development files
-- Wayland protocols development files
-- `plainroot-render` 0.1.0 or newer
-- `plainroot-image` 0.1.0 or newer
-- `plainroot-settings-client` 0.1.0 or newer
-- `plainroot-audio-visualizer` 0.1.0 or newer
-- `plainroot-audio` 0.1.0 or newer
+- `pkg-config` or `pkgconf`
+- Wayland client development files (1.22 or newer)
+- Vulkan development files (1.2 or newer)
+- Wayland protocols (1.31 or newer), `wayland-scanner`, and `glslc`
+- The sibling libraries `plainroot-core`, `plainroot-config`,
+  `plainroot-audio`, `plainroot-image`, `plainroot-render`,
+  `plainroot-gfx-vulkan`, `plainroot-settings-client`,
+  `plainroot-audio-visualizer`, and `plainroot-canvas-lua`
+- The native dependencies of those libraries: spdlog, Lua 5.4, libpng,
+  libjpeg, HarfBuzz, FriBidi, FreeType, PipeWire, Cava, and GLib/GIO
 
 `plainroot-audio` owns the required PipeWire capture and Cava analysis path.
+`plainroot-config` and `plainroot-canvas-lua` use Lua 5.4. Image decoding uses
+libpng and libjpeg. Text rendering requires HarfBuzz, FriBidi, and FreeType;
+the Vulkan shader build uses `glslc`.
 
 ## Build
 
-Build and install the sibling `plainroot-render`, `plainroot-image`,
-`plainroot-audio`, and `plainroot-audio-visualizer` projects first so Meson can find
-their pkg-config modules and shared libraries:
+Build and install the sibling libraries first so Meson can find their pkg-config
+modules and shared libraries. Run this from the `plainroot-wallpaperd` source
+directory; each command names both the sibling source and its build directory:
 
 ```sh
-meson setup ../plainroot-render/builddir --prefix=/usr/local
-meson compile -C ../plainroot-render/builddir
-meson install -C ../plainroot-render/builddir
-meson setup ../plainroot-image/builddir --prefix=/usr/local
-meson compile -C ../plainroot-image/builddir
-meson install -C ../plainroot-image/builddir
-meson setup ../plainroot-audio/builddir --prefix=/usr/local
-meson compile -C ../plainroot-audio/builddir
-meson install -C ../plainroot-audio/builddir
-meson setup ../plainroot-audio-visualizer/builddir --prefix=/usr/local
-meson compile -C ../plainroot-audio-visualizer/builddir
-meson install -C ../plainroot-audio-visualizer/builddir
-meson setup ../plainroot-settings-client/builddir --prefix=/usr/local
-meson compile -C ../plainroot-settings-client/builddir
-meson install -C ../plainroot-settings-client/builddir
+for project in \
+  plainroot-core \
+  plainroot-config \
+  plainroot-audio \
+  plainroot-image \
+  plainroot-render \
+  plainroot-audio-visualizer \
+  plainroot-canvas-lua \
+  plainroot-gfx-vulkan \
+  plainroot-settings-client
+do
+  meson setup "../$project/builddir" "../$project" --prefix=/usr/local
+  meson compile -C "../$project/builddir"
+  meson install -C "../$project/builddir"
+done
 ```
 
 Then configure wallpaperd with the same prefix if it is not already in the
@@ -56,10 +60,8 @@ meson test -C builddir --print-errorlogs
 ```
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
-unit with the configured Meson prefix. Install `plainroot-render`,
-`plainroot-image`, `plainroot-audio`, `plainroot-audio-visualizer`,
-`plainroot-settings-client`, and `plainroot-gfx-vulkan` with that prefix first; the
-shared Vulkan library owns shader installation:
+unit with the configured Meson prefix. Install the sibling libraries above
+with that prefix first. `plainroot-gfx-vulkan` owns shader installation:
 
 ```sh
 meson install -C builddir
@@ -209,7 +211,7 @@ copy `/usr/share/plainroot-audio-visualizer/views/spectrum_waves.lua` into your
 configuration directory and set `view` to that file's absolute path. Views
 receive `ctx.data.bars`, `ctx.data.waveform`, `ctx.data.gap`, and
 `ctx.data.corner_radius`; `bar_count` selects up to 1024 spectrum bars. The
-plugin routes solid rectangle and ellipse commands from custom views.
+plugin routes rectangle, ellipse, and polyline commands from custom views.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:
@@ -225,9 +227,10 @@ return {
 }
 ```
 
-Every configured plugin, its configuration callback, and all of its views must
-complete successfully before a configuration is published. A failed startup
-or reload keeps the previous active configuration and plugin runtime.
+Before startup or reload uses a configuration, every configured plugin must
+load, accept its settings, and create all of its views. If reload preparation
+fails, wallpaperd attempts to rebuild the previous plugin runtime and renderer.
+It exits with an error if that restoration also fails.
 
 The example plugin fixture exercises a real plugin-owned layer-shell surface
 and Vulkan target:
@@ -241,15 +244,15 @@ The debug output should show the plugin surface being created, configured,
 rendered, and destroyed. This example uses the example module produced in
 `builddir` and is intended for development validation only.
 
-The plugin render ABI currently supports solid colors, rectangles, ellipses, text, and
-batched Cava spectrum bars. The bars are expanded by the Vulkan renderer into
-rounded bars, keeping the plugin-side command list compact.
+The plugin render ABI currently supports clear colors, rectangles, ellipses,
+polylines, text, and batched Cava spectrum bars. The bars are expanded by the
+Vulkan renderer into rounded bars, keeping the plugin-side command list compact.
 Text is shaped with HarfBuzz, rasterized through a configured font chain, and
 kept in a persistent glyph cache before being emitted as alpha-covered
 rectangles backed by a shared GPU glyph atlas. Missing glyphs fall back to the
 next configured font. New glyphs are uploaded only when they first appear.
-Rectangle and text commands retain plugin emission order for predictable
-layering. A complete audio visualizer example is available in
+Draw commands retain plugin emission order for predictable layering. A
+complete audio visualizer example is available in
 `config.sound-visualizer.lua.example`; after building, validate it with:
 
 ```sh
@@ -257,7 +260,7 @@ layering. A complete audio visualizer example is available in
 ```
 
 Text command coordinates use output pixel space with a bottom-origin `y`: `x`
-is the left edge and `y` is the bottom of the line box.
+is the left edge and `y` is the glyph baseline.
 
 `--check-config` also decodes every configured image, including images for
 outputs that are not currently connected. Runtime startup warns about
