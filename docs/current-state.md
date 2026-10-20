@@ -66,9 +66,10 @@ shares application configuration deliberately.
 
 ## Test coverage and runtime checks
 
-Meson defines deterministic tests for configuration parsing, scenes, layout,
-UI scenes, plugin loading, and the shared-library dependency check. Its runtime
-integration test needs a live Wayland and PipeWire session; see
+Meson defines deterministic tests for configuration parsing, audio-reactive
+scenes, plugin loading, example-configuration validation, and the shared-library
+dependency check. Its runtime integration test needs a live Wayland and PipeWire
+session; see
 `docs/runtime-testing.md`. Output hotplug, PipeWire reconnect, installed shader
 lookup, and systemd behavior still require manual checks in the target desktop
 session. This note describes available coverage; test results depend on the

@@ -2,32 +2,37 @@
 
 ## Project role
 
-This repository is the starting project for `plainroot-wallpaperd`, a Wayland
-wallpaper and ambient-scene daemon for PlainrootOS and PlainrootDE.
+This repository contains `plainroot-wallpaperd`, the Wayland wallpaper and
+ambient-scene daemon for PlainrootOS and PlainrootDE. It is a consumer of the
+shared platform libraries, not the home for general-purpose UI or rendering
+foundations.
 
-The first implementation stays focused on wallpaperd. The render command API
-and Vulkan renderer are provided by the sibling `plainroot-render` and
-`plainroot-gfx-vulkan` shared libraries. Wallpaperd owns Wayland surface
-management and adapts those surfaces to the backend; configuration, Wayland
-integration, and UI remain application-owned. Audio capture and analysis come
-from the shared `plainroot-audio` library.
+`plainroot-render` defines render commands and `plainroot-gfx-vulkan` owns the
+Vulkan backend. `plainroot-config` loads and validates configuration;
+`plainroot-audio` owns PipeWire capture and Cava analysis; `plainroot-image`
+decodes images; and `plainroot-audio-visualizer` transforms analyzer snapshots.
+Wallpaperd owns its daemon lifecycle, Wayland output and layer-shell surface
+management, configuration-to-runtime mapping, scene behavior, and plugin host.
+Interactive application UI belongs in `plainroot-ui` and `plainroot-toolkit`.
 
 ## Current priorities
 
-1. Establish a clean, testable wallpaperd implementation.
-2. Use one coordinated daemon process for all outputs.
-3. Consume shared PipeWire capture and required Cava DSP support from
-   `plainroot-audio`.
-4. Keep configuration typed, validated, reloadable, and transaction-safe.
-5. Keep rendering, Wayland, audio, configuration, and plugin responsibilities
-   separated so remaining subsystems can become shared libraries without
-   redesigning the application around them.
+1. Preserve reliable one-process management of all Wayland outputs.
+2. Keep wallpaperd adapters thin and use the shared libraries for rendering,
+   configuration, image decoding, audio capture, and visualization.
+3. Validate configuration and assets before replacing active runtime state.
+   Reload restoration is best-effort because Wayland FIFO presentation limits
+   how old and replacement renderers can overlap.
+4. Keep daemon-specific scenes, output management, and plugin hosting in this
+   repository; put reusable UI and platform behavior in their owning projects.
+5. Maintain focused runtime and library boundaries with tests appropriate to
+   the headless or live-session requirements.
 
 ## Current implementation state
 
 - The daemon is a single-process Wayland application using layer-shell, the
-  shared Vulkan backend, `plainroot-audio`, Lua 5.4, and required Cava DSP
-  support.
+  shared Vulkan backend, `plainroot-audio`, constrained Lua configuration via
+  `plainroot-config`, and required Cava DSP support.
 - Wallpaper surfaces occupy the background layer. Plugin views own their
   layer-shell surfaces and are configured as part of the plugin lifecycle;
   views are not loaded as separate modules.
@@ -43,6 +48,8 @@ from the shared `plainroot-audio` library.
   execution and typed values; use `include` for shared Lua configuration.
   Persistent desktop settings belong in the shared settings daemon rather than
   duplicated application files.
+- Image decoding, platform-neutral render commands, Vulkan rendering, and audio
+  visualization are supplied by their corresponding shared libraries.
 - Output add/remove and PipeWire reconnect paths are implemented and emit
   debug diagnostics when enabled. Runtime integration still requires a live
   Wayland compositor and is skipped in headless test environments.
@@ -60,19 +67,24 @@ prefix, with development-tree and current-directory fallbacks retained.
 
 ## Runtime architecture
 
-The daemon should own one Wayland connection, one graphics runtime, and one
-audio runtime. Each monitor is represented by an output context containing its
+The daemon owns one Wayland connection, one graphics runtime, and one audio
+runtime. Each monitor is represented by an output context containing its
 layer-shell surface, swapchain, viewport, scale, and presentation state.
 
-Configuration reloads must follow this lifecycle:
+Configuration reload follows this lifecycle:
 
 ```text
-watch → parse → validate → resolve assets/plugins → prepare → publish snapshot
-      → retire the previous snapshot at a safe frame boundary
+watch/request → parse → validate → resolve assets → retire active runtime
+              → prepare replacement plugins and renderer → publish replacement
 ```
 
-If parsing, validation, asset loading, or plugin preparation fails, the active
-runtime remains unchanged and the error is reported clearly.
+Wayland FIFO presentation permits only one active FIFO per surface, so the old
+and replacement renderers cannot be held live concurrently on the same
+surfaces. If replacement preparation fails after retirement, wallpaperd tries
+to recreate the prior plugin and renderer runtime. The previous runtime remains
+available only if that restoration succeeds; if restoration also fails, the
+daemon exits with both errors. Report parse and asset errors before retiring
+the active renderer whenever possible.
 
 ## Boundaries to preserve
 
@@ -95,9 +107,6 @@ runtime remains unchanged and the error is reported clearly.
   API.
 - Use typed render commands instead of overloaded generic parameter records.
 
-Initial scene primitives should include images, gradients, rectangles, rounded
-rectangles, circles, lines, polygons, text, waveforms, and spectrum bars.
-
 ### Audio and DSP
 
 `plainroot-audio` owns PipeWire capture, normalized PCM waveform snapshots,
@@ -112,36 +121,41 @@ underruns, PipeWire reconnects, sample-rate changes, and analyzer reset.
 
 Use `plainroot-config` for constrained Lua 5.4 loading, typed values, includes,
 and schema validation. Convert its generic value tree into wallpaperd-owned
-runtime models, then publish complete candidates transactionally. Keep
-application schemas in wallpaperd. Persistent desktop-wide preferences belong
-to the settings daemon.
+runtime models. Validate configuration and referenced assets before renderer
+retirement; after retirement, replacement and restoration follow the FIFO
+constraint described above. Keep application schemas in wallpaperd. Persistent
+desktop-wide preferences belong to the settings daemon.
 
 ### Plugins
 
-The plugin ABI must be explicitly versioned and must not expose private host
-objects, raw Vulkan handles, Wayland objects, or the Lua runtime. It should
-provide metadata, capability flags, lifecycle functions, configuration
-validation, structured errors, and a narrow render context.
+The internal C-compatible plugin ABI v1 is declared in
+`src/plugins/plugin_api.h` and is not installed as a third-party extension
+contract. It exposes plugin and view descriptors, lifecycle callbacks,
+string-keyed settings, audio snapshots, opaque surface handles, output queries,
+logging, and typed render commands. Do not expose private host objects, raw
+Vulkan handles, Wayland objects, or the Lua runtime. Plugin code validates its
+own settings; schema introspection and structured error records are not part of
+ABI v1. Update `docs/plugin-abi.md` when changing this boundary.
 
-## Initial repository shape
+## Repository structure
 
-Keep responsibilities visibly separated even while the code is in one
-repository:
+Keep daemon-specific responsibilities visibly separated:
 
 ```text
-app/       daemon lifecycle and command line
-config/    Lua loading, schema, typed models, reload
-scene/     scene graph, layout, clipping, render commands
-graphics/  wallpaperd adapter for the shared Vulkan renderer
-wayland/   display, registry, outputs, layer-shell
-audio/     wallpaperd adapter for shared capture snapshots
-plugins/   ABI, loader, registry, built-ins
-tests/     unit, integration, and graphics tests
-docs/      user and developer documentation
-assets/    development assets and examples
+src/main.cpp                         daemon lifecycle and event loop
+src/runtime_control.*                process control and IPC
+src/config/                          configuration-to-runtime models
+src/scene/                           wallpaperd-owned scene behavior
+src/graphics/                        adapter for shared Vulkan rendering
+src/wayland/                         outputs and layer-shell surfaces
+src/audio/                           adapter for shared audio capture
+src/plugins/                         internal ABI, loader, and built-in plugin
+tests/                               unit and runtime integration coverage
+docs/, examples/, config*.lua.example user/developer docs and fixtures
 ```
 
-The exact filenames may evolve, but subsystem ownership must remain clear.
+General-purpose layout and interactive UI are owned by `plainroot-ui` and
+`plainroot-toolkit`; do not reintroduce unused prototypes here.
 
 ## Required checks
 
@@ -161,15 +175,17 @@ When an AI agent materially contributes to a commit, preserve the human Git
 author and add this trailer to the commit message:
 
 ```text
-AI-Assisted-By: Codex (GPT-5)
+AI-Assisted-By: Codex (GPT-6)
 ```
 
 Use the actual agent name when a different agent performs the work. This is a
 general project rule and applies to every AI-assisted commit in this project.
 
-## Definition of the first useful milestone
+## Runtime guarantees
 
-The first milestone is complete when one daemon process can render a valid
-configured scene on one or more Wayland outputs, reload configuration without
-losing the previous valid state, capture audio through PipeWire, produce Cava
-spectrum data, and recover from output or audio reconnection events.
+Preserve one daemon process for all outputs, compositor-driven output
+reconciliation, configured wallpaper rendering through the shared backend, and
+PipeWire/Cava reconnect handling. Keep reload failures diagnosable and attempt
+to restore the previous configuration after a replacement failure; because of
+the Wayland FIFO surface constraint, do not document reload as uninterrupted
+or fully transactional.

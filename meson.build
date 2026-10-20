@@ -60,11 +60,9 @@ wallpaperd = executable(
     'src/audio/pipewire_capture.cpp',
     'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',
-    'src/layout/layout.cpp',
     'src/plugins/plugin_loader.cpp',
     'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
-    'src/ui/ui_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     xdg_shell_code,
@@ -93,22 +91,6 @@ scene_tests = executable(
 )
 
 test('scene effects', scene_tests)
-
-layout_tests = executable(
-  'plainroot-wallpaperd-layout-tests',
-  ['tests/layout_test.cpp', 'src/layout/layout.cpp'],
-)
-
-test('layout engine', layout_tests)
-
-ui_scene_tests = executable(
-  'plainroot-wallpaperd-ui-scene-tests',
-  ['tests/ui_scene_test.cpp', 'src/ui/ui_scene.cpp',
-   'src/layout/layout.cpp'],
-  dependencies: [render_dep],
-)
-
-test('ui scene', ui_scene_tests)
 
 example_plugin = shared_module(
   'plainroot-example-plugin',
