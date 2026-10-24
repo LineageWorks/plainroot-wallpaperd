@@ -25,6 +25,7 @@ gfx_vulkan_dep = dependency('plainroot-gfx-vulkan', version: '>= 0.1.0')
 settings_client_dep = dependency('plainroot-settings-client', version: '>= 0.1.0')
 audio_visualizer_dep = dependency('plainroot-audio-visualizer', version: '>= 0.1.0')
 canvas_lua_dep = dependency('plainroot-canvas-lua', version: '>= 0.2.0')
+core_dep = dependency('plainroot-core', version: '>= 0.3.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -71,7 +72,7 @@ wallpaperd = executable(
   ],
   dependencies: [wayland_dep, vulkan_dep, audio_dep, config_dep,
                  image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
-                 dl_dep],
+                 core_dep, dl_dep],
   install: true,
 )
 
@@ -111,7 +112,8 @@ sound_visualizer_plugin = shared_module(
       (meson.current_source_dir() /
        '../plainroot-audio-visualizer/views') + '"',
   ],
-  dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep],
+  dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep,
+                 core_dep],
   install: true,
   install_dir: plugin_install_dir,
 )

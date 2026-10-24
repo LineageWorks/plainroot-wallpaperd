@@ -1,5 +1,7 @@
 #include "runtime_control.hpp"
 
+#include <plainroot/core/filesystem.hpp>
+
 #include <cerrno>
 #include <charconv>
 #include <cstdio>
@@ -67,12 +69,15 @@ bool process_matches(const PidRecord& record) {
 }
 
 bool read_pid_record(PidRecord* record) {
-  FILE* file = std::fopen(runtime_file("pid").c_str(), "r");
-  if (file == nullptr) return false;
+  plainroot::core::filesystem::Buffer contents;
+  if (plainroot::core::filesystem::read_bytes(
+          runtime_file("pid"), contents, {256}) != PLAINROOT_CORE_FS_OK)
+    return false;
+  const std::string contents_text(contents.text());
   long value = 0;
   unsigned long long start_time = 0;
-  const bool parsed = std::fscanf(file, "%ld %llu", &value, &start_time) >= 1;
-  std::fclose(file);
+  const bool parsed =
+      std::sscanf(contents_text.c_str(), "%ld %llu", &value, &start_time) >= 1;
   if (!parsed || value <= 0) return false;
   record->pid = static_cast<pid_t>(value);
   record->start_time = start_time;
@@ -87,12 +92,13 @@ bool parse_integer(const std::string& line, Integer* value) {
   return result.ec == std::errc{} && result.ptr == line.data() + line.size();
 }
 
-bool read_line(std::ifstream& file, std::string* line) {
+template <typename Input>
+bool read_line(Input& file, std::string* line) {
   return static_cast<bool>(std::getline(file, *line));
 }
 
-bool read_blob(std::ifstream& file, std::string* value,
-               std::size_t maximum_size) {
+template <typename Input>
+bool read_blob(Input& file, std::string* value, std::size_t maximum_size) {
   std::string length_line;
   std::size_t length = 0;
   if (!read_line(file, &length_line) ||
@@ -106,8 +112,12 @@ bool read_blob(std::ifstream& file, std::string* value,
 }
 
 bool read_runtime_status(RuntimeStatus* status) {
-  std::ifstream file(runtime_file("status"), std::ios::binary);
-  if (!file) return false;
+  plainroot::core::filesystem::Buffer contents;
+  if (plainroot::core::filesystem::read_bytes(
+          runtime_file("status"), contents, {8 * 1024 * 1024}) !=
+      PLAINROOT_CORE_FS_OK)
+    return false;
+  std::istringstream file{std::string(contents.text())};
   std::string line;
   if (!read_line(file, &line) || line != "plainroot-wallpaperd-status-v1" ||
       !read_line(file, &line) || !parse_integer(line, &status->process.pid) ||

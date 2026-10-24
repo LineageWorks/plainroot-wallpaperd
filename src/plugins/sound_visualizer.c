@@ -3,6 +3,7 @@
 #include <plainroot/audio_visualizer/visualizer.h>
 #include <plainroot/audio/audio.h>
 #include <plainroot/canvas_lua/canvas.h>
+#include <plainroot/core/filesystem.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -49,6 +50,22 @@ static float number_setting(const char* value, float fallback) {
   char* end = NULL;
   const float result = strtof(value, &end);
   return end != value && *end == '\0' && isfinite(result) ? result : fallback;
+}
+
+static int is_regular_file(const char* path) {
+  if (path == NULL || path[0] == '\0') return 0;
+  plainroot_core_fs_path_v1 filesystem_path = {0};
+  filesystem_path.struct_size = sizeof(filesystem_path);
+  filesystem_path.data = path;
+  filesystem_path.size = strlen(path);
+  plainroot_core_fs_metadata_v1 metadata = {0};
+  metadata.struct_size = sizeof(metadata);
+  plainroot_core_fs_error_v1 error = {0};
+  error.struct_size = sizeof(error);
+  return plainroot_core_fs_stat_v1(
+             &filesystem_path, PLAINROOT_CORE_FS_STAT_FOLLOW_SYMLINKS,
+             &metadata, &error) == PLAINROOT_CORE_FS_OK &&
+         metadata.kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE;
 }
 
 static void* create_instance(const plainroot_plugin_host_v1* host) {
@@ -175,8 +192,7 @@ static int configure_instance(void* instance,
       return 0;
     script_path = resolved_script_path;
   }
-  FILE* script = fopen(script_path, "rb");
-  if (script == NULL && state->view_name[0] != '/' &&
+  if (!is_regular_file(script_path) && state->view_name[0] != '/' &&
       PLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR[0] != '\0') {
     const size_t name_length = strlen(state->view_name);
     const int has_lua_suffix = name_length >= 4 &&
@@ -188,10 +204,8 @@ static int configure_instance(void* instance,
     if (written < 0 || (size_t)written >= sizeof(resolved_script_path))
       return 0;
     script_path = resolved_script_path;
-    script = fopen(script_path, "rb");
   }
-  if (script == NULL) return 0;
-  fclose(script);
+  if (!is_regular_file(script_path)) return 0;
   char error[512] = {0};
   if (plainroot_canvas_lua_view_load_v1(state->lua_view, script_path, error,
                                       sizeof(error)) !=
