@@ -1,6 +1,7 @@
 #include "runtime_control.hpp"
 
 #include <plainroot/core/filesystem.hpp>
+#include <plainroot/core/log.hpp>
 
 #include <cerrno>
 #include <charconv>
@@ -9,6 +10,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <span>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -151,20 +153,6 @@ void append_blob(std::string* output, const std::string& value) {
   output->push_back('\n');
 }
 
-bool write_all(int fd, const char* data, std::size_t size) {
-  while (size != 0) {
-    const ssize_t written = write(fd, data, size);
-    if (written <= 0) {
-      if (written < 0 && errno == EINTR) continue;
-      if (written == 0) errno = EIO;
-      return false;
-    }
-    data += written;
-    size -= static_cast<std::size_t>(written);
-  }
-  return true;
-}
-
 }  // namespace
 
 std::string runtime_file(const char* suffix) {
@@ -236,25 +224,24 @@ bool PidFile::create(std::string* error) {
   }
   std::remove(runtime_file("status").c_str());
 
-  FILE* file = std::fopen(path_.c_str(), "w");
-  if (file == nullptr) {
-    if (error != nullptr) *error = "unable to create PID file: " + path_;
-    return false;
-  }
   unsigned long long start_time = 0;
   if (!process_start_time(getpid(), &start_time)) {
-    std::fclose(file);
     std::remove(path_.c_str());
     if (error != nullptr) *error = "unable to determine process start time";
     return false;
   }
-  const bool written =
-      std::fprintf(file, "%ld %llu\n", static_cast<long>(getpid()),
-                   start_time) >= 0;
-  const bool closed = std::fclose(file) == 0;
-  if (!written || !closed) {
+  const std::string contents = std::to_string(static_cast<long>(getpid())) +
+                               " " + std::to_string(start_time) + "\n";
+  int32_t native_error = 0;
+  if (plainroot::core::filesystem::write_utf8(path_, contents, {},
+                                               &native_error) !=
+      PLAINROOT_CORE_FS_OK) {
     std::remove(path_.c_str());
-    if (error != nullptr) *error = "unable to write PID file: " + path_;
+    if (error != nullptr) {
+      *error = "unable to write PID file: " + path_;
+      if (native_error != 0)
+        *error += ": " + std::string(std::strerror(native_error));
+    }
     return false;
   }
   active_ = true;
@@ -289,31 +276,27 @@ bool StatusFile::publish(
   for (const auto& plugin_id : loaded_plugin_ids)
     append_blob(&contents, plugin_id);
 
-  std::string temporary_path = path_ + ".tmp.XXXXXX";
-  std::vector<char> temporary_name(temporary_path.begin(), temporary_path.end());
-  temporary_name.push_back('\0');
-  const int fd = mkstemp(temporary_name.data());
-  if (fd < 0) {
-    if (error != nullptr)
-      *error = "unable to create runtime status file: " +
-               std::string(std::strerror(errno));
-    clear();
-    return false;
+  plainroot::core::filesystem::WriteOptions options;
+  options.flags = PLAINROOT_CORE_FS_WRITE_DURABLE;
+  int32_t native_error = 0;
+  const auto bytes = std::as_bytes(std::span<const char>(contents.data(),
+                                                         contents.size()));
+  const auto result = plainroot::core::filesystem::write_bytes(
+      path_, bytes, options, &native_error);
+  if (result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
+    published_ = true;
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "runtime",
+        "runtime status committed but directory durability was not confirmed");
+    return true;
   }
-  const std::string actual_temporary_path(temporary_name.data());
-  bool success = write_all(fd, contents.data(), contents.size());
-  if (success && fsync(fd) != 0) success = false;
-  const int close_result = close(fd);
-  if (close_result != 0) success = false;
-  if (success && rename(actual_temporary_path.c_str(), path_.c_str()) != 0)
-    success = false;
-  if (!success) {
-    const int saved_errno = errno;
-    std::remove(actual_temporary_path.c_str());
+  if (result != PLAINROOT_CORE_FS_OK) {
     clear();
-    if (error != nullptr)
-      *error = "unable to write runtime status file: " +
-               std::string(std::strerror(saved_errno));
+    if (error != nullptr) {
+      *error = "unable to write runtime status file";
+      if (native_error != 0)
+        *error += ": " + std::string(std::strerror(native_error));
+    }
     return false;
   }
   published_ = true;
