@@ -1,5 +1,7 @@
 #include "wayland_plugin_host.hpp"
 
+#include <wayland-client-protocol.h>
+
 #include <algorithm>
 #include <iterator>
 
@@ -35,9 +37,19 @@ int WaylandPluginHost::get_output(const plainroot_plugin_host_v1* host,
   const auto& info = it->second;
   output->global_name = info.global_name;
   output->name = info.name.c_str();
-  output->width = info.width > 0 ? static_cast<std::uint32_t>(info.width) : 0;
-  output->height = info.height > 0 ? static_cast<std::uint32_t>(info.height) : 0;
+  std::uint32_t width = info.width > 0
+      ? static_cast<std::uint32_t>(info.width) : 0;
+  std::uint32_t height = info.height > 0
+      ? static_cast<std::uint32_t>(info.height) : 0;
+  const bool quarter_turn =
+      info.transform == WL_OUTPUT_TRANSFORM_90 ||
+      info.transform == WL_OUTPUT_TRANSFORM_270 ||
+      info.transform == WL_OUTPUT_TRANSFORM_FLIPPED_90 ||
+      info.transform == WL_OUTPUT_TRANSFORM_FLIPPED_270;
+  if (quarter_turn) std::swap(width, height);
   output->scale = std::max(info.scale, 1);
+  output->width = width / static_cast<std::uint32_t>(output->scale);
+  output->height = height / static_cast<std::uint32_t>(output->scale);
   return 1;
 }
 

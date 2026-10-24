@@ -45,8 +45,12 @@ surface ownership and presentation separate from plugin command generation.
 - Audio snapshots use the typed frame structure; plugin settings use the
   configuration callback's string key/value array.
 - The host exposes logging, output queries, and plugin-surface creation and
-  destruction. Plugin callbacks return success or failure; the loader reports
-  a plugin-specific error when preparation or rendering fails.
+  destruction. Output `width` and `height` are logical surface coordinates
+  after applying the output transform and integer scale; `scale` reports the
+  output's integer scale factor. Plugins should use these dimensions for layout
+  so their commands match the configured layer surface. Plugin callbacks return
+  success or failure; the loader reports a plugin-specific error when
+  preparation or rendering fails.
 
 ## Module entry point
 
