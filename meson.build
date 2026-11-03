@@ -100,6 +100,14 @@ example_plugin = shared_module(
   install: false,
 )
 
+plugin_test_config_data = configuration_data()
+plugin_test_config_data.set('EXAMPLE_PLUGIN_PATH', example_plugin.full_path())
+plugin_test_config = configure_file(
+  input: 'tests/config.plugin-test.lua.in',
+  output: 'config.plugin-test.lua',
+  configuration: plugin_test_config_data,
+)
+
 sound_visualizer_plugin = shared_module(
   'plainroot-sound-visualizer',
   'src/plugins/sound_visualizer.c',
@@ -157,7 +165,7 @@ test('sound visualizer wave-line view', plugin_loader_tests,
             meson.current_source_dir() / '../plainroot-audio-visualizer/views/wave_line.lua'])
 
 test('example configuration validation', wallpaperd,
-     args: ['--check-config', files('config.plugin-test.lua.example')])
+     args: ['--check-config', plugin_test_config])
 
 runtime_integration = files('tests/runtime_integration.sh')
 test('runtime integration', find_program('tests/runtime_integration.sh'),
