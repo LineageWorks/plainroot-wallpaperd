@@ -42,7 +42,10 @@ surface, and capture choice, then renders the shared levels on a full-output
 bottom-layer surface above wallpaperd's background layer. Its negative
 exclusive zone keeps the surface aligned with output-pixel coordinates even
 when another layer surface reserves screen space. Analyzer settings are passed
-to `plainroot-audio`.
+to `plainroot-audio`. Canvas views receive a complete dark semantic fallback
+palette with the configured visualizer accent. The current plugin ABI does not
+carry the settings-daemon appearance theme, and palette contrast against image
+wallpapers is not guaranteed.
 
 ## Configuration and installation
 

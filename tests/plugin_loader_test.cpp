@@ -2,6 +2,7 @@
 
 #include <plainroot/audio/audio.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -16,6 +17,25 @@ namespace {
 int created_surfaces = 0;
 int destroyed_surfaces = 0;
 bool expected_sound_visualizer = false;
+
+double linear_srgb_component(double component) {
+  const double bounded = std::clamp(component, 0.0, 1.0);
+  return bounded <= 0.04045
+      ? bounded / 12.92
+      : std::pow((bounded + 0.055) / 1.055, 2.4);
+}
+
+double relative_luminance(double red, double green, double blue) {
+  return 0.2126 * linear_srgb_component(red) +
+         0.7152 * linear_srgb_component(green) +
+         0.0722 * linear_srgb_component(blue);
+}
+
+double contrast_ratio(double first, double second) {
+  const double lighter = std::max(first, second);
+  const double darker = std::min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
 
 std::uint32_t output_count(const plainroot_plugin_host_v1*) { return 1; }
 
@@ -62,6 +82,8 @@ int main(int argc, char** argv) {
   assert(argc == 2 || argc == 3 || argc == 4);
   const bool sound_visualizer = argc >= 3;
   const bool waveform_view = argc == 4;
+  const bool spectrum_waves_view = waveform_view &&
+      std::strstr(argv[3], "spectrum_waves.lua") != nullptr;
   assert(!waveform_view || sound_visualizer);
   expected_sound_visualizer = sound_visualizer;
   plainroot::plugins::PluginRegistry registry;
@@ -122,6 +144,17 @@ int main(int argc, char** argv) {
         assert(command.base.spectrum_count == command.base.bar_count * 6);
         assert(command.base.spectrum != nullptr);
         assert(command.base.corner_radius > 0.0F);
+        if (spectrum_waves_view) {
+          const double background_luminance =
+              relative_luminance(0.015, 0.020, 0.040);
+          for (std::uint32_t point = 0; point < command.base.bar_count; ++point) {
+            const double* vertex = command.base.spectrum + point * 6;
+            assert(vertex[5] > 0.0);
+            const double vertex_luminance =
+                relative_luminance(vertex[2], vertex[3], vertex[4]);
+            assert(contrast_ratio(vertex_luminance, background_luminance) > 3.0);
+          }
+        }
       } else {
         assert(command.base.width > 0.0F);
         assert(command.base.height > 0.0F);

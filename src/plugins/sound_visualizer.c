@@ -12,6 +12,18 @@
 
 #define VISUALIZER_PATH_CAPACITY 4096
 
+enum visualizer_theme_color_role {
+  VISUALIZER_THEME_CANVAS = 0,
+  VISUALIZER_THEME_SURFACE = 1,
+  VISUALIZER_THEME_SURFACE_VARIANT = 2,
+  VISUALIZER_THEME_TEXT_PRIMARY = 3,
+  VISUALIZER_THEME_TEXT_SECONDARY = 4,
+  VISUALIZER_THEME_ACCENT = 5,
+  VISUALIZER_THEME_ON_ACCENT = 6,
+  VISUALIZER_THEME_FOCUS = 7,
+  VISUALIZER_THEME_DANGER = 8,
+};
+
 #ifndef PLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR
 #define PLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR \
   "/usr/share/plainroot-audio-visualizer/views"
@@ -50,6 +62,57 @@ static float number_setting(const char* value, float fallback) {
   char* end = NULL;
   const float result = strtof(value, &end);
   return end != value && *end == '\0' && isfinite(result) ? result : fallback;
+}
+
+static double linear_srgb_component(float component) {
+  const double bounded = fmin(1.0, fmax(0.0, (double)component));
+  return bounded <= 0.04045
+      ? bounded / 12.92
+      : pow((bounded + 0.055) / 1.055, 2.4);
+}
+
+static double relative_luminance(const float rgba[4]) {
+  return 0.2126 * linear_srgb_component(rgba[0]) +
+         0.7152 * linear_srgb_component(rgba[1]) +
+         0.0722 * linear_srgb_component(rgba[2]);
+}
+
+static void set_theme_color(plainroot_canvas_lua_context_v1* context,
+                            uint32_t role, const float rgba[4]) {
+  memcpy(context->theme.colors[role], rgba,
+         sizeof(context->theme.colors[role]));
+}
+
+static void set_visualizer_theme(plainroot_canvas_lua_context_v1* context,
+                                 const struct visualizer_state* state) {
+  /* Wallpaperd plugins do not receive a settings-daemon theme snapshot.
+   * Supply a complete dark semantic palette so Canvas views never see
+   * transparent roles; keep the configured accent as the primary color. */
+  static const float canvas[4] = {0.015F, 0.020F, 0.040F, 1.0F};
+  static const float surface[4] = {0.075F, 0.090F, 0.130F, 1.0F};
+  static const float surface_variant[4] = {0.120F, 0.150F, 0.210F, 1.0F};
+  static const float text_primary[4] = {0.940F, 0.950F, 0.980F, 1.0F};
+  static const float text_secondary[4] = {0.690F, 0.730F, 0.810F, 1.0F};
+  static const float focus[4] = {1.000F, 0.780F, 0.320F, 1.0F};
+  static const float danger[4] = {1.000F, 0.400F, 0.440F, 1.0F};
+  /* Black and white are compared against the configured accent so the
+   * foreground role remains legible for either light or dark accent colors. */
+  const double accent_luminance = relative_luminance(state->color);
+  const double black_contrast = (accent_luminance + 0.05) / 0.05;
+  const double white_contrast = 1.05 / (accent_luminance + 0.05);
+  const float foreground = black_contrast >= white_contrast ? 0.0F : 1.0F;
+  const float readable_on_accent[4] = {
+      foreground, foreground, foreground, 1.0F};
+  context->theme.flags = PLAINROOT_CANVAS_LUA_THEME_DARK;
+  set_theme_color(context, VISUALIZER_THEME_CANVAS, canvas);
+  set_theme_color(context, VISUALIZER_THEME_SURFACE, surface);
+  set_theme_color(context, VISUALIZER_THEME_SURFACE_VARIANT, surface_variant);
+  set_theme_color(context, VISUALIZER_THEME_TEXT_PRIMARY, text_primary);
+  set_theme_color(context, VISUALIZER_THEME_TEXT_SECONDARY, text_secondary);
+  set_theme_color(context, VISUALIZER_THEME_ACCENT, state->color);
+  set_theme_color(context, VISUALIZER_THEME_ON_ACCENT, readable_on_accent);
+  set_theme_color(context, VISUALIZER_THEME_FOCUS, focus);
+  set_theme_color(context, VISUALIZER_THEME_DANGER, danger);
 }
 
 static int is_regular_file(const char* path) {
@@ -383,8 +446,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   lua_context.area.height = area_height;
   lua_context.area.scale = 1.0F;
   lua_context.theme.struct_size = sizeof(lua_context.theme);
-  lua_context.theme.flags = PLAINROOT_CANVAS_LUA_THEME_DARK;
-  memcpy(lua_context.theme.colors[5], state->color, sizeof(state->color));
+  set_visualizer_theme(&lua_context, state);
   lua_context.data = data_fields;
   lua_context.data_count = 4;
   plainroot_render_command_list_v2* commands =

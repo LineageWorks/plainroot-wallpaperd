@@ -163,6 +163,9 @@ test('sound visualizer waveform view', plugin_loader_tests,
 test('sound visualizer wave-line view', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
             meson.current_source_dir() / '../plainroot-audio-visualizer/views/wave_line.lua'])
+test('sound visualizer spectrum waves view', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
+            meson.current_source_dir() / '../plainroot-audio-visualizer/views/spectrum_waves.lua'])
 
 test('example configuration validation', wallpaperd,
      args: ['--check-config', plugin_test_config])

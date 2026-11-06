@@ -91,7 +91,11 @@ views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
 sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
 `plainroot-audio-visualizer/views/bars.lua` canvas view. It owns source selection
-and passes the levels and theme colors to the view script.
+and passes levels to the view script. The current plugin ABI does not carry an
+appearance theme snapshot, so the visualizer supplies a complete dark semantic
+fallback palette and preserves the configured accent color. This gives custom
+views usable `ctx.theme.colors` roles, but cannot guarantee contrast over every
+image wallpaper.
 
 When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while
@@ -212,6 +216,9 @@ configuration directory and set `view` to that file's absolute path. Views
 receive `ctx.data.bars`, `ctx.data.waveform`, `ctx.data.gap`, and
 `ctx.data.corner_radius`; `bar_count` selects up to 1024 spectrum bars. The
 plugin routes rectangle, ellipse, and polyline commands from custom views.
+`ctx.theme.dark` is true for the supplied fallback palette. Its semantic roles
+are `canvas`, `surface`, `surface_variant`, `text_primary`, `text_secondary`,
+`accent`, `on_accent`, `focus`, and `danger`.
 
 Plugin modules can be listed with absolute paths or paths relative to the Lua
 configuration file. Each entry may include namespaced scalar settings:
