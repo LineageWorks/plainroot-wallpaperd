@@ -95,11 +95,12 @@ and passes levels to the view script. When `plainroot-settingsd` is available,
 wallpaperd loads the selected generated theme bundle, validates its semantic
 snapshot through `plainroot-ui`, and passes a copied palette through the
 optional Canvas theme callback in the plugin host ABI. It follows later theme
-and light/dark scheme changes. The plugin keeps a complete dark fallback for
-missing or invalid snapshots. Configured visualizer accent channels override
-their corresponding semantic theme channels, while unspecified channels keep
-following the theme. Contrast against arbitrary image wallpapers still needs
-live visual review.
+and light/dark scheme changes. If a requested light/dark snapshot is absent or
+invalid, wallpaperd falls back to the bundle's active snapshot; if no valid
+snapshot is available, the plugin keeps a complete dark fallback. Configured
+visualizer accent channels override their corresponding semantic theme
+channels, while unspecified channels keep following the theme. Contrast
+against arbitrary image wallpapers still needs live visual review.
 
 When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while

@@ -80,6 +80,8 @@ bool parse_selected_theme(std::string_view id, std::string_view color_scheme,
       bundle.data(), bundle.size(), variant, parsed);
   if (result != PLAINROOT_UI_RESULT_OK &&
       variant != PLAINROOT_UI_THEME_VARIANT_FOLLOW_ACTIVE) {
+    // Older or partial bundles may omit the requested scheme snapshot. Use
+    // the bundle's active theme before giving up to the plugin fallback.
     parsed->struct_size = sizeof(*parsed);
     result = plainroot_ui_theme_parse_bundle_json_v1(
         bundle.data(), bundle.size(),

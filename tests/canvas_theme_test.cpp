@@ -51,7 +51,8 @@ int main() {
   const auto active = snapshot(0.4F);
   const auto light = snapshot(0.8F);
   const auto dark = snapshot(0.1F);
-  std::ofstream bundle(theme_directory / "generated:wallpaper:test.json");
+  const auto bundle_path = theme_directory / "generated:wallpaper:test.json";
+  std::ofstream bundle(bundle_path);
   bundle << "{\"ui_theme\":" << active
          << ",\"ui_theme_light\":" << light
          << ",\"ui_theme_dark\":" << dark << "}";
@@ -79,12 +80,27 @@ int main() {
                                                &error));
   assert((theme.flags & PLAINROOT_PLUGIN_CANVAS_THEME_DARK) != 0);
 
+  std::ofstream partial_bundle(bundle_path, std::ios::trunc);
+  partial_bundle << "{\"ui_theme\":" << active << "}";
+  partial_bundle.close();
+  assert(partial_bundle.good());
+  assert(plainroot::plugins::load_canvas_theme(
+      "generated:wallpaper:test", "prefer-dark", &theme, &error));
+  assert(near(theme.colors[PLAINROOT_PLUGIN_CANVAS_THEME_ACCENT][0], 0.4F));
+
+  std::ofstream invalid_bundle(bundle_path, std::ios::trunc);
+  invalid_bundle << "{\"ui_theme\":false}";
+  invalid_bundle.close();
+  assert(invalid_bundle.good());
+
   const auto previous = theme;
   assert(!plainroot::plugins::load_canvas_theme(
-      "../outside", "prefer-dark", &theme, &error));
+      "generated:wallpaper:test", "prefer-dark", &theme, &error));
   assert(theme.flags == previous.flags);
   assert(near(theme.colors[PLAINROOT_PLUGIN_CANVAS_THEME_ACCENT][0],
               previous.colors[PLAINROOT_PLUGIN_CANVAS_THEME_ACCENT][0]));
+  assert(!plainroot::plugins::load_canvas_theme(
+      "../outside", "prefer-dark", &theme, &error));
 
   std::filesystem::remove_all(root);
   return 0;

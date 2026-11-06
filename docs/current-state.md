@@ -45,11 +45,12 @@ when another layer surface reserves screen space. Analyzer settings are passed
 to `plainroot-audio`. When Settingsd is available, wallpaperd reads the selected
 generated theme bundle and validates it with `plainroot-ui`. The plugin host
 passes a copied semantic palette to Canvas views and follows active-theme and
-color-scheme changes. Missing or invalid snapshots use the plugin's complete
-dark fallback palette. Configured visualizer accent channels override only
-their matching semantic theme channels; unspecified channels remain theme-aware.
-Contrast against arbitrary wallpaper images remains subject to live visual
-review.
+color-scheme changes. If a requested light/dark snapshot is absent or invalid,
+wallpaperd tries the bundle's active snapshot. If no valid snapshot is
+available, the plugin uses its complete dark fallback palette. Configured
+visualizer accent channels override only their matching semantic theme
+channels; unspecified channels remain theme-aware. Contrast against arbitrary
+wallpaper images remains subject to live visual review.
 
 ## Configuration and installation
 
