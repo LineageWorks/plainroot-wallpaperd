@@ -17,6 +17,7 @@ namespace {
 int created_surfaces = 0;
 int destroyed_surfaces = 0;
 bool expected_sound_visualizer = false;
+int canvas_theme_callback_calls = 0;
 
 double linear_srgb_component(double component) {
   const double bounded = std::clamp(component, 0.0, 1.0);
@@ -76,14 +77,43 @@ void destroy_surface(const plainroot_plugin_host_v1*, plainroot_plugin_surface_v
   ++destroyed_surfaces;
 }
 
+int get_canvas_theme(const plainroot_plugin_host_v1*,
+                     plainroot_plugin_canvas_theme_v1* theme) {
+  if (theme == nullptr || theme->struct_size < sizeof(*theme)) return 0;
+  ++canvas_theme_callback_calls;
+  theme->flags = 0;
+  const float colors[PLAINROOT_PLUGIN_CANVAS_THEME_COLOR_COUNT][4] = {
+      {0.96F, 0.96F, 0.96F, 1.0F},
+      {0.95F, 0.95F, 0.95F, 1.0F},
+      {0.90F, 0.90F, 0.90F, 1.0F},
+      {0.04F, 0.04F, 0.04F, 1.0F},
+      {0.20F, 0.20F, 0.20F, 1.0F},
+      {0.05F, 0.10F, 0.70F, 1.0F},
+      {1.00F, 1.00F, 1.00F, 1.0F},
+      {0.10F, 0.20F, 0.70F, 1.0F},
+      {0.65F, 0.05F, 0.05F, 1.0F},
+  };
+  std::copy(&colors[0][0], &colors[0][0] +
+                PLAINROOT_PLUGIN_CANVAS_THEME_COLOR_COUNT * 4,
+            &theme->colors[0][0]);
+  return 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   assert(argc == 2 || argc == 3 || argc == 4);
   const bool sound_visualizer = argc >= 3;
-  const bool waveform_view = argc == 4;
+  const bool legacy_host = argc == 4 &&
+      std::strcmp(argv[3], "--legacy-host") == 0;
+  const bool accent_red_override = argc == 4 &&
+      std::strcmp(argv[3], "--accent-red-override") == 0;
+  const char* view_path = argc == 4 && !legacy_host && !accent_red_override
+      ? argv[3]
+      : nullptr;
+  const bool waveform_view = view_path != nullptr;
   const bool spectrum_waves_view = waveform_view &&
-      std::strstr(argv[3], "spectrum_waves.lua") != nullptr;
+      std::strstr(view_path, "spectrum_waves.lua") != nullptr;
   assert(!waveform_view || sound_visualizer);
   expected_sound_visualizer = sound_visualizer;
   plainroot::plugins::PluginRegistry registry;
@@ -97,9 +127,15 @@ int main(int argc, char** argv) {
   assert(std::string(module->descriptor().views[0].id) ==
          (sound_visualizer ? "bars" : "test-view"));
 
-  const plainroot_plugin_host_v1 host = {
-      sizeof(plainroot_plugin_host_v1), PLAINROOT_PLUGIN_ABI_VERSION, nullptr,
-      nullptr, output_count, get_output, create_surface, destroy_surface};
+  plainroot_plugin_host_v1 host{};
+  host.abi_version = PLAINROOT_PLUGIN_ABI_VERSION;
+  host.struct_size = legacy_host
+      ? offsetof(plainroot_plugin_host_v1, get_canvas_theme) : sizeof(host);
+  host.output_count = output_count;
+  host.get_output = get_output;
+  host.create_surface = create_surface;
+  host.destroy_surface = destroy_surface;
+  host.get_canvas_theme = get_canvas_theme;
   auto invalid_settings_instance = module->create(&host, &error);
   assert(invalid_settings_instance != nullptr);
   error.clear();
@@ -108,7 +144,8 @@ int main(int argc, char** argv) {
   auto instance = module->create(&host, &error);
   assert(instance != nullptr);
   std::map<std::string, std::string> settings;
-  if (waveform_view) settings.emplace("view", argv[3]);
+  if (waveform_view) settings.emplace("view", view_path);
+  if (accent_red_override) settings.emplace("color_r", "0.9");
   assert(instance->configure(settings, &error));
   assert(instance->create_views(&host, &error));
   assert(instance->view_count() == 1);
@@ -144,9 +181,23 @@ int main(int argc, char** argv) {
         assert(command.base.spectrum_count == command.base.bar_count * 6);
         assert(command.base.spectrum != nullptr);
         assert(command.base.corner_radius > 0.0F);
+        if (waveform_view && !spectrum_waves_view) {
+          const double background_luminance =
+              relative_luminance(0.96, 0.96, 0.96);
+          const double expected_luminance =
+              relative_luminance(0.05, 0.10, 0.70);
+          for (std::uint32_t point = 0; point < command.base.bar_count; ++point) {
+            const double* vertex = command.base.spectrum + point * 6;
+            assert(std::abs(vertex[2] - 0.05) < 0.001);
+            assert(std::abs(vertex[3] - 0.10) < 0.001);
+            assert(std::abs(vertex[4] - 0.70) < 0.001);
+            assert(contrast_ratio(expected_luminance,
+                                  background_luminance) > 3.0);
+          }
+        }
         if (spectrum_waves_view) {
           const double background_luminance =
-              relative_luminance(0.015, 0.020, 0.040);
+              relative_luminance(0.96, 0.96, 0.96);
           for (std::uint32_t point = 0; point < command.base.bar_count; ++point) {
             const double* vertex = command.base.spectrum + point * 6;
             assert(vertex[5] > 0.0);
@@ -159,6 +210,19 @@ int main(int argc, char** argv) {
         assert(command.base.width > 0.0F);
         assert(command.base.height > 0.0F);
         assert(command.base.color[3] > 0.0F);
+        if (legacy_host) {
+          assert(std::abs(command.base.color[0] - 0.25F) < 0.001F);
+          assert(std::abs(command.base.color[1] - 0.80F) < 0.001F);
+          assert(std::abs(command.base.color[2] - 1.00F) < 0.001F);
+        } else if (accent_red_override) {
+          assert(std::abs(command.base.color[0] - 0.90F) < 0.001F);
+          assert(std::abs(command.base.color[1] - 0.10F) < 0.001F);
+          assert(std::abs(command.base.color[2] - 0.70F) < 0.001F);
+        } else {
+          assert(std::abs(command.base.color[0] - 0.05F) < 0.001F);
+          assert(std::abs(command.base.color[1] - 0.10F) < 0.001F);
+          assert(std::abs(command.base.color[2] - 0.70F) < 0.001F);
+        }
       }
     }
   } else {
@@ -169,6 +233,9 @@ int main(int argc, char** argv) {
     assert(std::strcmp(command.base.text, "PlainrootDE") == 0);
     assert(command.base.font_size == 24.0F);
   }
+  if (sound_visualizer)
+    assert(legacy_host ? canvas_theme_callback_calls == 0
+                       : canvas_theme_callback_calls > 0);
   instance.reset();
   assert(created_surfaces == 1);
   assert(destroyed_surfaces == 1);
@@ -187,9 +254,11 @@ int main(int argc, char** argv) {
   clipped_rectangle.clip_height = 10.0F;
   assert(!invalid_commands.emit(clipped_rectangle));
 
-  const plainroot_plugin_host_v1 empty_host = {
-      sizeof(plainroot_plugin_host_v1), PLAINROOT_PLUGIN_ABI_VERSION, nullptr,
-      nullptr, no_outputs, get_output, nullptr, nullptr};
+  plainroot_plugin_host_v1 empty_host{};
+  empty_host.abi_version = PLAINROOT_PLUGIN_ABI_VERSION;
+  empty_host.struct_size = sizeof(empty_host);
+  empty_host.output_count = no_outputs;
+  empty_host.get_output = get_output;
   error.clear();
   const std::vector<plainroot::config::PluginSpec> plugins = {{argv[1], {}}};
   auto failed_runtime = plainroot::plugins::PluginRuntime::prepare(

@@ -26,6 +26,7 @@ settings_client_dep = dependency('plainroot-settings-client', version: '>= 0.1.0
 audio_visualizer_dep = dependency('plainroot-audio-visualizer', version: '>= 0.1.0')
 canvas_lua_dep = dependency('plainroot-canvas-lua', version: '>= 0.2.0')
 core_dep = dependency('plainroot-core', version: '>= 0.3.0')
+ui_dep = dependency('plainroot-ui', version: '>= 0.28.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
@@ -62,6 +63,7 @@ wallpaperd = executable(
     'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/plugins/plugin_loader.cpp',
+    'src/plugins/canvas_theme.cpp',
     'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/wayland/wayland_outputs.cpp',
@@ -72,7 +74,7 @@ wallpaperd = executable(
   ],
   dependencies: [wayland_dep, vulkan_dep, audio_dep, config_dep,
                  image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
-                 core_dep, dl_dep],
+                 core_dep, ui_dep, dl_dep],
   install: true,
 )
 
@@ -157,6 +159,12 @@ plugin_loader_tests = executable(
 test('plugin loader', plugin_loader_tests, args: [example_plugin.full_path()])
 test('sound visualizer plugin loader', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer'])
+test('sound visualizer legacy host palette', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
+            '--legacy-host'])
+test('sound visualizer partial accent override', plugin_loader_tests,
+     args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
+            '--accent-red-override'])
 test('sound visualizer waveform view', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
             meson.current_source_dir() / '../plainroot-audio-visualizer/views/wave.lua'])
@@ -166,6 +174,13 @@ test('sound visualizer wave-line view', plugin_loader_tests,
 test('sound visualizer spectrum waves view', plugin_loader_tests,
      args: [sound_visualizer_plugin.full_path(), 'sound-visualizer',
             meson.current_source_dir() / '../plainroot-audio-visualizer/views/spectrum_waves.lua'])
+
+canvas_theme_tests = executable(
+  'plainroot-wallpaperd-canvas-theme-tests',
+  ['tests/canvas_theme_test.cpp', 'src/plugins/canvas_theme.cpp'],
+  dependencies: [core_dep, ui_dep],
+)
+test('Canvas theme snapshot integration', canvas_theme_tests)
 
 test('example configuration validation', wallpaperd,
      args: ['--check-config', plugin_test_config])

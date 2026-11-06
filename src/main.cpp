@@ -9,6 +9,7 @@
 #include "audio/pipewire_capture.hpp"
 #include "scene/audio_reactive_scene.hpp"
 #include "plugins/wayland_plugin_host.hpp"
+#include "plugins/canvas_theme.hpp"
 #include "plugins/plugin_loader.hpp"
 #include "runtime_control.hpp"
 
@@ -105,6 +106,44 @@ void wallpaper_setting_changed(void* user_data, const char* output_name,
     queue->updates.push_back({output_name, wallpaper_path});
   } catch (...) {
   }
+}
+
+struct ThemeSettingQueue {
+  bool changed = false;
+};
+
+void theme_setting_changed(void* user_data, plainroot_settings_key_v1 key,
+                           const char* value) {
+  auto* queue = static_cast<ThemeSettingQueue*>(user_data);
+  if (queue == nullptr || value == nullptr ||
+      (key != PLAINROOT_SETTINGS_KEY_ACTIVE_THEME &&
+       key != PLAINROOT_SETTINGS_KEY_COLOR_SCHEME))
+    return;
+  queue->changed = true;
+}
+
+bool read_selected_canvas_theme(
+    plainroot_settings_client* settings_client,
+    plainroot_plugin_canvas_theme_v1* theme, std::string* error) {
+  if (settings_client == nullptr || theme == nullptr) {
+    if (error != nullptr) *error = "settings client or theme output is null";
+    return false;
+  }
+  std::array<char, 1024> active_theme{};
+  std::array<char, 64> color_scheme{};
+  std::array<char, 256> default_output{};
+  std::array<char, 512> settings_error{};
+  const auto result = plainroot_settings_client_get_selection_snapshot_v1(
+      settings_client, active_theme.data(), active_theme.size(),
+      color_scheme.data(), color_scheme.size(), default_output.data(),
+      default_output.size(), settings_error.data(), settings_error.size());
+  if (result != PLAINROOT_SETTINGS_RESULT_OK) {
+    if (error != nullptr) *error = settings_error.data();
+    return false;
+  }
+  return plainroot::plugins::load_canvas_theme(active_theme.data(),
+                                               color_scheme.data(), theme,
+                                               error);
 }
 
 bool has_argument(int argc, char** argv, const char* wanted);
@@ -306,7 +345,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
                                         settings_error.size()),
       plainroot_settings_client_destroy);
   WallpaperSettingQueue setting_updates;
-  bool settings_available = settings_client != nullptr;
+  ThemeSettingQueue theme_setting_updates;
+  plainroot_plugin_canvas_theme_v1 selected_canvas_theme{};
+  bool have_selected_canvas_theme = false;
+  const bool settings_available = settings_client != nullptr;
   if (!settings_available) {
     std::fprintf(stderr,
                  "plainroot-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
@@ -314,6 +356,18 @@ int run_renderer(bool continuous, bool debug, bool headless,
   } else {
     (void)plainroot_settings_client_subscribe_wallpaper_changes_v1(
         settings_client.get(), wallpaper_setting_changed, &setting_updates);
+    if (plainroot_settings_client_subscribe_changes_v1(
+            settings_client.get(), theme_setting_changed,
+            &theme_setting_updates) != PLAINROOT_SETTINGS_RESULT_OK)
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: unable to subscribe to theme changes; using the visualizer fallback palette\n");
+    std::string theme_error;
+    have_selected_canvas_theme = read_selected_canvas_theme(
+        settings_client.get(), &selected_canvas_theme, &theme_error);
+    if (!have_selected_canvas_theme)
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: Canvas theme unavailable; using the visualizer fallback palette: %s\n",
+                   theme_error.c_str());
     for (const auto& [global_name, output] : outputs.outputs()) {
       (void)global_name;
       if (output.name.empty()) continue;
@@ -328,7 +382,6 @@ int run_renderer(bool continuous, bool debug, bool headless,
         std::fprintf(stderr,
                      "plainroot-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
                      settings_error.data());
-        settings_available = false;
         break;
       }
       if (wallpaper_path[0] == '\0') continue;
@@ -359,6 +412,12 @@ int run_renderer(bool continuous, bool debug, bool headless,
     return 1;
   }
   plainroot::plugins::WaylandPluginHost plugin_host(surfaces);
+  if (have_selected_canvas_theme &&
+      !plugin_host.set_canvas_theme(selected_canvas_theme)) {
+    have_selected_canvas_theme = false;
+    std::fprintf(stderr,
+                 "plainroot-wallpaperd: selected Canvas theme was rejected; using the visualizer fallback palette\n");
+  }
   std::string plugin_error;
   auto plugin_runtime = plainroot::plugins::PluginRuntime::prepare(
       config.plugins, plugin_host.api(), &plugin_error);
@@ -645,8 +704,22 @@ int run_renderer(bool continuous, bool debug, bool headless,
       std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    if (settings_available)
+    if (settings_client != nullptr)
       plainroot_settings_client_dispatch_v1(settings_client.get());
+    if (theme_setting_updates.changed && settings_client != nullptr) {
+      theme_setting_updates.changed = false;
+      plainroot_plugin_canvas_theme_v1 updated_theme{};
+      std::string theme_error;
+      if (!read_selected_canvas_theme(settings_client.get(), &updated_theme,
+                                      &theme_error)) {
+        std::fprintf(stderr,
+                     "plainroot-wallpaperd: theme change ignored; keeping the current Canvas palette: %s\n",
+                     theme_error.c_str());
+      } else if (!plugin_host.set_canvas_theme(updated_theme)) {
+        std::fprintf(stderr,
+                     "plainroot-wallpaperd: theme change ignored; plugin host rejected the Canvas palette\n");
+      }
+    }
     if (stop_requested != 0) break;
     if (!setting_updates.updates.empty()) {
       auto updates = std::move(setting_updates.updates);

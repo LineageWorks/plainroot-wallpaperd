@@ -91,11 +91,15 @@ views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
 sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
 `plainroot-audio-visualizer/views/bars.lua` canvas view. It owns source selection
-and passes levels to the view script. The current plugin ABI does not carry an
-appearance theme snapshot, so the visualizer supplies a complete dark semantic
-fallback palette and preserves the configured accent color. This gives custom
-views usable `ctx.theme.colors` roles, but cannot guarantee contrast over every
-image wallpaper.
+and passes levels to the view script. When `plainroot-settingsd` is available,
+wallpaperd loads the selected generated theme bundle, validates its semantic
+snapshot through `plainroot-ui`, and passes a copied palette through the
+optional Canvas theme callback in the plugin host ABI. It follows later theme
+and light/dark scheme changes. The plugin keeps a complete dark fallback for
+missing or invalid snapshots. Configured visualizer accent channels override
+their corresponding semantic theme channels, while unspecified channels keep
+following the theme. Contrast against arbitrary image wallpapers still needs
+live visual review.
 
 When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while
@@ -216,7 +220,7 @@ configuration directory and set `view` to that file's absolute path. Views
 receive `ctx.data.bars`, `ctx.data.waveform`, `ctx.data.gap`, and
 `ctx.data.corner_radius`; `bar_count` selects up to 1024 spectrum bars. The
 plugin routes rectangle, ellipse, and polyline commands from custom views.
-`ctx.theme.dark` is true for the supplied fallback palette. Its semantic roles
+`ctx.theme.dark` follows the active palette when available. Its semantic roles
 are `canvas`, `surface`, `surface_variant`, `text_primary`, `text_secondary`,
 `accent`, `on_accent`, `focus`, and `danger`.
 

@@ -3,6 +3,8 @@
 #include <wayland-client-protocol.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <iterator>
 
 namespace plainroot::plugins {
@@ -16,6 +18,43 @@ WaylandPluginHost::WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces)
   api_.get_output = get_output;
   api_.create_surface = create_surface;
   api_.destroy_surface = destroy_surface;
+  api_.get_canvas_theme = get_canvas_theme;
+}
+
+bool WaylandPluginHost::set_canvas_theme(
+    const plainroot_plugin_canvas_theme_v1& theme) {
+  if (theme.struct_size < sizeof(theme) ||
+      (theme.flags & ~(PLAINROOT_PLUGIN_CANVAS_THEME_DARK |
+                       PLAINROOT_PLUGIN_CANVAS_THEME_HIGH_CONTRAST)) != 0)
+    return false;
+  for (const auto& color : theme.colors)
+    for (const float component : color)
+      if (!std::isfinite(component) || component < 0.0F || component > 1.0F)
+        return false;
+  canvas_theme_ = theme;
+  canvas_theme_.struct_size = sizeof(canvas_theme_);
+  has_canvas_theme_ = true;
+  return true;
+}
+
+void WaylandPluginHost::clear_canvas_theme() {
+  has_canvas_theme_ = false;
+}
+
+int WaylandPluginHost::get_canvas_theme(
+    const plainroot_plugin_host_v1* host,
+    plainroot_plugin_canvas_theme_v1* theme) {
+  constexpr std::size_t required_size =
+      offsetof(plainroot_plugin_host_v1, get_canvas_theme) +
+      sizeof(plainroot_plugin_get_canvas_theme_fn);
+  if (host == nullptr || host->struct_size < required_size ||
+      host->user_data == nullptr || theme == nullptr ||
+      theme->struct_size < sizeof(*theme))
+    return 0;
+  const auto* self = static_cast<const WaylandPluginHost*>(host->user_data);
+  if (!self->has_canvas_theme_) return 0;
+  *theme = self->canvas_theme_;
+  return 1;
 }
 
 std::uint32_t WaylandPluginHost::output_count(const plainroot_plugin_host_v1* host) {

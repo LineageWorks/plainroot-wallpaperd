@@ -14,6 +14,8 @@ class WaylandPluginHost final {
   explicit WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces);
 
   const plainroot_plugin_host_v1* api() const { return &api_; }
+  bool set_canvas_theme(const plainroot_plugin_canvas_theme_v1& theme);
+  void clear_canvas_theme();
 
  private:
   static std::uint32_t output_count(const plainroot_plugin_host_v1* host);
@@ -26,9 +28,13 @@ class WaylandPluginHost final {
                             plainroot_plugin_surface_v1* surface);
   static void destroy_surface(const plainroot_plugin_host_v1* host,
                               plainroot_plugin_surface_v1* surface);
+  static int get_canvas_theme(const plainroot_plugin_host_v1* host,
+                              plainroot_plugin_canvas_theme_v1* theme);
 
   wayland::WallpaperSurfaceManager& surfaces_;
   plainroot_plugin_host_v1 api_{};
+  plainroot_plugin_canvas_theme_v1 canvas_theme_{};
+  bool has_canvas_theme_ = false;
 };
 
 }  // namespace plainroot::plugins

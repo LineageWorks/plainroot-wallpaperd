@@ -5,6 +5,19 @@
 #include <stdint.h>
 
 #define PLAINROOT_PLUGIN_ABI_VERSION 1u
+#define PLAINROOT_PLUGIN_CANVAS_THEME_COLOR_COUNT 9u
+
+enum {
+  PLAINROOT_PLUGIN_CANVAS_THEME_CANVAS = 0,
+  PLAINROOT_PLUGIN_CANVAS_THEME_SURFACE = 1,
+  PLAINROOT_PLUGIN_CANVAS_THEME_SURFACE_VARIANT = 2,
+  PLAINROOT_PLUGIN_CANVAS_THEME_TEXT_PRIMARY = 3,
+  PLAINROOT_PLUGIN_CANVAS_THEME_TEXT_SECONDARY = 4,
+  PLAINROOT_PLUGIN_CANVAS_THEME_ACCENT = 5,
+  PLAINROOT_PLUGIN_CANVAS_THEME_ON_ACCENT = 6,
+  PLAINROOT_PLUGIN_CANVAS_THEME_FOCUS = 7,
+  PLAINROOT_PLUGIN_CANVAS_THEME_DANGER = 8,
+};
 
 typedef struct plainroot_plugin_host_v1 plainroot_plugin_host_v1;
 typedef struct plainroot_plugin_view_context_v1 plainroot_plugin_view_context_v1;
@@ -64,6 +77,19 @@ typedef struct plainroot_plugin_frame_v1 {
   uint32_t waveform_frames;
 } plainroot_plugin_frame_v1;
 
+typedef struct plainroot_plugin_canvas_theme_v1 {
+  uint32_t struct_size;
+  uint32_t flags;
+  /* Stable order: canvas, surface, surface_variant, text_primary,
+   * text_secondary, accent, on_accent, focus, danger. */
+  float colors[PLAINROOT_PLUGIN_CANVAS_THEME_COLOR_COUNT][4];
+} plainroot_plugin_canvas_theme_v1;
+
+enum {
+  PLAINROOT_PLUGIN_CANVAS_THEME_DARK = 1u << 0,
+  PLAINROOT_PLUGIN_CANVAS_THEME_HIGH_CONTRAST = 1u << 1,
+};
+
 enum {
   PLAINROOT_PLUGIN_RENDER_CLEAR_COLOR = 1u,
   PLAINROOT_PLUGIN_RENDER_RECTANGLE = 2u,
@@ -122,6 +148,11 @@ typedef int (*plainroot_plugin_create_surface_fn)(
     plainroot_plugin_surface_v1* surface);
 typedef void (*plainroot_plugin_destroy_surface_fn)(
     const plainroot_plugin_host_v1* host, plainroot_plugin_surface_v1* surface);
+/* Optional append-only host capability. Plugins must check struct_size before
+ * reading this callback. The returned theme is copied to the caller. */
+typedef int (*plainroot_plugin_get_canvas_theme_fn)(
+    const plainroot_plugin_host_v1* host,
+    plainroot_plugin_canvas_theme_v1* theme);
 
 struct plainroot_plugin_host_v1 {
   uint32_t abi_version;
@@ -133,6 +164,7 @@ struct plainroot_plugin_host_v1 {
                     plainroot_plugin_output_v1* output);
   plainroot_plugin_create_surface_fn create_surface;
   plainroot_plugin_destroy_surface_fn destroy_surface;
+  plainroot_plugin_get_canvas_theme_fn get_canvas_theme;
 };
 
 typedef void* (*plainroot_plugin_view_create_fn)(void* plugin_instance,

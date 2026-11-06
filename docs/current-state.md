@@ -42,10 +42,14 @@ surface, and capture choice, then renders the shared levels on a full-output
 bottom-layer surface above wallpaperd's background layer. Its negative
 exclusive zone keeps the surface aligned with output-pixel coordinates even
 when another layer surface reserves screen space. Analyzer settings are passed
-to `plainroot-audio`. Canvas views receive a complete dark semantic fallback
-palette with the configured visualizer accent. The current plugin ABI does not
-carry the settings-daemon appearance theme, and palette contrast against image
-wallpapers is not guaranteed.
+to `plainroot-audio`. When Settingsd is available, wallpaperd reads the selected
+generated theme bundle and validates it with `plainroot-ui`. The plugin host
+passes a copied semantic palette to Canvas views and follows active-theme and
+color-scheme changes. Missing or invalid snapshots use the plugin's complete
+dark fallback palette. Configured visualizer accent channels override only
+their matching semantic theme channels; unspecified channels remain theme-aware.
+Contrast against arbitrary wallpaper images remains subject to live visual
+review.
 
 ## Configuration and installation
 
@@ -70,8 +74,9 @@ shares application configuration deliberately.
 ## Test coverage and runtime checks
 
 Meson defines deterministic tests for configuration parsing, audio-reactive
-scenes, plugin loading, example-configuration validation, and the shared-library
-dependency check. Its runtime integration test needs a live Wayland and PipeWire
+scenes, plugin loading, Canvas theme resolution and palette propagation,
+example-configuration validation, and the shared-library dependency check. Its
+runtime integration test needs a live Wayland and PipeWire
 session; see
 `docs/runtime-testing.md`. Output hotplug, PipeWire reconnect, installed shader
 lookup, and systemd behavior still require manual checks in the target desktop

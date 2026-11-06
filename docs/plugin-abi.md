@@ -44,13 +44,26 @@ surface ownership and presentation separate from plugin command generation.
 - Plugin callbacks must not block the Wayland dispatch thread.
 - Audio snapshots use the typed frame structure; plugin settings use the
   configuration callback's string key/value array.
-- The host exposes logging, output queries, and plugin-surface creation and
-  destruction. Output `width` and `height` are logical surface coordinates
-  after applying the output transform and integer scale; `scale` reports the
-  output's integer scale factor. Plugins should use these dimensions for layout
-  so their commands match the configured layer surface. Plugin callbacks return
-  success or failure; the loader reports a plugin-specific error when
-  preparation or rendering fails.
+- The host exposes logging, output queries, plugin-surface creation and
+  destruction, and an optional Canvas theme callback. Output `width` and
+  `height` are logical surface coordinates after applying the output transform
+  and integer scale; `scale` reports the output's integer scale factor. Plugins
+  should use these dimensions for layout so their commands match the configured
+  layer surface. Plugin callbacks return success or failure; the loader reports
+  a plugin-specific error when preparation or rendering fails.
+
+The append-only `get_canvas_theme` host callback is optional and must only be
+read when `struct_size` includes that field. It copies a Canvas palette into a
+caller-sized record with nine RGBA roles in this order: canvas, surface,
+surface variant, primary text, secondary text, accent, on-accent, focus, and
+danger. The dark flag describes the palette; the high-contrast flag is
+reserved for a host that can provide such a palette and is not currently set
+by wallpaperd. The callback returns zero when no selected appearance snapshot
+is available. It does not expose the settings protocol or grant plugins
+access to theme files. Wallpaperd loads and validates the selected bundle,
+then owns palette updates during the plugin lifetime. A plugin's configured
+accent channels override the corresponding theme channels; omitted channels
+keep their semantic theme values.
 
 ## Module entry point
 
@@ -102,7 +115,8 @@ uses this model for wallpaperd plugins.
 The host context exposes output metadata through indexed query callbacks. It
 does not expose Vulkan or private Wayland structs. Surface creation returns an
 opaque handle, and render services use typed command structures. ABI v1 does
-not provide general scene or settings callbacks.
+not provide general scene or settings callbacks; the Canvas palette callback
+is a narrow, optional semantic snapshot.
 
 On each scheduled frame, the host sends a timestamp, normalized audio level,
 and borrowed waveform and Cava spectrum snapshots to every view. Both data

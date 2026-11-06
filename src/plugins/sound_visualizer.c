@@ -42,6 +42,7 @@ struct visualizer_state {
   float gap;
   float corner_radius;
   float color[4];
+  uint32_t color_configured_mask;
   float x;
   float y;
   float width;
@@ -84,10 +85,42 @@ static void set_theme_color(plainroot_canvas_lua_context_v1* context,
 }
 
 static void set_visualizer_theme(plainroot_canvas_lua_context_v1* context,
-                                 const struct visualizer_state* state) {
-  /* Wallpaperd plugins do not receive a settings-daemon theme snapshot.
-   * Supply a complete dark semantic palette so Canvas views never see
-   * transparent roles; keep the configured accent as the primary color. */
+                                 const struct visualizer_state* state,
+                                 const plainroot_plugin_host_v1* host) {
+  const size_t callback_end = offsetof(plainroot_plugin_host_v1,
+                                       get_canvas_theme) +
+      sizeof(plainroot_plugin_get_canvas_theme_fn);
+  if (host != NULL && host->struct_size >= callback_end &&
+      host->get_canvas_theme != NULL) {
+    plainroot_plugin_canvas_theme_v1 theme = {0};
+    theme.struct_size = sizeof(theme);
+    if (host->get_canvas_theme(host, &theme)) {
+      context->theme.flags = theme.flags;
+      memcpy(context->theme.colors, theme.colors,
+             sizeof(context->theme.colors));
+      if (state->color_configured_mask != 0) {
+        for (size_t channel = 0; channel < 4; ++channel)
+          if ((state->color_configured_mask & (1u << channel)) != 0)
+            context->theme.colors[VISUALIZER_THEME_ACCENT][channel] =
+                state->color[channel];
+        const double accent_luminance =
+            relative_luminance(
+                context->theme.colors[VISUALIZER_THEME_ACCENT]);
+        const double black_contrast = (accent_luminance + 0.05) / 0.05;
+        const double white_contrast = 1.05 / (accent_luminance + 0.05);
+        const float foreground =
+            black_contrast >= white_contrast ? 0.0F : 1.0F;
+        for (size_t channel = 0; channel < 3; ++channel)
+          context->theme.colors[VISUALIZER_THEME_ON_ACCENT][channel] =
+              foreground;
+        context->theme.colors[VISUALIZER_THEME_ON_ACCENT][3] = 1.0F;
+      }
+      return;
+    }
+  }
+
+  /* Supply a complete dark semantic palette so Canvas views never see
+   * transparent roles when the host has no valid snapshot. */
   static const float canvas[4] = {0.015F, 0.020F, 0.040F, 1.0F};
   static const float surface[4] = {0.075F, 0.090F, 0.130F, 1.0F};
   static const float surface_variant[4] = {0.120F, 0.150F, 0.210F, 1.0F};
@@ -212,12 +245,16 @@ static int configure_instance(void* instance,
       if (state->corner_radius < 0.0F || state->corner_radius > 256.0F) return 0;
     } else if (strcmp(key, "color_r") == 0) {
       state->color[0] = number_setting(value, -1.0F);
+      state->color_configured_mask |= 1u << 0;
     } else if (strcmp(key, "color_g") == 0) {
       state->color[1] = number_setting(value, -1.0F);
+      state->color_configured_mask |= 1u << 1;
     } else if (strcmp(key, "color_b") == 0) {
       state->color[2] = number_setting(value, -1.0F);
+      state->color_configured_mask |= 1u << 2;
     } else if (strcmp(key, "color_a") == 0) {
       state->color[3] = number_setting(value, -1.0F);
+      state->color_configured_mask |= 1u << 3;
     } else if (strcmp(key, "x") == 0) {
       state->x = number_setting(value, -1.0F);
       state->centered = 0;
@@ -446,7 +483,7 @@ static int render_view(void* plugin_instance, void* view_instance,
   lua_context.area.height = area_height;
   lua_context.area.scale = 1.0F;
   lua_context.theme.struct_size = sizeof(lua_context.theme);
-  set_visualizer_theme(&lua_context, state);
+  set_visualizer_theme(&lua_context, state, view->host);
   lua_context.data = data_fields;
   lua_context.data_count = 4;
   plainroot_render_command_list_v2* commands =
