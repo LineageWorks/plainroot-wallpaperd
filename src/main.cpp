@@ -816,10 +816,22 @@ int run_renderer(bool continuous, bool debug, bool headless,
         continue;
       }
 
+      // Prepare plugin instances before retiring the active runtime. Plugin
+      // configuration includes loading custom Canvas scripts, which can fail
+      // after a user replaces a view on disk. Keep the last-good runtime and
+      // renderer alive until that validation has succeeded.
+      auto replacement_plugins = plainroot::plugins::PluginRuntime::prepare(
+          replacement.plugins, plugin_host.api(), &reload_error);
+      if (replacement_plugins == nullptr) {
+        std::fprintf(stderr, "plainroot-wallpaperd: configuration reload failed: %s\n",
+                     reload_error.c_str());
+        continue;
+      }
+
       // Vulkan's Wayland FIFO protocol permits one active FIFO per surface.
       // Retire the old renderer and plugin surfaces before preparing their
-      // replacements; otherwise an unchanged reload attempts to install a
-      // second FIFO on every existing surface.
+      // replacement renderer; otherwise an unchanged reload attempts to install
+      // a second FIFO on every existing surface.
       renderer->shutdown();
       plugin_runtime.reset();
       auto restore_active_runtime = [&](const std::string& cause) {
@@ -842,12 +854,6 @@ int run_renderer(bool continuous, bool debug, bool headless,
         return true;
       };
 
-      auto replacement_plugins = plainroot::plugins::PluginRuntime::prepare(
-          replacement.plugins, plugin_host.api(), &reload_error);
-      if (replacement_plugins == nullptr) {
-        if (!restore_active_runtime(reload_error)) return 1;
-        continue;
-      }
       if (!surfaces.sync_plugin_surfaces(&reload_error)) {
         replacement_plugins.reset();
         if (!restore_active_runtime(reload_error)) return 1;

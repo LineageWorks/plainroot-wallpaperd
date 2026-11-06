@@ -2,6 +2,8 @@
 set -eu
 
 daemon=$1
+visualizer_plugin=$2
+bars_view=$3
 
 # These checks require a live compositor and PipeWire session. Meson treats
 # exit 77 as skipped when run outside a desktop session.
@@ -19,7 +21,7 @@ if ! outputs=$($daemon --list-outputs 2>/tmp/plainroot-runtime-wayland-error); t
   exit 1
 fi
 rm -f /tmp/plainroot-runtime-wayland-error
-printf '%s\n' "$outputs" | grep -q 'output-\|eDP-\|HDMI-\|DP-'
+printf '%s\n' "$outputs" | grep -q '^[0-9][0-9]*: '
 
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
@@ -35,3 +37,128 @@ if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
 fi
 grep -q 'audio test running' "$log"
 grep -q 'PipeWire capture' "$log"
+
+# Exercise the live reload boundary with an absolute-path Canvas view. An
+# invalid replacement must leave the current renderer and plugin instance
+# alive, and a subsequent valid replacement must still reload successfully.
+reload_dir=$(mktemp -d)
+reload_log=$reload_dir/wallpaperd.log
+reload_config=$reload_dir/config.lua
+reload_view=$reload_dir/view.lua
+PLAINROOT_WALLPAPERD_INSTANCE_ID=runtime-integration-canvas-reload
+export PLAINROOT_WALLPAPERD_INSTANCE_ID
+
+lua_quote() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+plugin_lua=$(lua_quote "$visualizer_plugin")
+view_lua=$(lua_quote "$reload_view")
+cp "$bars_view" "$reload_view"
+cat >"$reload_config" <<EOF
+return {
+  default = { image = false, audio_reactive = false },
+  plugins = {
+    { path = "$plugin_lua", settings = { view = "$view_lua" } },
+  },
+}
+EOF
+
+reload_pid=
+cleanup_reload_test() {
+  if [ -n "$reload_pid" ]; then
+    "$daemon" --stop >/dev/null 2>&1 || kill -TERM "$reload_pid" 2>/dev/null || true
+    wait "$reload_pid" 2>/dev/null || true
+  fi
+  rm -rf "$reload_dir"
+  rm -f "$log"
+}
+trap cleanup_reload_test EXIT
+
+"$daemon" --run --debug --config "$reload_config" >"$reload_log" 2>&1 &
+reload_pid=$!
+attempt=0
+while ! "$daemon" --status >/dev/null 2>&1; do
+  if ! kill -0 "$reload_pid" 2>/dev/null; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 100 ]; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+attempt=0
+while ! grep -q 'plugin render:' "$reload_log"; do
+  if ! kill -0 "$reload_pid" 2>/dev/null; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 100 ]; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+render_count_before=$(grep -c 'plugin render:' "$reload_log" || true)
+
+cat >"$reload_view" <<'EOF'
+this is not a valid Canvas Lua view
+EOF
+"$daemon" --reload >/dev/null
+attempt=0
+while ! grep -q 'configuration reload failed: plugin' "$reload_log"; do
+  if ! kill -0 "$reload_pid" 2>/dev/null; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 100 ]; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+if grep -q 'unable to restore the active runtime' "$reload_log"; then
+  cat "$reload_log" >&2
+  exit 1
+fi
+"$daemon" --status >/dev/null
+attempt=0
+while [ "$(grep -c 'plugin render:' "$reload_log" || true)" -le "$render_count_before" ]; do
+  if ! kill -0 "$reload_pid" 2>/dev/null; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 100 ]; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+cp "$bars_view" "$reload_view"
+"$daemon" --reload >/dev/null
+attempt=0
+while ! grep -q 'configuration reload complete' "$reload_log"; do
+  if ! kill -0 "$reload_pid" 2>/dev/null; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 100 ]; then
+    cat "$reload_log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+"$daemon" --status >/dev/null
+cleanup_reload_test
+reload_pid=
+trap - EXIT

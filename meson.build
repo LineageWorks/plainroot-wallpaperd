@@ -187,4 +187,6 @@ test('example configuration validation', wallpaperd,
 
 runtime_integration = files('tests/runtime_integration.sh')
 test('runtime integration', find_program('tests/runtime_integration.sh'),
-     args: [wallpaperd.full_path()])
+     args: [wallpaperd.full_path(), sound_visualizer_plugin.full_path(),
+            meson.current_source_dir() /
+              '../plainroot-audio-visualizer/views/bars.lua'])
