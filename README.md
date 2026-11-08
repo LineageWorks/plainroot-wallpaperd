@@ -18,12 +18,17 @@ Vulkan, loads constrained Lua configuration, and can host feature plugins.
   `plainroot-gfx-vulkan`, `plainroot-settings-client`,
   `plainroot-audio-visualizer`, and `plainroot-canvas-lua`
 - The native dependencies of those libraries: spdlog, Lua 5.4, libpng,
-  libjpeg, HarfBuzz, FriBidi, FreeType, PipeWire, Cava, and GLib/GIO
+  libjpeg, giflib, libwebp, libjxl, libtiff, librsvg, libavif, libheif,
+  OpenJPEG, LibRaw, OpenEXR, HarfBuzz, FriBidi, FreeType, PipeWire, Cava, and
+  GLib/GIO
 
 `plainroot-audio` owns the required PipeWire capture and Cava analysis path.
-`plainroot-config` and `plainroot-canvas-lua` use Lua 5.4. Image decoding uses
-libpng and libjpeg. Text rendering requires HarfBuzz, FriBidi, and FreeType;
-the Vulkan shader build uses `glslc`.
+`plainroot-config` and `plainroot-canvas-lua` use Lua 5.4. Image decoding is
+provided by `plainroot-image`; its codec dependencies are private to that
+library. See the [image library README](../plainroot-image/README.md) for its
+supported formats, profile limits, and decoder build requirements. Text
+rendering requires HarfBuzz, FriBidi, and FreeType; the Vulkan shader build
+uses `glslc`.
 
 ## Build
 
@@ -278,11 +283,12 @@ is the left edge and `y` is the glyph baseline.
 outputs that are not currently connected. Runtime startup warns about
 configured connector names that are not present.
 
-PNG and JPEG images are supported. System wallpapers are stored under
-`/usr/share/backgrounds`. Add an `image` path to the Lua table to center-crop
-and present it on every output. Absolute paths can point directly into the
-system wallpaper directory; relative paths are resolved from the configuration
-file:
+Images are decoded by `plainroot-image`; see its
+[README](../plainroot-image/README.md) for supported formats and per-format
+limits. System wallpapers are stored under `/usr/share/backgrounds`. Add an
+`image` path to the Lua table to center-crop and present it on every output.
+Absolute paths can point directly into the system wallpaper directory; relative
+paths are resolved from the configuration file:
 
 Use `image = false` on an output to disable an inherited image and render its
 solid background instead.
