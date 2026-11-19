@@ -16,7 +16,8 @@ namespace {
 constexpr std::size_t descriptor_required_size =
     offsetof(plainroot_plugin_descriptor_v1, destroy) + sizeof(void*);
 constexpr std::size_t view_required_size =
-    offsetof(plainroot_plugin_view_v1, destroy) + sizeof(void*);
+    offsetof(plainroot_plugin_view_v1, render) +
+    sizeof(plainroot_plugin_view_render_fn);
 
 bool nonempty(const char* value) {
   return value != nullptr && value[0] != '\0';
@@ -324,6 +325,8 @@ std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
   runtime->instances_.reserve(runtime->registry_.modules().size());
   for (std::size_t index = 0; index < runtime->registry_.modules().size(); ++index) {
     const auto& module = runtime->registry_.modules()[index];
+    runtime->settings_by_plugin_.emplace(module->descriptor().id,
+                                         plugins[index].settings);
     auto instance = module->create(host, error);
     if (instance == nullptr) return nullptr;
     if (!instance->configure(plugins[index].settings, error)) return nullptr;
@@ -339,6 +342,24 @@ std::vector<std::string> PluginRuntime::plugin_ids() const {
   for (const auto& module : registry_.modules())
     result.emplace_back(module->descriptor().id);
   return result;
+}
+
+const std::map<std::string, std::string>* PluginRuntime::settings_for_plugin(
+    const std::string& plugin_id) const {
+  const auto found = settings_by_plugin_.find(plugin_id);
+  return found == settings_by_plugin_.end() ? nullptr : &found->second;
+}
+
+bool PluginRuntime::requires_audio() const {
+  for (const auto& module : registry_.modules()) {
+    const auto& descriptor = module->descriptor();
+    for (uint32_t index = 0; index < descriptor.view_count; ++index) {
+      if ((descriptor.views[index].capabilities &
+           PLAINROOT_PLUGIN_VIEW_REQUIRES_AUDIO) != 0)
+        return true;
+    }
+  }
+  return false;
 }
 
 bool PluginRuntime::update(const plainroot_plugin_frame_v1& frame,

@@ -95,9 +95,12 @@ layer-shell surfaces, Vulkan presentation, Lua configuration, and plugin-owned
 views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
 sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
-`plainroot-audio-visualizer/views/bars.lua` canvas view. It owns source selection
-and passes levels to the view script. When `plainroot-settingsd` is available,
-wallpaperd loads the selected generated theme bundle, validates its semantic
+`plainroot-audio-visualizer/views/bars.lua` canvas view and passes levels to the
+view script. The active capture source is the default sink monitor; the
+visualizer's `output` setting selects the display output.
+Wallpaperd starts PipeWire only when a configured wallpaper or plugin needs
+audio. When `plainroot-settingsd` is available, wallpaperd loads the selected
+generated theme bundle, validates its semantic
 snapshot through `plainroot-ui`, and passes a copied palette through the
 optional Canvas theme callback in the plugin host ABI. It follows later theme
 and light/dark scheme changes. If a requested light/dark snapshot is absent or

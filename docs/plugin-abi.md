@@ -17,6 +17,9 @@ search for a separate view module.
 Each view has a plugin-local id, layer-shell surface options, and create,
 destroy, update, and render callbacks. The host owns compositor connections
 and scheduling; the plugin owns view state and feature-specific behavior.
+The `PLAINROOT_PLUGIN_VIEW_REQUIRES_AUDIO` capability tells the host that this
+view requires live waveform and spectrum snapshots. Wallpaperd also enables
+capture when any configured wallpaper is audio-reactive.
 
 View descriptors declare default layer-shell options: background, bottom, top,
 or overlay layer; top/right/bottom/left anchors; exclusive zone; and keyboard
@@ -92,10 +95,18 @@ The host lifecycle is:
    the optional configure callback. The plugin validates its own settings.
 3. Create each declared view. Each view receives its plugin id, view id, host
    context, and surface options.
-4. The host context allows output queries and plugin-owned surface creation;
-   the frame passed to update/render contains a timestamp and audio snapshots.
+4. The host context allows output queries and plugin-owned surface creation.
+   Frames always contain a timestamp; audio fields are populated when capture
+   is enabled and are empty or zero otherwise.
 5. Render callbacks emit commands into a host-owned command list.
 6. Destroy views and the plugin instance before unloading the module.
+
+When output or plugin-surface lifecycle changes, wallpaperd retires the
+renderer, destroys plugin views and their surfaces, synchronizes Wayland
+surfaces, and prepares new views against the current output metadata. Views
+must release their opaque surface handles in their destroy callback. A view
+targeting an output that is temporarily unavailable may remain dormant until
+wallpaperd recreates it after an output change.
 
 Plugin loading, configuration, view creation, and renderer preparation must all
 succeed before a configuration takes effect. For reloads, wallpaperd retires
@@ -118,13 +129,15 @@ opaque handle, and render services use typed command structures. ABI v1 does
 not provide general scene or settings callbacks; the Canvas palette callback
 is a narrow, optional semantic snapshot.
 
-On each scheduled frame, the host sends a timestamp, normalized audio level,
-and borrowed waveform and Cava spectrum snapshots to every view. Both data
-pointers remain valid through the update/render cycle. Their sample or bin
-counts and the spectrum channel count are supplied in the frame structure.
-The view receives an update callback followed by a render callback. Rendering
-failure aborts the frame with a plugin-specific error; plugin code does not
-control the host's Wayland dispatch or frame pacing.
+On each scheduled frame, the host sends a timestamp to every view. When audio
+capture is enabled, it also sends the normalized audio level and borrowed
+waveform and Cava spectrum snapshots. Both data pointers remain valid through
+the update/render cycle. Their sample or bin counts and the spectrum channel
+count are supplied in the frame structure. The view receives an update callback
+followed by a render callback. Rendering failure aborts the frame with a
+plugin-specific error; plugin code does not control the host's Wayland dispatch
+or frame pacing. The built-in sound visualizer declares the audio capability;
+its analyzer settings are read only from that plugin's settings table.
 
 Render callbacks emit backend-neutral commands into a host-owned command list.
 ABI v1 supports `clear_color`, `rectangle`, `ellipse`, `polyline`, `text`, and

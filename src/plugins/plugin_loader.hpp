@@ -7,6 +7,7 @@
 #include <plainroot/render/render.h>
 
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -87,6 +88,9 @@ class PluginRuntime final {
 
   std::size_t size() const { return instances_.size(); }
   std::vector<std::string> plugin_ids() const;
+  const std::map<std::string, std::string>* settings_for_plugin(
+      const std::string& plugin_id) const;
+  bool requires_audio() const;
   bool update(const plainroot_plugin_frame_v1& frame, std::string* error);
   bool render(const plainroot_plugin_frame_v1& frame,
               render::CommandListV2* commands, std::string* error);
@@ -94,6 +98,7 @@ class PluginRuntime final {
  private:
   PluginRegistry registry_;
   std::vector<std::unique_ptr<PluginInstance>> instances_;
+  std::map<std::string, std::map<std::string, std::string>> settings_by_plugin_;
 };
 
 }  // namespace plainroot::plugins

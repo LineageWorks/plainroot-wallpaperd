@@ -11,20 +11,20 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
   exit 77
 fi
 
-if ! outputs=$($daemon --list-outputs 2>/tmp/plainroot-runtime-wayland-error); then
-  if grep -q 'unable to connect to the Wayland display' /tmp/plainroot-runtime-wayland-error; then
-    rm -f /tmp/plainroot-runtime-wayland-error
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/plainroot-wallpaperd-runtime.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+wayland_error=$scratch/wayland-error
+
+if ! outputs=$($daemon --list-outputs 2>"$wayland_error"); then
+  if grep -q 'unable to connect to the Wayland display' "$wayland_error"; then
     exit 77
   fi
-  cat /tmp/plainroot-runtime-wayland-error >&2
-  rm -f /tmp/plainroot-runtime-wayland-error
+  cat "$wayland_error" >&2
   exit 1
 fi
-rm -f /tmp/plainroot-runtime-wayland-error
 printf '%s\n' "$outputs" | grep -q '^[0-9][0-9]*: '
 
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+log=$scratch/audio.log
 set +e
 timeout 3s "$daemon" --audio-test --debug >"$log" 2>&1
 status=$?
@@ -32,6 +32,9 @@ set -e
 
 # timeout is expected; startup and capture initialization are the assertions.
 if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
+  if grep -Eq 'unable to connect to PipeWire|unable to connect PipeWire capture stream' "$log"; then
+    exit 77
+  fi
   cat "$log" >&2
   exit "$status"
 fi
@@ -41,11 +44,12 @@ grep -q 'PipeWire capture' "$log"
 # Exercise the live reload boundary with an absolute-path Canvas view. An
 # invalid replacement must leave the current renderer and plugin instance
 # alive, and a subsequent valid replacement must still reload successfully.
-reload_dir=$(mktemp -d)
+reload_dir=$scratch/reload
+mkdir "$reload_dir"
 reload_log=$reload_dir/wallpaperd.log
 reload_config=$reload_dir/config.lua
 reload_view=$reload_dir/view.lua
-PLAINROOT_WALLPAPERD_INSTANCE_ID=runtime-integration-canvas-reload
+PLAINROOT_WALLPAPERD_INSTANCE_ID=runtime-integration-canvas-reload-$$
 export PLAINROOT_WALLPAPERD_INSTANCE_ID
 
 lua_quote() {
@@ -69,11 +73,10 @@ cleanup_reload_test() {
   if [ -n "$reload_pid" ]; then
     "$daemon" --stop >/dev/null 2>&1 || kill -TERM "$reload_pid" 2>/dev/null || true
     wait "$reload_pid" 2>/dev/null || true
+    reload_pid=
   fi
-  rm -rf "$reload_dir"
-  rm -f "$log"
 }
-trap cleanup_reload_test EXIT
+trap 'cleanup_reload_test; rm -rf "$scratch"' EXIT
 
 "$daemon" --run --debug --config "$reload_config" >"$reload_log" 2>&1 &
 reload_pid=$!
@@ -161,4 +164,3 @@ done
 "$daemon" --status >/dev/null
 cleanup_reload_test
 reload_pid=
-trap - EXIT

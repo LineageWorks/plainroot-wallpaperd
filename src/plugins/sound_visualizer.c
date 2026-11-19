@@ -224,7 +224,14 @@ static int configure_instance(void* instance,
     const char* key = settings[i].key;
     const char* value = settings[i].value;
     if (key == NULL || value == NULL) return 0;
-    if (strcmp(key, "output") == 0) {
+    /* These settings configure the host-owned Cava analyzer. */
+    if (strcmp(key, "sample_count") == 0 ||
+        strcmp(key, "spectrum_autosens") == 0 ||
+        strcmp(key, "spectrum_noise_reduction") == 0 ||
+        strcmp(key, "spectrum_low_cutoff") == 0 ||
+        strcmp(key, "spectrum_high_cutoff") == 0) {
+      continue;
+    } else if (strcmp(key, "output") == 0) {
       if (strlen(value) >= sizeof(state->output_name)) return 0;
       strcpy(state->output_name, value);
     } else if (strcmp(key, "view") == 0) {
@@ -267,6 +274,8 @@ static int configure_instance(void* instance,
       state->height = number_setting(value, -1.0F);
     } else if (strcmp(key, "center") == 0) {
       state->centered = strcmp(value, "true") == 0 || strcmp(value, "1") == 0;
+    } else {
+      return 0;
     }
   }
   for (size_t i = 0; i < 4; ++i)
@@ -352,10 +361,7 @@ static void* create_view(void* plugin_instance,
       break;
     }
   }
-  if (!found) {
-    free(view);
-    return NULL;
-  }
+  if (!found) return view;
   plainroot_plugin_surface_v1 surface = {sizeof(surface), NULL};
   if (!context->host->create_surface(context->host, context->plugin_id,
                                      context->view_id, output.global_name,
@@ -392,6 +398,7 @@ static int render_view(void* plugin_instance, void* view_instance,
                        const plainroot_plugin_render_context_v1* context) {
   struct visualizer_state* state = plugin_instance;
   struct visualizer_view* view = view_instance;
+  if (view != NULL && view->surface_handle == NULL) return 1;
   if (state == NULL || view == NULL || context == NULL || context->frame == NULL ||
       context->emit == NULL || state->audio_visualizer == NULL)
     return 1;
@@ -542,7 +549,8 @@ static const plainroot_plugin_surface_options_v1 view_options = {
     -1, 0, 0, 0};
 
 static const plainroot_plugin_view_v1 views[] = {
-    {sizeof(plainroot_plugin_view_v1), "bars", 0, view_options, create_view,
+    {sizeof(plainroot_plugin_view_v1), "bars",
+     PLAINROOT_PLUGIN_VIEW_REQUIRES_AUDIO, view_options, create_view,
      destroy_view, update_view, render_view},
 };
 

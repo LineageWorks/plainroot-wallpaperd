@@ -50,6 +50,11 @@ enum {
 };
 
 enum {
+  /* The host must provide live waveform and spectrum snapshots to this view. */
+  PLAINROOT_PLUGIN_VIEW_REQUIRES_AUDIO = 1u << 0,
+};
+
+enum {
   PLAINROOT_PLUGIN_ANCHOR_TOP = 1u << 0,
   PLAINROOT_PLUGIN_ANCHOR_RIGHT = 1u << 1,
   PLAINROOT_PLUGIN_ANCHOR_BOTTOM = 1u << 2,

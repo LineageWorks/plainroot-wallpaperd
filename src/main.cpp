@@ -497,25 +497,45 @@ int run_renderer(bool continuous, bool debug, bool headless,
   std::unique_ptr<plainroot::audio::PipeWireCapture> audio_capture;
   plainroot::wallpaperd::runtime::StatusFile status_file;
   plainroot::scene::AudioReactiveScene scene;
-  if (continuous) {
-    audio_capture = std::make_unique<plainroot::audio::PipeWireCapture>();
-    audio_capture->set_debug(debug);
-    std::size_t spectrum_samples = 256;
+  const auto config_requires_audio = [&outputs](
+      const plainroot::config::WallpaperConfig& candidate,
+      const plainroot::plugins::PluginRuntime& runtime) {
+    if (runtime.requires_audio()) return true;
+    for (const auto& [global_name, output] : outputs.outputs()) {
+      (void)global_name;
+      if (candidate.for_output(output.name).audio_reactive) return true;
+    }
+    return false;
+  };
+  const auto create_audio_capture =
+      [&](const plainroot::plugins::PluginRuntime& runtime,
+          std::string* capture_error)
+      -> std::unique_ptr<plainroot::audio::PipeWireCapture> {
+    if (capture_error != nullptr) capture_error->clear();
+    auto capture = std::make_unique<plainroot::audio::PipeWireCapture>();
+    capture->set_debug(debug);
+    std::size_t spectrum_samples = 2048;
     int spectrum_autosens = 1;
     double spectrum_noise_reduction = 0.35;
     int spectrum_low_cutoff = 50;
     int spectrum_high_cutoff = 10000;
+    const auto* settings = runtime.settings_for_plugin("sound-visualizer");
+    bool settings_valid = true;
     auto setting_number = [&](const std::string& key, double fallback) {
-      for (const auto& plugin : config.plugins) {
-        const auto found = plugin.settings.find(key);
-        if (found == plugin.settings.end()) continue;
-        char* end = nullptr;
-        const double value = std::strtod(found->second.c_str(), &end);
-        if (end != found->second.c_str() && *end == '\0' &&
-            std::isfinite(value))
-          return value;
+      if (settings == nullptr) return fallback;
+      const auto found = settings->find(key);
+      if (found == settings->end()) return fallback;
+      char* end = nullptr;
+      const double value = std::strtod(found->second.c_str(), &end);
+      if (end == found->second.c_str() || *end != '\0' ||
+          !std::isfinite(value)) {
+        if (capture_error != nullptr)
+          *capture_error = "sound-visualizer setting " + key +
+                           " must be a finite number";
+        settings_valid = false;
+        return fallback;
       }
-      return fallback;
+      return value;
     };
     spectrum_samples = static_cast<std::size_t>(std::clamp(
         setting_number("sample_count", 2048.0), 1.0, 2048.0));
@@ -527,17 +547,23 @@ int run_renderer(bool continuous, bool debug, bool headless,
     spectrum_high_cutoff = static_cast<int>(std::max(
         static_cast<double>(spectrum_low_cutoff + 1),
         setting_number("spectrum_high_cutoff", 10000.0)));
-    if (!audio_capture->configure_spectrum(
+    if (!settings_valid) return nullptr;
+    if (!capture->configure_spectrum(
             spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
-            spectrum_low_cutoff, spectrum_high_cutoff, &error)) {
-      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
-      return 1;
+            spectrum_low_cutoff, spectrum_high_cutoff, capture_error)) {
+      return nullptr;
     }
     debug_log(debug, "Cava configured: %zu bins, autosens %d, noise reduction %.2f, "
                     "cutoffs %d-%d Hz",
               spectrum_samples, spectrum_autosens, spectrum_noise_reduction,
               spectrum_low_cutoff, spectrum_high_cutoff);
-    if (!audio_capture->start(&error)) {
+    if (!capture->start(capture_error))
+      return nullptr;
+    return capture;
+  };
+  if (continuous && config_requires_audio(config, *plugin_runtime)) {
+    audio_capture = create_audio_capture(*plugin_runtime, &error);
+    if (audio_capture == nullptr) {
       std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
@@ -553,16 +579,39 @@ int run_renderer(bool continuous, bool debug, bool headless,
   }
   std::uint64_t output_revision = outputs.revision();
   std::uint64_t surface_revision = surfaces.revision();
-  std::uint64_t rendered_audio_sequence = 0;
   std::map<std::uint32_t, std::string> known_outputs;
   for (const auto& [global_name, output] : outputs.outputs())
     known_outputs.emplace(global_name, output.name);
+  const auto rebuild_render_runtime = [&]() {
+    // Retire Vulkan presentation resources before changing native Wayland
+    // surfaces, then recreate views against current output geometry.
+    renderer.reset();
+    plugin_runtime.reset();
+    if (!surfaces.sync(&error)) return false;
+    if (!load_images(config, &images)) {
+      if (error.empty()) error = "unable to reload images after output change";
+      return false;
+    }
+    auto replacement_plugins = plainroot::plugins::PluginRuntime::prepare(
+        config.plugins, plugin_host.api(), &error);
+    if (replacement_plugins == nullptr ||
+        !surfaces.sync_plugin_surfaces(&error))
+      return false;
+    auto replacement_renderer =
+        std::make_unique<plainroot::graphics::VulkanRenderer>(
+            surfaces, config, images);
+    if (!replacement_renderer->initialize(&error)) return false;
+    plugin_runtime = std::move(replacement_plugins);
+    renderer = std::move(replacement_renderer);
+    output_revision = outputs.revision();
+    surface_revision = surfaces.revision();
+    known_outputs.clear();
+    for (const auto& [global_name, output] : outputs.outputs())
+      known_outputs.emplace(global_name, output.name);
+    return true;
+  };
   do {
-    bool audio_update_ready = false;
-    if (audio_capture)
-      audio_update_ready =
-          audio_capture->latest_snapshot().sequence != rendered_audio_sequence;
-    if (!continuous || surfaces.ready_for_frame() || audio_update_ready) {
+    if (!continuous || surfaces.ready_for_frame()) {
       plainroot_plugin_frame_v1 plugin_frame{
           sizeof(plainroot_plugin_frame_v1),
           static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -572,7 +621,6 @@ int run_renderer(bool continuous, bool debug, bool headless,
       if (audio_capture) {
         audio_snapshot = audio_capture->latest_snapshot();
         const auto& snapshot = audio_snapshot;
-        rendered_audio_sequence = snapshot.sequence;
         static auto last_spectrum_debug = std::chrono::steady_clock::time_point{};
         const auto now = std::chrono::steady_clock::now();
         if (debug && now - last_spectrum_debug >= std::chrono::seconds(1)) {
@@ -681,17 +729,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
           return 1;
         }
         if (renderer->needs_recreate()) {
-          renderer->shutdown();
-          if (!surfaces.sync(&error) || !load_images(config, &images) ||
-              !renderer->initialize(&error)) {
+          if (!rebuild_render_runtime()) {
             std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
             return 1;
           }
-          output_revision = outputs.revision();
-          surface_revision = surfaces.revision();
-          known_outputs.clear();
-          for (const auto& [global_name, output] : outputs.outputs())
-            known_outputs.emplace(global_name, output.name);
         }
       } else {
         std::fprintf(stderr,
@@ -828,6 +869,20 @@ int run_renderer(bool continuous, bool debug, bool headless,
         continue;
       }
 
+      std::unique_ptr<plainroot::audio::PipeWireCapture>
+          replacement_audio_capture;
+      if (continuous &&
+          config_requires_audio(replacement, *replacement_plugins)) {
+        replacement_audio_capture = create_audio_capture(
+            *replacement_plugins, &reload_error);
+        if (replacement_audio_capture == nullptr) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: configuration reload failed while preparing audio capture: %s\n",
+                       reload_error.c_str());
+          continue;
+        }
+      }
+
       // Vulkan's Wayland FIFO protocol permits one active FIFO per surface.
       // Retire the old renderer and plugin surfaces before preparing their
       // replacement renderer; otherwise an unchanged reload attempts to install
@@ -873,6 +928,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       images.swap(replacement_images);
       renderer = std::move(replacement_renderer);
       plugin_runtime = std::move(replacement_plugins);
+      audio_capture = std::move(replacement_audio_capture);
       std::string status_error;
       if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
                                &status_error)) {
@@ -907,16 +963,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
     debug_log(debug, "reconciling wallpaper resources after lifecycle change");
-    // Recreate swapchains after any output metadata or layer-surface change.
-    // Destroy Vulkan WSI resources before sync() destroys native surfaces.
-    renderer->shutdown();
-    if (!surfaces.sync(&error) || !load_images(config, &images) ||
-        !renderer->initialize(&error)) {
+    if (!rebuild_render_runtime()) {
       std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
-    output_revision = outputs.revision();
-    surface_revision = surfaces.revision();
     debug_log(debug, "wallpaper resources reconciled for %zu output(s)",
               outputs.outputs().size());
   } while (continuous);

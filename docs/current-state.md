@@ -37,13 +37,16 @@ spectrum levels. They can request up to 1024 rendered bars; the plugin's
 `bar_count` setting caps that request.
 
 The `plainroot-audio-visualizer` library aggregates complete frequency bands
-into normalized bar levels. The wallpaperd plugin owns its geometry, color,
-surface, and capture choice, then renders the shared levels on a full-output
-bottom-layer surface above wallpaperd's background layer. Its negative
+into normalized bar levels. The wallpaperd plugin owns its view geometry, color,
+and rendering, and requests a host-managed layer-shell surface for drawing the
+shared levels above wallpaperd's background layer. The audio host captures the
+default sink monitor only when a configured wallpaper or plugin needs audio;
+the visualizer's `output` setting selects its display output. Its negative
 exclusive zone keeps the surface aligned with output-pixel coordinates even
 when another layer surface reserves screen space. Analyzer settings are passed
-to `plainroot-audio`. When Settingsd is available, wallpaperd reads the selected
-generated theme bundle and validates it with `plainroot-ui`. The plugin host
+to `plainroot-audio` from the `sound-visualizer` plugin settings. When Settingsd
+is available, wallpaperd reads the selected generated theme bundle and
+validates it with `plainroot-ui`. The plugin host
 passes a copied semantic palette to Canvas views and follows active-theme and
 color-scheme changes. If a requested light/dark snapshot is absent or invalid,
 wallpaperd tries the bundle's active snapshot. If no valid snapshot is
