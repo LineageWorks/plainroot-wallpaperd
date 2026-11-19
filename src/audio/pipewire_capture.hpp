@@ -30,6 +30,8 @@ class PipeWireCapture final {
   bool configure_spectrum(std::size_t sample_count, int autosens,
                           double noise_reduction, int low_cutoff,
                           int high_cutoff, std::string* error);
+  bool configure_source(std::uint32_t kind, const char* node_name,
+                        std::string* error);
   void stop();
   void set_debug(bool enabled) { debug_ = enabled; }
   bool streaming() const;
@@ -44,6 +46,8 @@ class PipeWireCapture final {
   double noise_reduction_ = 0.35;
   int low_cutoff_hz_ = 50;
   int high_cutoff_hz_ = 10000;
+  std::uint32_t source_kind_ = 0;
+  std::string source_node_name_;
   bool debug_ = false;
 };
 

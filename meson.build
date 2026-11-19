@@ -25,6 +25,7 @@ gfx_vulkan_dep = dependency('plainroot-gfx-vulkan', version: '>= 0.1.0')
 settings_client_dep = dependency('plainroot-settings-client', version: '>= 0.1.0')
 audio_visualizer_dep = dependency('plainroot-audio-visualizer', version: '>= 0.1.0')
 canvas_lua_dep = dependency('plainroot-canvas-lua', version: '>= 0.2.0')
+glib_dep = dependency('glib-2.0')
 core_dep = dependency('plainroot-core', version: '>= 0.3.0')
 ui_dep = dependency('plainroot-ui', version: '>= 0.28.0')
 
@@ -60,6 +61,7 @@ wallpaperd = executable(
     'src/main.cpp',
     'src/runtime_control.cpp',
     'src/audio/pipewire_capture.cpp',
+    'src/audio/visualizer_process_lock.cpp',
     'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',
     'src/plugins/plugin_loader.cpp',
@@ -110,22 +112,49 @@ plugin_test_config = configure_file(
   configuration: plugin_test_config_data,
 )
 
+visualizer_view_args = [
+  '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR="' +
+    join_paths(get_option('prefix'), get_option('datadir'),
+               'plainroot-audio-visualizer', 'views') + '"',
+  '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR="' +
+    (meson.current_source_dir() /
+     '../plainroot-audio-visualizer/views') + '"',
+]
+
 sound_visualizer_plugin = shared_module(
   'plainroot-sound-visualizer',
   'src/plugins/sound_visualizer.c',
   include_directories: include_directories('src'),
-  c_args: [
-    '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_DIR="' +
-      join_paths(get_option('prefix'), get_option('datadir'),
-                 'plainroot-audio-visualizer', 'views') + '"',
-    '-DPLAINROOT_AUDIO_VISUALIZER_VIEWS_SOURCE_DIR="' +
-      (meson.current_source_dir() /
-       '../plainroot-audio-visualizer/views') + '"',
-  ],
+  c_args: visualizer_view_args,
   dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep,
                  core_dep],
   install: true,
   install_dir: plugin_install_dir,
+)
+
+visualizer_overlay = executable(
+  'plainroot-audio-visualizer-overlay',
+  [
+    'src/visualizer_overlay_main.cpp',
+    'src/audio/pipewire_capture.cpp',
+    'src/audio/visualizer_process_lock.cpp',
+    'src/graphics/vulkan_renderer.cpp',
+    'src/plugins/canvas_theme.cpp',
+    'src/plugins/plugin_loader.cpp',
+    'src/plugins/sound_visualizer.c',
+    'src/plugins/wayland_plugin_host.cpp',
+    'src/wayland/wayland_outputs.cpp',
+    'src/wayland/wallpaper_surfaces.cpp',
+    xdg_shell_code,
+    layer_shell_header,
+    layer_shell_code,
+  ],
+  include_directories: include_directories('src'),
+  c_args: visualizer_view_args,
+  dependencies: [wayland_dep, vulkan_dep, audio_dep, image_dep, render_dep,
+                 gfx_vulkan_dep, settings_client_dep, audio_visualizer_dep,
+                 canvas_lua_dep, core_dep, ui_dep, glib_dep, dl_dep],
+  install: true,
 )
 
 install_data(
@@ -146,6 +175,15 @@ configure_file(
   input: 'systemd/plainroot-wallpaperd.service.in',
   output: 'plainroot-wallpaperd.service',
   configuration: systemd_service_config,
+  install: true,
+  install_dir: get_option('datadir') / 'systemd' / 'user',
+)
+visualizer_service_config = configuration_data()
+visualizer_service_config.set('BINDIR', get_option('prefix') / get_option('bindir'))
+configure_file(
+  input: 'systemd/plainroot-audio-visualizer.service.in',
+  output: 'plainroot-audio-visualizer.service',
+  configuration: visualizer_service_config,
   install: true,
   install_dir: get_option('datadir') / 'systemd' / 'user',
 )

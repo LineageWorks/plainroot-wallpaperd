@@ -23,6 +23,7 @@ struct WallpaperSurfaceManager::PluginSurfaceState {
   std::uint32_t output_global_name = 0;
   wl_surface* surface = nullptr;
   zwlr_layer_surface_v1* layer_surface = nullptr;
+  wl_callback* frame_callback = nullptr;
   std::string plugin_id;
   std::string view_id;
 };
@@ -78,6 +79,16 @@ void* WallpaperSurfaceManager::create_plugin_surface(
                                   : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE;
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       state->layer_surface, keyboard);
+  if (plugin_id != nullptr && std::strcmp(plugin_id, "sound-visualizer") == 0) {
+    wl_region* input_region = wl_compositor_create_region(outputs_.compositor());
+    if (input_region == nullptr) {
+      zwlr_layer_surface_v1_destroy(state->layer_surface);
+      wl_surface_destroy(state->surface);
+      return nullptr;
+    }
+    wl_surface_set_input_region(state->surface, input_region);
+    wl_region_destroy(input_region);
+  }
   wl_surface_commit(state->surface);
   void* handle = state.get();
   plugin_surfaces_.emplace(handle, std::move(state));
@@ -104,6 +115,8 @@ void WallpaperSurfaceManager::destroy_plugin_surface(void* handle) {
                  state->plugin_id.c_str(), state->view_id.c_str(), handle);
   if (state->layer_surface != nullptr)
     zwlr_layer_surface_v1_destroy(state->layer_surface);
+  if (state->frame_callback != nullptr)
+    wl_callback_destroy(state->frame_callback);
   if (state->surface != nullptr) wl_surface_destroy(state->surface);
   plugin_surfaces_info_.erase(handle);
   plugin_surfaces_.erase(it);
@@ -216,6 +229,32 @@ bool WallpaperSurfaceManager::ready_for_frame() const {
   return !states_.empty();
 }
 
+bool WallpaperSurfaceManager::request_plugin_frame_callbacks() {
+  static const wl_callback_listener listener = {plugin_frame_done};
+  for (auto& [handle, state] : plugin_surfaces_) {
+    const auto found = plugin_surfaces_info_.find(handle);
+    if (found == plugin_surfaces_info_.end() || found->second.closed ||
+        !found->second.configured || state->frame_callback != nullptr)
+      continue;
+    state->frame_callback = wl_surface_frame(state->surface);
+    if (state->frame_callback == nullptr) return false;
+    wl_callback_add_listener(state->frame_callback, &listener, state.get());
+    found->second.frame_ready = false;
+  }
+  return true;
+}
+
+bool WallpaperSurfaceManager::ready_for_plugin_frame() const {
+  bool found_surface = false;
+  for (const auto& [handle, info] : plugin_surfaces_info_) {
+    (void)handle;
+    if (info.closed || !info.configured) continue;
+    found_surface = true;
+    if (!info.frame_ready) return false;
+  }
+  return found_surface;
+}
+
 bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
                                                 std::string* error) {
   static const zwlr_layer_surface_v1_listener listener = {
@@ -290,7 +329,19 @@ void WallpaperSurfaceManager::configure(void* data, zwlr_layer_surface_v1* surfa
   info.width = width;
   info.height = height;
   info.configured = true;
+  info.frame_ready = true;
   if (changed) ++state->manager->revision_;
+}
+
+void WallpaperSurfaceManager::plugin_frame_done(
+    void* data, wl_callback* callback, std::uint32_t callback_data) {
+  (void)callback_data;
+  auto* state = static_cast<PluginSurfaceState*>(data);
+  if (state->frame_callback == callback) state->frame_callback = nullptr;
+  wl_callback_destroy(callback);
+  const auto found = state->manager->plugin_surfaces_info_.find(state);
+  if (found != state->manager->plugin_surfaces_info_.end())
+    found->second.frame_ready = true;
 }
 
 void WallpaperSurfaceManager::closed(void* data, zwlr_layer_surface_v1*) {
@@ -324,6 +375,7 @@ void WallpaperSurfaceManager::plugin_surface_configure(
   info.width = width;
   info.height = height;
   info.configured = true;
+  info.frame_ready = true;
   if (changed) ++state->manager->revision_;
   if (state->manager->debug_)
     std::fprintf(stderr,

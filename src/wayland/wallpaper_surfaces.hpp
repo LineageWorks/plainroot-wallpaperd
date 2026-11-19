@@ -32,6 +32,7 @@ struct PluginSurfaceInfo {
   std::uint32_t height = 0;
   bool configured = false;
   bool closed = false;
+  bool frame_ready = true;
 };
 
 class WallpaperSurfaceManager final {
@@ -46,6 +47,8 @@ class WallpaperSurfaceManager final {
   bool sync(std::string* error);
   bool request_frame_callbacks();
   bool ready_for_frame() const;
+  bool request_plugin_frame_callbacks();
+  bool ready_for_plugin_frame() const;
   void* create_plugin_surface(std::uint32_t output_global_name,
                               const char* plugin_id, const char* view_id,
                               std::uint32_t layer, std::uint32_t anchors,
@@ -80,6 +83,8 @@ class WallpaperSurfaceManager final {
                                        std::uint32_t width,
                                        std::uint32_t height);
   static void plugin_surface_closed(void* data, zwlr_layer_surface_v1* surface);
+  static void plugin_frame_done(void* data, wl_callback* callback,
+                                std::uint32_t callback_data);
   bool create_for_output(std::uint32_t global_name, std::string* error);
   void destroy_surface(std::uint32_t global_name);
 

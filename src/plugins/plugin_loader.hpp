@@ -51,6 +51,9 @@ class PluginModule final {
 
   static std::unique_ptr<PluginModule> load(const std::string& path,
                                              std::string* error);
+  static std::unique_ptr<PluginModule> from_builtin(
+      const plainroot_plugin_descriptor_v1* descriptor,
+      std::string* error);
 
   const std::string& path() const { return path_; }
   const plainroot_plugin_descriptor_v1& descriptor() const { return *descriptor_; }
@@ -70,6 +73,8 @@ class PluginModule final {
 class PluginRegistry final {
  public:
   bool load(const std::string& path, std::string* error);
+  bool load_builtin(const plainroot_plugin_descriptor_v1* descriptor,
+                    std::string* error);
   std::size_t size() const { return modules_.size(); }
   const PluginModule* find(const std::string& id) const;
   const std::vector<std::unique_ptr<PluginModule>>& modules() const {
@@ -84,6 +89,10 @@ class PluginRuntime final {
  public:
   static std::unique_ptr<PluginRuntime> prepare(
       const std::vector<config::PluginSpec>& plugins,
+      const plainroot_plugin_host_v1* host, std::string* error);
+  static std::unique_ptr<PluginRuntime> prepare_builtin(
+      const plainroot_plugin_descriptor_v1* descriptor,
+      const std::map<std::string, std::string>& settings,
       const plainroot_plugin_host_v1* host, std::string* error);
 
   std::size_t size() const { return instances_.size(); }

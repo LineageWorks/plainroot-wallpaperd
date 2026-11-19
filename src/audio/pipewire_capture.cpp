@@ -40,6 +40,25 @@ bool PipeWireCapture::configure_spectrum(std::size_t sample_count, int autosens,
   return true;
 }
 
+bool PipeWireCapture::configure_source(std::uint32_t kind,
+                                       const char* node_name,
+                                       std::string* error) {
+  if (capture_ != nullptr) {
+    if (error != nullptr)
+      *error = "audio source cannot change while capture is active";
+    return false;
+  }
+  if (kind > PLAINROOT_AUDIO_SOURCE_OUTPUT_MONITOR_NODE ||
+      (kind != PLAINROOT_AUDIO_SOURCE_DEFAULT_OUTPUT_MONITOR &&
+       (node_name == nullptr || node_name[0] == '\0'))) {
+    if (error != nullptr) *error = "invalid PipeWire audio source options";
+    return false;
+  }
+  source_kind_ = kind;
+  source_node_name_ = node_name != nullptr ? node_name : "";
+  return true;
+}
+
 bool PipeWireCapture::create(std::string* error) {
   plainroot_audio_options_v1 options{};
   if (plainroot_audio_options_default_v1(&options) != PLAINROOT_AUDIO_RESULT_OK) {
@@ -47,6 +66,10 @@ bool PipeWireCapture::create(std::string* error) {
     return false;
   }
   options.spectrum_bins = spectrum_bins_;
+  options.source_kind = static_cast<plainroot_audio_source_kind>(source_kind_);
+  options.source_node_name = source_node_name_.empty()
+                                 ? nullptr
+                                 : source_node_name_.c_str();
   options.noise_reduction = noise_reduction_;
   options.low_cutoff_hz = static_cast<std::uint32_t>(low_cutoff_hz_);
   options.high_cutoff_hz = static_cast<std::uint32_t>(high_cutoff_hz_);

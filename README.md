@@ -65,7 +65,7 @@ meson test -C builddir --print-errorlogs
 ```
 
 Install the daemon, built-in visualizer plugin, examples, and the user systemd
-unit with the configured Meson prefix. Install the sibling libraries above
+units with the configured Meson prefix. Install the sibling libraries above
 with that prefix first. `plainroot-gfx-vulkan` owns shader installation:
 
 ```sh
@@ -96,8 +96,9 @@ views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
 sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
 `plainroot-audio-visualizer/views/bars.lua` canvas view and passes levels to the
-view script. The active capture source is the default sink monitor; the
-visualizer's `output` setting selects the display output.
+view script. The legacy in-process plugin captures the default sink monitor;
+its `output` setting selects the display output. The standalone overlay uses
+the selected PipeWire source from Settingsd.
 Wallpaperd starts PipeWire only when a configured wallpaper or plugin needs
 audio. When `plainroot-settingsd` is available, wallpaperd loads the selected
 generated theme bundle, validates its semantic
@@ -109,6 +110,31 @@ snapshot is available, the plugin keeps a complete dark fallback. Configured
 visualizer accent channels override their corresponding semantic theme
 channels, while unspecified channels keep following the theme. Contrast
 against arbitrary image wallpapers still needs live visual review.
+
+## Standalone visualizer overlay (transition)
+
+The `plainroot-audio-visualizer-overlay` executable and
+`plainroot-audio-visualizer.service` are installed as the first standalone
+visualizer slice. The overlay reads visualizer preferences and theme changes
+from Settingsd, captures the selected PipeWire source locally, and draws on a
+transparent, click-through bottom layer. It stays idle while visualizer state
+is disabled. It needs a running Settingsd session service.
+
+Enable the user service after installing the updated package:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now plainroot-audio-visualizer.service
+```
+
+During the transition, the overlay and wallpaperd use an advisory lock in
+`$XDG_RUNTIME_DIR` to prevent duplicate visualizer surfaces. If wallpaperd
+already loaded `sound-visualizer` from Lua, the overlay waits. Remove that
+plugin from the wallpaperd configuration and reload wallpaperd to hand off
+ownership. Wallpaperd remains running if the overlay starts, stops, or fails.
+The Lua plugin remains available for compatibility until the overlay passes
+its source, view, restart, and output-hotplug acceptance checks. The
+transitional service is not enabled automatically by installation.
 
 When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
 assignments by stable Wayland output name and watches for changes while

@@ -154,6 +154,13 @@ PluginModule& PluginModule::operator=(PluginModule&& other) noexcept {
 
 PluginModule::~PluginModule() { close(); }
 
+std::unique_ptr<PluginModule> PluginModule::from_builtin(
+    const plainroot_plugin_descriptor_v1* descriptor, std::string* error) {
+  if (!validate_descriptor(descriptor, error)) return nullptr;
+  return std::unique_ptr<PluginModule>(
+      new PluginModule(nullptr, "<built-in>", descriptor));
+}
+
 PluginInstance::PluginInstance(const PluginModule& module, void* instance)
     : module_(module), instance_(instance) {}
 
@@ -307,6 +314,19 @@ bool PluginRegistry::load(const std::string& path, std::string* error) {
   return true;
 }
 
+bool PluginRegistry::load_builtin(
+    const plainroot_plugin_descriptor_v1* descriptor, std::string* error) {
+  auto module = PluginModule::from_builtin(descriptor, error);
+  if (module == nullptr) return false;
+  if (find(module->descriptor().id) != nullptr) {
+    if (error != nullptr)
+      *error = "duplicate plugin id: " + std::string(module->descriptor().id);
+    return false;
+  }
+  modules_.push_back(std::move(module));
+  return true;
+}
+
 const PluginModule* PluginRegistry::find(const std::string& id) const {
   for (const auto& module : modules_) {
     if (module->descriptor().id == id) return module.get();
@@ -333,6 +353,22 @@ std::unique_ptr<PluginRuntime> PluginRuntime::prepare(
     if (!instance->create_views(host, error)) return nullptr;
     runtime->instances_.push_back(std::move(instance));
   }
+  return runtime;
+}
+
+std::unique_ptr<PluginRuntime> PluginRuntime::prepare_builtin(
+    const plainroot_plugin_descriptor_v1* descriptor,
+    const std::map<std::string, std::string>& settings,
+    const plainroot_plugin_host_v1* host, std::string* error) {
+  auto runtime = std::unique_ptr<PluginRuntime>(new PluginRuntime());
+  if (!runtime->registry_.load_builtin(descriptor, error)) return nullptr;
+  const auto& module = runtime->registry_.modules().front();
+  runtime->settings_by_plugin_.emplace(module->descriptor().id, settings);
+  auto instance = module->create(host, error);
+  if (instance == nullptr || !instance->configure(settings, error) ||
+      !instance->create_views(host, error))
+    return nullptr;
+  runtime->instances_.push_back(std::move(instance));
   return runtime;
 }
 

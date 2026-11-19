@@ -5,12 +5,17 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstring>
 #include <iterator>
+#include <string>
 
 namespace plainroot::plugins {
 
-WaylandPluginHost::WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces)
-    : surfaces_(surfaces) {
+WaylandPluginHost::WaylandPluginHost(
+    wayland::WallpaperSurfaceManager& surfaces,
+    audio::VisualizerProcessLock& visualizer_lock)
+    : surfaces_(surfaces), visualizer_lock_(visualizer_lock) {
   api_.abi_version = PLAINROOT_PLUGIN_ABI_VERSION;
   api_.struct_size = sizeof(api_);
   api_.user_data = this;
@@ -120,6 +125,25 @@ int WaylandPluginHost::create_surface(const plainroot_plugin_host_v1* host,
       (options->height == 0 && !vertical_stretched))
     return 0;
   auto* self = static_cast<WaylandPluginHost*>(host->user_data);
+  if (plugin_id != nullptr && std::strcmp(plugin_id, "sound-visualizer") == 0 &&
+      !self->visualizer_lock_.owns_lock()) {
+    std::string lock_error;
+    const auto lock_result = self->visualizer_lock_.acquire(&lock_error);
+    if (lock_result == audio::VisualizerLockResult::held_by_other_process) {
+      // Preserve wallpaperd when the separately managed overlay owns the
+      // visualizer. A null surface creates a harmless dormant plugin view.
+      surface->handle = nullptr;
+      return 1;
+    }
+    if (lock_result == audio::VisualizerLockResult::unavailable) {
+      // Legacy wallpaperd operation remains available outside a graphical
+      // session runtime directory. The standalone overlay requires the lock.
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: visualizer process lock unavailable; "
+                   "running the configured in-process view: %s\n",
+                   lock_error.c_str());
+    }
+  }
   surface->handle = self->surfaces_.create_plugin_surface(
       output_global, plugin_id, view_id, options->layer, options->anchors,
       options->exclusive_zone, options->keyboard_interactivity, options->width,

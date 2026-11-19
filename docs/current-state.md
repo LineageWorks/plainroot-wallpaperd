@@ -55,6 +55,19 @@ visualizer accent channels override only their matching semantic theme
 channels; unspecified channels remain theme-aware. Contrast against arbitrary
 wallpaper images remains subject to live visual review.
 
+The transition also builds `plainroot-audio-visualizer-overlay` and installs a
+separate user service. It reads the typed visualizer state, theme, color scheme,
+and default output from Settingsd, then captures the selected PipeWire source
+inside the overlay process. Its full-screen transparent surface has an empty
+input region so pointer input passes through. The wallpaperd plugin and overlay
+share an advisory runtime lock: wallpaperd's legacy visualizer becomes dormant
+when the overlay owns it, and the overlay waits while wallpaperd still owns it.
+Wallpaperd releases the lock after a successful configuration reload removes
+the legacy visualizer. The overlay still reuses the built-in plugin and Lua
+view templates, so this is not the final Lua/plugin-runtime retirement. The
+service is installed but is not automatically enabled, and its runtime
+acceptance checks remain outstanding.
+
 ## Configuration and installation
 
 Repository examples are:

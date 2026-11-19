@@ -4,6 +4,7 @@
 
 #include "../wayland/wayland_outputs.hpp"
 #include "../wayland/wallpaper_surfaces.hpp"
+#include "../audio/visualizer_process_lock.hpp"
 
 #include <cstdint>
 
@@ -11,7 +12,8 @@ namespace plainroot::plugins {
 
 class WaylandPluginHost final {
  public:
-  explicit WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces);
+  WaylandPluginHost(wayland::WallpaperSurfaceManager& surfaces,
+                    audio::VisualizerProcessLock& visualizer_lock);
 
   const plainroot_plugin_host_v1* api() const { return &api_; }
   bool set_canvas_theme(const plainroot_plugin_canvas_theme_v1& theme);
@@ -32,6 +34,7 @@ class WaylandPluginHost final {
                               plainroot_plugin_canvas_theme_v1* theme);
 
   wayland::WallpaperSurfaceManager& surfaces_;
+  audio::VisualizerProcessLock& visualizer_lock_;
   plainroot_plugin_host_v1 api_{};
   plainroot_plugin_canvas_theme_v1 canvas_theme_{};
   bool has_canvas_theme_ = false;

@@ -411,7 +411,9 @@ int run_renderer(bool continuous, bool debug, bool headless,
     std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
     return 1;
   }
-  plainroot::plugins::WaylandPluginHost plugin_host(surfaces);
+  plainroot::audio::VisualizerProcessLock visualizer_lock;
+  plainroot::plugins::WaylandPluginHost plugin_host(surfaces,
+                                                     visualizer_lock);
   if (have_selected_canvas_theme &&
       !plugin_host.set_canvas_theme(selected_canvas_theme)) {
     have_selected_canvas_theme = false;
@@ -903,6 +905,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
           return false;
         }
         plugin_runtime = std::move(restored_plugins);
+        const auto restored_plugin_ids = plugin_runtime->plugin_ids();
+        if (std::find(restored_plugin_ids.begin(), restored_plugin_ids.end(),
+                      "sound-visualizer") == restored_plugin_ids.end())
+          visualizer_lock.release();
         std::fprintf(stderr,
                      "plainroot-wallpaperd: configuration reload failed: %s\n",
                      cause.c_str());
@@ -928,6 +934,10 @@ int run_renderer(bool continuous, bool debug, bool headless,
       images.swap(replacement_images);
       renderer = std::move(replacement_renderer);
       plugin_runtime = std::move(replacement_plugins);
+      const auto active_plugin_ids = plugin_runtime->plugin_ids();
+      if (std::find(active_plugin_ids.begin(), active_plugin_ids.end(),
+                    "sound-visualizer") == active_plugin_ids.end())
+        visualizer_lock.release();
       audio_capture = std::move(replacement_audio_capture);
       std::string status_error;
       if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
