@@ -92,8 +92,12 @@ partial failure still need acceptance.
 The normal daemon, installed user unit, staged launcher, and debug-session
 launcher now use config-free mode. Unassigned wallpaper is opaque black;
 Settingsd outages leave the last rendered assignment in place and keep new
-outputs black. The explicit Lua path remains available for migration and will
-be retired only after overlay and migration runtime gates pass.
+outputs black. A nested-session check launched the daemon with an unreachable
+session bus; it stayed active, created its surface, initialized the renderer
+with the black fallback, and continued retrying Settingsd. Recovery after the
+service returns still needs acceptance. The explicit Lua path remains available
+for migration and will be retired only after overlay and migration runtime
+gates pass.
 
 ## Configuration and installation
 
