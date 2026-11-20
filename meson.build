@@ -111,6 +111,13 @@ scene_tests = executable(
 
 test('scene effects', scene_tests)
 
+migration_apply_tests = executable(
+  'plainroot-wallpaperd-migration-apply-tests',
+  ['tests/migration_apply_test.cpp', 'src/migrate/migration_apply.cpp'],
+  dependencies: [settings_client_dep],
+)
+test('migration conflict and rollback', migration_apply_tests)
+
 example_plugin = shared_module(
   'plainroot-example-plugin',
   'examples/example_plugin.c',

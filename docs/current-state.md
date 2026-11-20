@@ -86,18 +86,22 @@ revision-checked rollback of earlier writes and reports if a concurrent change
 prevents that rollback. In an isolated nested-session Settingsd, dry-run left
 revisions unchanged, apply wrote recognized fields without changing the source
 file, and a second apply reported no changes. Unmappable fields were reported
-and required the explicit allow flag. Conflict handling and rollback after a
-partial failure still need acceptance.
+and required the explicit allow flag. A private temporary Settingsd database
+verified that conflict refusal preserves the existing value, `--replace`
+applies it, and repeat apply is unchanged. A controlled later visualizer-write
+failure restored the earlier wallpaper assignment; an in-tree test covers
+conflict refusal and this rollback path.
 
 The normal daemon, installed user unit, staged launcher, and debug-session
 launcher now use config-free mode. Unassigned wallpaper is opaque black;
-Settingsd outages leave the last rendered assignment in place and keep new
-outputs black. A nested-session check launched the daemon with an unreachable
-session bus; it stayed active, created its surface, initialized the renderer
-with the black fallback, and continued retrying Settingsd. Recovery after the
-service returns still needs acceptance. The explicit Lua path remains available
-for migration and will be retired only after overlay and migration runtime
-gates pass.
+Settingsd outages leave the last rendered assignment in place. A nested
+session verified offline black startup, then stopped and restarted Settingsd;
+wallpaperd preserved its existing surface and resumed reading the saved
+revision without a process restart. Five rapid color updates and clear-to-black
+also succeeded with PipeWire unavailable. New-output black fallback during an
+outage still needs live acceptance. The explicit Lua path remains available for
+migration and will be retired only after overlay and migration runtime gates
+pass.
 
 ## Configuration and installation
 
