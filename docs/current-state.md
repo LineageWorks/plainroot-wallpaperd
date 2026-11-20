@@ -99,9 +99,11 @@ session verified offline black startup, then stopped and restarted Settingsd;
 wallpaperd preserved its existing surface and resumed reading the saved
 revision without a process restart. Five rapid color updates and clear-to-black
 also succeeded with PipeWire unavailable. New-output black fallback during an
-outage still needs live acceptance. The explicit Lua path remains available for
-migration and will be retired only after overlay and migration runtime gates
-pass.
+outage was verified by stopping the private Settingsd, hotplugging a headless
+output, and capturing its 1920x1080 surface; wallpaperd logged solid fallback
+for both outputs and the new output's center and corner pixels were black. The
+explicit Lua path remains available for migration and will be retired only
+after overlay and migration runtime gates pass.
 
 ## Configuration and installation
 
