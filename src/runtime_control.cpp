@@ -1,19 +1,14 @@
 #include "runtime_control.hpp"
 
 #include <plainroot/core/filesystem.hpp>
-#include <plainroot/core/log.hpp>
 
 #include <cerrno>
-#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
-#include <span>
-#include <system_error>
-#include <utility>
-#include <vector>
+#include <string>
 
 #include <fcntl.h>
 #include <signal.h>
@@ -27,12 +22,6 @@ namespace {
 struct PidRecord {
   pid_t pid = 0;
   unsigned long long start_time = 0;
-};
-
-struct RuntimeStatus {
-  PidRecord process;
-  std::string config_path;
-  std::vector<std::string> loaded_plugin_ids;
 };
 
 bool process_start_time(pid_t pid, unsigned long long* start_time) {
@@ -75,82 +64,20 @@ bool read_pid_record(PidRecord* record) {
   if (plainroot::core::filesystem::read_bytes(
           runtime_file("pid"), contents, {256}) != PLAINROOT_CORE_FS_OK)
     return false;
-  const std::string contents_text(contents.text());
-  long value = 0;
+  const std::string text(contents.text());
+  long pid = 0;
   unsigned long long start_time = 0;
-  const bool parsed =
-      std::sscanf(contents_text.c_str(), "%ld %llu", &value, &start_time) >= 1;
-  if (!parsed || value <= 0) return false;
-  record->pid = static_cast<pid_t>(value);
+  if (std::sscanf(text.c_str(), "%ld %llu", &pid, &start_time) < 1 || pid <= 0)
+    return false;
+  record->pid = static_cast<pid_t>(pid);
   record->start_time = start_time;
   return true;
 }
 
-template <typename Integer>
-bool parse_integer(const std::string& line, Integer* value) {
-  if (line.empty()) return false;
-  const auto result =
-      std::from_chars(line.data(), line.data() + line.size(), *value);
-  return result.ec == std::errc{} && result.ptr == line.data() + line.size();
-}
-
-template <typename Input>
-bool read_line(Input& file, std::string* line) {
-  return static_cast<bool>(std::getline(file, *line));
-}
-
-template <typename Input>
-bool read_blob(Input& file, std::string* value, std::size_t maximum_size) {
-  std::string length_line;
-  std::size_t length = 0;
-  if (!read_line(file, &length_line) ||
-      !parse_integer(length_line, &length) || length > maximum_size)
-    return false;
-  value->assign(length, '\0');
-  if (length != 0)
-    file.read(value->data(), static_cast<std::streamsize>(length));
-  char separator = '\0';
-  return file && file.get(separator) && separator == '\n';
-}
-
-bool read_runtime_status(RuntimeStatus* status) {
-  plainroot::core::filesystem::Buffer contents;
-  if (plainroot::core::filesystem::read_bytes(
-          runtime_file("status"), contents, {8 * 1024 * 1024}) !=
-      PLAINROOT_CORE_FS_OK)
-    return false;
-  std::istringstream file{std::string(contents.text())};
-  std::string line;
-  if (!read_line(file, &line) || line != "plainroot-wallpaperd-status-v1" ||
-      !read_line(file, &line) || !parse_integer(line, &status->process.pid) ||
-      !read_line(file, &line) ||
-      !parse_integer(line, &status->process.start_time) ||
-      !read_blob(file, &status->config_path, 1024 * 1024))
-    return false;
-
-  std::size_t plugin_count = 0;
-  if (!read_line(file, &line) || !parse_integer(line, &plugin_count) ||
-      plugin_count > 1024)
-    return false;
-  status->loaded_plugin_ids.clear();
-  status->loaded_plugin_ids.reserve(plugin_count);
-  for (std::size_t index = 0; index < plugin_count; ++index) {
-    std::string plugin_id;
-    if (!read_blob(file, &plugin_id, 4096)) return false;
-    status->loaded_plugin_ids.push_back(std::move(plugin_id));
-  }
-  return file.peek() == std::char_traits<char>::eof();
-}
-
-void append_line(std::string* output, const std::string& line) {
-  output->append(line);
-  output->push_back('\n');
-}
-
-void append_blob(std::string* output, const std::string& value) {
-  append_line(output, std::to_string(value.size()));
-  output->append(value);
-  output->push_back('\n');
+void remove_stale_pid_file() {
+  PidRecord record;
+  if (!read_pid_record(&record) || !process_matches(record))
+    std::remove(runtime_file("pid").c_str());
 }
 
 }  // namespace
@@ -222,11 +149,9 @@ bool PidFile::create(std::string* error) {
     }
     std::remove(path_.c_str());
   }
-  std::remove(runtime_file("status").c_str());
 
   unsigned long long start_time = 0;
   if (!process_start_time(getpid(), &start_time)) {
-    std::remove(path_.c_str());
     if (error != nullptr) *error = "unable to determine process start time";
     return false;
   }
@@ -236,7 +161,6 @@ bool PidFile::create(std::string* error) {
   if (plainroot::core::filesystem::write_utf8(path_, contents, {},
                                                &native_error) !=
       PLAINROOT_CORE_FS_OK) {
-    std::remove(path_.c_str());
     if (error != nullptr) {
       *error = "unable to write PID file: " + path_;
       if (native_error != 0)
@@ -249,116 +173,20 @@ bool PidFile::create(std::string* error) {
 }
 
 PidFile::~PidFile() {
-  if (active_) {
-    std::remove(path_.c_str());
-    std::remove(runtime_file("status").c_str());
-  }
-}
-
-bool StatusFile::publish(
-    const std::string& config_path,
-    const std::vector<std::string>& loaded_plugin_ids, std::string* error) {
-  path_ = runtime_file("status");
-  PidRecord process;
-  process.pid = getpid();
-  if (!process_start_time(process.pid, &process.start_time)) {
-    if (error != nullptr) *error = "unable to determine process start time";
-    clear();
-    return false;
-  }
-
-  std::string contents;
-  append_line(&contents, "plainroot-wallpaperd-status-v1");
-  append_line(&contents, std::to_string(static_cast<long>(process.pid)));
-  append_line(&contents, std::to_string(process.start_time));
-  append_blob(&contents, config_path);
-  append_line(&contents, std::to_string(loaded_plugin_ids.size()));
-  for (const auto& plugin_id : loaded_plugin_ids)
-    append_blob(&contents, plugin_id);
-
-  plainroot::core::filesystem::WriteOptions options;
-  options.flags = PLAINROOT_CORE_FS_WRITE_DURABLE;
-  int32_t native_error = 0;
-  const auto bytes = std::as_bytes(std::span<const char>(contents.data(),
-                                                         contents.size()));
-  const auto result = plainroot::core::filesystem::write_bytes(
-      path_, bytes, options, &native_error);
-  if (result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
-    published_ = true;
-    (void)plainroot::core::logging::write(
-        PLAINROOT_LOG_LEVEL_WARN, "runtime",
-        "runtime status committed but directory durability was not confirmed");
-    return true;
-  }
-  if (result != PLAINROOT_CORE_FS_OK) {
-    clear();
-    if (error != nullptr) {
-      *error = "unable to write runtime status file";
-      if (native_error != 0)
-        *error += ": " + std::string(std::strerror(native_error));
-    }
-    return false;
-  }
-  published_ = true;
-  return true;
-}
-
-void StatusFile::clear() {
-  const std::string path = path_.empty() ? runtime_file("status") : path_;
-  std::remove(path.c_str());
-  published_ = false;
-}
-
-StatusFile::~StatusFile() {
-  if (published_) clear();
-}
-
-int reload_running_instance() {
+  if (!active_) return;
   PidRecord record;
-  if (!read_pid_record(&record)) {
-    std::fprintf(stderr, "plainroot-wallpaperd: no running instance found\n");
-    return 1;
-  }
-  const bool matches = process_matches(record);
-  if (!matches || kill(record.pid, SIGHUP) != 0) {
-    if (!matches || errno == ESRCH) {
-      std::remove(runtime_file("pid").c_str());
-      std::remove(runtime_file("status").c_str());
-    }
-    std::fprintf(stderr, "plainroot-wallpaperd: unable to reload running instance\n");
-    return 1;
-  }
-  std::printf("plainroot-wallpaperd: reload requested\n");
-  return 0;
+  if (read_pid_record(&record) && record.pid == getpid())
+    std::remove(path_.c_str());
 }
 
 int status_running_instance() {
-  PidRecord process;
-  if (read_pid_record(&process) && process_matches(process)) {
+  PidRecord record;
+  if (read_pid_record(&record) && process_matches(record)) {
     std::printf("plainroot-wallpaperd is running (pid %ld)\n",
-                static_cast<long>(process.pid));
-    RuntimeStatus status;
-    if (read_runtime_status(&status) && status.process.pid == process.pid &&
-        status.process.start_time == process.start_time) {
-      std::printf("active config: %s\n",
-                  status.config_path.empty() ? "<built-in defaults>"
-                                             : status.config_path.c_str());
-      if (status.loaded_plugin_ids.empty()) {
-        std::puts("loaded plugins: none");
-      } else {
-        std::printf("loaded plugins (%zu):\n",
-                    status.loaded_plugin_ids.size());
-        for (const auto& plugin_id : status.loaded_plugin_ids)
-          std::printf("  - %s\n", plugin_id.c_str());
-      }
-    } else {
-      std::puts("active config: <status unavailable; daemon may be starting>");
-      std::puts("loaded plugins: <unavailable>");
-    }
+                static_cast<long>(record.pid));
     return 0;
   }
-  std::remove(runtime_file("pid").c_str());
-  std::remove(runtime_file("status").c_str());
+  remove_stale_pid_file();
   std::puts("plainroot-wallpaperd is not running");
   return 3;
 }
@@ -366,8 +194,7 @@ int status_running_instance() {
 int stop_running_instance() {
   PidRecord record;
   if (!read_pid_record(&record) || !process_matches(record)) {
-    std::remove(runtime_file("pid").c_str());
-    std::remove(runtime_file("status").c_str());
+    remove_stale_pid_file();
     std::puts("plainroot-wallpaperd is not running");
     return 0;
   }
@@ -377,10 +204,8 @@ int stop_running_instance() {
     return 1;
   }
   for (int attempt = 0; attempt < 100; ++attempt) {
-    if (!process_matches(record) ||
-        access(runtime_file("pid").c_str(), F_OK) != 0) {
-      std::remove(runtime_file("pid").c_str());
-      std::remove(runtime_file("status").c_str());
+    if (!process_matches(record)) {
+      remove_stale_pid_file();
       std::printf("plainroot-wallpaperd stopped (pid %ld)\n",
                   static_cast<long>(record.pid));
       return 0;

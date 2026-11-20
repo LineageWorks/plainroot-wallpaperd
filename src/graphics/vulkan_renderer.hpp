@@ -1,8 +1,8 @@
 #pragma once
 
 #include <plainroot/image/image.hpp>
-#include "../config/wallpaper_config.hpp"
 #include "../scene/scene.hpp"
+#include "../settings/wallpaper_state.hpp"
 #include "../wayland/wallpaper_surfaces.hpp"
 
 #include <plainroot/gfx/vulkan.h>
@@ -18,7 +18,7 @@ namespace plainroot::graphics {
 class VulkanRenderer final {
  public:
   VulkanRenderer(wayland::WallpaperSurfaceManager& surfaces,
-                 const config::WallpaperConfig& config,
+                 const plainroot::wallpaperd::settings::WallpaperState& state,
                  const std::map<std::uint32_t, image::Image>& images);
   VulkanRenderer(const VulkanRenderer&) = delete;
   VulkanRenderer& operator=(const VulkanRenderer&) = delete;
@@ -44,7 +44,6 @@ class VulkanRenderer final {
   wayland::WallpaperSurfaceManager& surfaces_;
   std::vector<plainroot_gfx_vulkan_settings_v1> settings_;
   std::vector<plainroot_gfx_vulkan_image_v1> image_views_;
-  std::vector<const char*> font_paths_;
   std::vector<const char*> instance_extensions_;
   std::string create_error_;
   std::unique_ptr<plainroot_gfx_vulkan_renderer,

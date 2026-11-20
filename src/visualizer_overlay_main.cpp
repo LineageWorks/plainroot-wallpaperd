@@ -1,6 +1,5 @@
 #include "audio/pipewire_capture.hpp"
 #include "audio/visualizer_process_lock.hpp"
-#include "config/wallpaper_config.hpp"
 #include "graphics/vulkan_renderer.hpp"
 #include "plugins/canvas_theme.hpp"
 #include "plugins/plugin_loader.hpp"
@@ -342,7 +341,7 @@ class OverlayRuntime final {
   plainroot::wayland::OutputManager outputs_;
   plainroot::wayland::WallpaperSurfaceManager surfaces_;
   plainroot::plugins::WaylandPluginHost plugin_host_;
-  plainroot::config::WallpaperConfig renderer_config_;
+  plainroot::wallpaperd::settings::WallpaperState renderer_config_;
   std::map<std::uint32_t, plainroot::image::Image> images_;
   std::map<std::string, std::string> plugin_settings_;
   std::string target_output_;

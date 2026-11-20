@@ -15,7 +15,8 @@ void write_error(std::string* error, const char* message) {
 }
 
 plainroot_gfx_vulkan_settings_v1 convert_settings(
-    const std::string* name, const config::WallpaperSettings& source) {
+    const std::string* name,
+    const plainroot::wallpaperd::settings::WallpaperRenderSettings& source) {
   plainroot_gfx_vulkan_settings_v1 result{};
   result.struct_size = sizeof(result);
   result.target_name = name != nullptr ? name->c_str() : nullptr;
@@ -30,17 +31,13 @@ plainroot_gfx_vulkan_settings_v1 convert_settings(
 
 VulkanRenderer::VulkanRenderer(
     wayland::WallpaperSurfaceManager& surfaces,
-    const config::WallpaperConfig& config,
+    const plainroot::wallpaperd::settings::WallpaperState& state,
     const std::map<std::uint32_t, image::Image>& images)
     : surfaces_(surfaces),
       renderer_(nullptr, plainroot_gfx_vulkan_renderer_destroy) {
-  auto default_settings = convert_settings(nullptr, config.defaults);
-  std::map<std::string, plainroot::config::WallpaperSettings> outputs =
-      config.outputs;
-  for (const auto& [name, setting] : config.runtime_output_overrides)
-    outputs[name] = setting;
-  settings_.reserve(outputs.size());
-  for (const auto& [name, setting] : outputs)
+  auto default_settings = convert_settings(nullptr, state.defaults);
+  settings_.reserve(state.outputs.size());
+  for (const auto& [name, setting] : state.outputs)
     settings_.push_back(convert_settings(&name, setting));
 
   image_views_.reserve(images.size());
@@ -54,8 +51,6 @@ VulkanRenderer::VulkanRenderer(
     view.byte_count = image.byte_count();
     image_views_.push_back(view);
   }
-  font_paths_.reserve(config.fonts.size());
-  for (const auto& path : config.fonts) font_paths_.push_back(path.c_str());
   instance_extensions_ = {VK_KHR_SURFACE_EXTENSION_NAME,
                           VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME};
 
@@ -66,8 +61,6 @@ VulkanRenderer::VulkanRenderer(
   options.settings_count = settings_.size();
   options.images = image_views_.data();
   options.image_count = image_views_.size();
-  options.font_paths = font_paths_.data();
-  options.font_count = font_paths_.size();
   options.instance_extensions = instance_extensions_.data();
   options.instance_extension_count = instance_extensions_.size();
 

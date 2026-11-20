@@ -32,7 +32,6 @@ ui_dep = dependency('plainroot-ui', version: '>= 0.28.0')
 
 wayland_scanner = find_program('wayland-scanner')
 wayland_protocols_dep = dependency('wayland-protocols', version: '>= 1.31')
-plugin_install_dir = get_option('libdir') / 'plainroot-wallpaperd' / 'plugins'
 xdg_shell_xml = files(
   wayland_protocols_dep.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
 )
@@ -62,12 +61,7 @@ wallpaperd = executable(
     'src/main.cpp',
     'src/runtime_control.cpp',
     'src/audio/pipewire_capture.cpp',
-    'src/audio/visualizer_process_lock.cpp',
-    'src/config/wallpaper_config.cpp',
     'src/graphics/vulkan_renderer.cpp',
-    'src/plugins/plugin_loader.cpp',
-    'src/plugins/canvas_theme.cpp',
-    'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
     'src/settings/wallpaper_state.cpp',
     'src/wayland/wayland_outputs.cpp',
@@ -76,9 +70,9 @@ wallpaperd = executable(
     layer_shell_header,
     layer_shell_code,
   ],
-  dependencies: [wayland_dep, vulkan_dep, audio_dep, config_dep,
+  dependencies: [wayland_dep, vulkan_dep, audio_dep,
                  image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
-                 core_dep, ui_dep, dl_dep],
+                 core_dep],
   install: true,
 )
 
@@ -96,6 +90,9 @@ wallpaperd_migrate = executable(
 
 test('dependency smoke test', wallpaperd, args: ['--check-dependencies'])
 
+test('retired runtime CLI', find_program('tests/cli_behavior.sh'),
+     args: [wallpaperd.full_path()])
+
 config_tests = executable(
   'plainroot-wallpaperd-config-tests',
   ['tests/config_test.cpp', 'src/config/wallpaper_config.cpp'],
@@ -108,7 +105,6 @@ scene_tests = executable(
   'plainroot-wallpaperd-scene-tests',
   ['tests/scene_test.cpp', 'src/scene/audio_reactive_scene.cpp'],
 )
-
 test('scene effects', scene_tests)
 
 migration_apply_tests = executable(
@@ -118,19 +114,20 @@ migration_apply_tests = executable(
 )
 test('migration conflict and rollback', migration_apply_tests)
 
+migration_read_config_tests = executable(
+  'plainroot-wallpaperd-migration-read-config-tests',
+  ['tests/migration_read_config_test.cpp', 'src/migrate/migration_plan.cpp',
+   'src/config/wallpaper_config.cpp'],
+  dependencies: [config_dep, settings_client_dep, wayland_api_dep],
+)
+test('migration dry-run parsing and unmapped values',
+     migration_read_config_tests)
+
 example_plugin = shared_module(
   'plainroot-example-plugin',
   'examples/example_plugin.c',
   include_directories: include_directories('src'),
   install: false,
-)
-
-plugin_test_config_data = configuration_data()
-plugin_test_config_data.set('EXAMPLE_PLUGIN_PATH', example_plugin.full_path())
-plugin_test_config = configure_file(
-  input: 'tests/config.plugin-test.lua.in',
-  output: 'config.plugin-test.lua',
-  configuration: plugin_test_config_data,
 )
 
 visualizer_view_args = [
@@ -149,8 +146,7 @@ sound_visualizer_plugin = shared_module(
   c_args: visualizer_view_args,
   dependencies: [audio_dep, audio_visualizer_dep, canvas_lua_dep, render_dep,
                  core_dep],
-  install: true,
-  install_dir: plugin_install_dir,
+  install: false,
 )
 
 visualizer_overlay = executable(
@@ -179,14 +175,8 @@ visualizer_overlay = executable(
 )
 
 install_data(
-  'config.lua.example',
-  'config.sound-visualizer.lua.example',
-  install_dir: get_option('datadir') / 'plainroot-wallpaperd' / 'examples',
-)
-install_data(
   'README.md',
   'docs/current-state.md',
-  'docs/plugin-abi.md',
   'docs/runtime-testing.md',
   install_dir: get_option('datadir') / 'doc' / 'plainroot-wallpaperd',
 )
@@ -241,11 +231,6 @@ canvas_theme_tests = executable(
 )
 test('Canvas theme snapshot integration', canvas_theme_tests)
 
-test('example configuration validation', wallpaperd,
-     args: ['--check-config', plugin_test_config])
-
 runtime_integration = files('tests/runtime_integration.sh')
 test('runtime integration', find_program('tests/runtime_integration.sh'),
-     args: [wallpaperd.full_path(), sound_visualizer_plugin.full_path(),
-            meson.current_source_dir() /
-              '../plainroot-audio-visualizer/views/bars.lua'])
+     args: [wallpaperd.full_path()])

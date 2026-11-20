@@ -1,55 +1,62 @@
 # Runtime testing
 
-These checks require a live Wayland compositor and PipeWire/WirePlumber
-session. They are intentionally separate from deterministic build and unit
-tests.
+Build and deterministic tests do not require a compositor:
 
-The `runtime integration` test is enabled automatically inside a Wayland and
-PipeWire session. It verifies output discovery and audio-capture startup. It
-is skipped outside a desktop session.
+```sh
+meson compile -C builddir
+meson test -C builddir --print-errorlogs
+```
 
-Monitor hotplug and PipeWire reconnect remain hardware/session-dependent. Test
-them manually while running with `--debug`:
+`runtime integration` creates wallpaper surfaces, so it is opt-in and should
+only run from an isolated nested Wayland session with its private Settingsd.
+Launch a nested debug session with wallpaperd startup skipped, then run:
 
-1. Start the config-free daemon with Settingsd active:
+```sh
+PLAINROOT_RUN_LIVE_TESTS=1 meson test -C builddir --print-errorlogs
+```
+
+The live test checks output discovery, rejection of retired runtime config
+options, config-free startup, PID status, and graceful shutdown. It also runs
+the `--audio-test` capture diagnostic when PipeWire is available; absence of a
+PipeWire server skips only that diagnostic.
+
+For manual wallpaper checks in the same isolated session:
+
+1. Start wallpaperd with debug logging:
 
    ```sh
    ./builddir/plainroot-wallpaperd --run --debug
    ```
 
-2. In Appearance or with `plainroot-ctl`, set an image, solid color, and
-   `none` assignment. Confirm each state appears, that `none` is opaque black,
-   and that live changes update without restarting wallpaperd. Try a missing
-   image and verify it stays black while retaining the saved assignment.
+2. In Appearance or with `plainroot-ctl`, assign an image, a solid color, then
+   `none`. Confirm that `none` is opaque black. Try a missing image and confirm
+   the output remains black while the saved assignment is unchanged.
 
-3. Unplug and reconnect an output; confirm output removal/addition messages
-   and resource reconciliation. Some compositors report a connector change
-   only after the replacement output is announced.
+3. Stop Settingsd. Existing outputs should keep their last valid frame. Add an
+   output and confirm it starts black. Restart Settingsd and confirm wallpaperd
+   reads its latest saved assignments without restarting.
 
-4. Enable wallpaper brightness-reactivity, then stop and restart PipeWire;
-   static image/color rendering must continue through capture failure and
-   capture must resume without restarting wallpaperd.
-5. Stop and restart Settingsd; existing outputs must retain their last frame
-   during the outage and reload the latest saved assignments after it returns.
+4. Add and remove an output. Confirm wallpaper surfaces and Vulkan resources
+   follow the output lifecycle.
 
-The legacy Lua/plugin runtime is still available by passing `--config PATH`.
-Use `--check-config PATH` before testing a legacy file; config-free operation
-does not consult it.
+5. Enable wallpaper brightness reactivity for one output in Appearance. Confirm
+   only wallpaper brightness responds to the audio level. Disable it and confirm
+   wallpaperd stops its PipeWire capture. If PipeWire stops while enabled,
+   static wallpaper rendering should continue and capture should retry.
 
-For service integration, inspect the foreground user unit with:
+The spectrum/bar visualizer is a separate service and should be checked independently:
+change its selected source and view in Appearance, toggle it, stop PipeWire,
+and restart the overlay process. Wallpaperd must remain active and the overlay
+must recover when its service dependency returns.
 
-```sh
-systemctl --user status plainroot-wallpaperd.service
-journalctl --user -u plainroot-wallpaperd.service -f
-```
-
-Useful control commands while testing are:
+Useful wallpaperd process commands are:
 
 ```sh
 ./builddir/plainroot-wallpaperd --status
-./builddir/plainroot-wallpaperd --reload
 ./builddir/plainroot-wallpaperd --stop
 ```
 
-The PID file is runtime state. If a process was killed rather than shut down
-cleanly, verify its recorded PID before removing a stale PID file.
+Use the same `PLAINROOT_WALLPAPERD_INSTANCE_ID` when checking a namespaced
+development instance. The old `--config`, `--check-config`, and `--reload`
+runtime options are retired; use `plainroot-wallpaperd-migrate` to inspect an
+old configuration without executing it.

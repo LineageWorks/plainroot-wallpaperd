@@ -26,6 +26,12 @@ bool parse_color(std::string_view color, std::array<float, 4>* channels) {
 
 }  // namespace
 
+const WallpaperRenderSettings& WallpaperState::for_output(
+    std::string_view output_name) const {
+  const auto found = outputs.find(std::string(output_name));
+  return found == outputs.end() ? defaults : found->second;
+}
+
 bool read_wallpaper_snapshot(plainroot_settings_client* client,
                              std::string_view output_name,
                              WallpaperSnapshot* snapshot,
@@ -49,7 +55,7 @@ bool read_wallpaper_snapshot(plainroot_settings_client* client,
     return false;
   }
 
-  config::WallpaperSettings settings;
+  WallpaperRenderSettings settings;
   settings.clear_color = {0.0F, 0.0F, 0.0F, 1.0F};
   settings.image_path.clear();
   settings.image_enabled = false;
@@ -86,8 +92,8 @@ bool read_wallpaper_snapshot(plainroot_settings_client* client,
   return true;
 }
 
-bool same_render_settings(const config::WallpaperSettings& left,
-                          const config::WallpaperSettings& right) {
+bool same_render_settings(const WallpaperRenderSettings& left,
+                          const WallpaperRenderSettings& right) {
   return left.clear_color == right.clear_color &&
          left.image_path == right.image_path &&
          left.image_enabled == right.image_enabled &&
