@@ -138,10 +138,13 @@ already loaded `sound-visualizer` from Lua, the overlay waits. Remove that
 plugin from the wallpaperd configuration and reload wallpaperd to hand off
 ownership. Wallpaperd remains running if the overlay starts, stops, or fails.
 The Lua plugin remains available for compatibility until the overlay passes
-pointer pass-through, user-systemd supervision, and legacy lock/config-reload
+pointer pass-through, installed user-systemd unit, and legacy lock/config-reload
 handoff acceptance. Nested-session checks have covered source and view changes,
-enable/disable, process restart, output selection, and output hotplug. The
-transitional service is not enabled automatically by installation.
+enable/disable, process restart, output selection, and output hotplug. A
+temporary user-systemd unit also restarted the overlay after a forced process
+failure; the generated installed unit itself still needs manager-level
+acceptance. The transitional service is not enabled automatically by
+installation.
 
 ## Migrating a Lua configuration
 

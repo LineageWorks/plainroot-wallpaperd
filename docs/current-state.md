@@ -69,9 +69,10 @@ the legacy visualizer. The overlay still reuses the built-in plugin and Lua
 view templates, so this is not the final Lua/plugin-runtime retirement. The
 service is installed but is not automatically enabled. Nested-session checks
 have exercised enable/disable, process restart, source and view changes, output
-selection, and selected-output removal/recreation. Pointer pass-through,
-user-systemd supervision, and the legacy lock/config-reload handoff still need
-acceptance.
+selection, and selected-output removal/recreation. A temporary unit in the
+user systemd manager restarted the overlay after a forced process failure and
+the surface returned above wallpaperd. The installed unit, pointer
+pass-through, and legacy lock/config-reload handoff still need acceptance.
 
 The standalone `plainroot-wallpaperd-migrate` executable is the first Stage 4
 slice. It reads the constrained legacy schema, resolves relative image paths,
