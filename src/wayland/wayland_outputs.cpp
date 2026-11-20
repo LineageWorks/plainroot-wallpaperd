@@ -181,7 +181,11 @@ void OutputManager::output_mode(void* data, wl_output*, std::uint32_t flags,
 
 void OutputManager::output_done(void* data, wl_output*) {
   auto* state = static_cast<OutputState*>(data);
-  state->manager->outputs_[state->global_name].ready = true;
+  auto& info = state->manager->outputs_[state->global_name];
+  if (!info.ready) {
+    info.ready = true;
+    ++state->manager->revision_;
+  }
 }
 
 void OutputManager::output_scale(void* data, wl_output*, std::int32_t factor) {

@@ -2,7 +2,9 @@
 
 `plainroot-wallpaperd` is the PlainrootDE wallpaper and ambient-scene daemon.
 It manages Wayland outputs and background layer-shell surfaces, renders with
-Vulkan, loads constrained Lua configuration, and can host feature plugins.
+Vulkan, and reads applied wallpaper preferences from Settingsd. During the
+migration window it can also run an explicitly selected legacy Lua
+configuration and its plugins.
 
 ## Required development dependencies
 
@@ -64,35 +66,38 @@ meson compile -C builddir
 meson test -C builddir --print-errorlogs
 ```
 
-Install the daemon, built-in visualizer plugin, examples, and the user systemd
-units with the configured Meson prefix. Install the sibling libraries above
-with that prefix first. `plainroot-gfx-vulkan` owns shader installation:
+Install the daemon, built-in visualizer plugin, migration utility, examples,
+and the user systemd units with the configured Meson prefix. Install the
+sibling libraries above with that prefix first. `plainroot-gfx-vulkan` owns
+shader installation:
 
 ```sh
 meson install -C builddir
 ```
 
 The installed plugin is placed under `lib/plainroot-wallpaperd/plugins`, and
-shared shaders under `share/plainroot-gfx-vulkan/shaders`. Copy an example into the
-user configuration directory before enabling the service:
+shared shaders under `share/plainroot-gfx-vulkan/shaders`. Enable the
+config-free service:
 
 ```sh
-install -Dm644 /usr/share/plainroot-wallpaperd/examples/config.lua.example \
-  ~/.config/plainroot/wallpaperd/config.lua
 systemctl --user daemon-reload
 systemctl --user enable --now plainroot-wallpaperd.service
 ```
 
 The service stays in the foreground so systemd supervises the real daemon
-process. It expects a Wayland user session and reads
-`~/.config/plainroot/wallpaperd/config.lua`.
+process. It expects a Wayland session and Settingsd. Unassigned outputs show
+opaque black. Use Appearance or `plainroot-ctl wallpaper` to apply an image or
+solid color. To exercise the legacy Lua runtime explicitly, pass
+`--config PATH` or set `PLAINROOT_WALLPAPERD_CONFIG` in the development
+launchers.
 
 The example path above assumes a `/usr` install prefix. For another prefix,
 replace `/usr/share` with that prefix's share directory.
 
 The executable provides dependency checking, output discovery, background
-layer-shell surfaces, Vulkan presentation, Lua configuration, and plugin-owned
-views. `plainroot-audio` provides PipeWire capture and Cava spectrum data. The
+layer-shell surfaces, Vulkan presentation, Settingsd wallpaper rendering, and
+an explicit legacy Lua/plugin compatibility path. `plainroot-audio` provides
+PipeWire capture and Cava spectrum data. The
 sound visualizer plugin uses `plainroot-audio-visualizer` to convert analyzer
 snapshots into normalized bar levels, then renders the bundled
 `plainroot-audio-visualizer/views/bars.lua` canvas view and passes levels to the
@@ -136,12 +141,42 @@ The Lua plugin remains available for compatibility until the overlay passes
 its source, view, restart, and output-hotplug acceptance checks. The
 transitional service is not enabled automatically by installation.
 
-When `plainroot-settingsd` is available, wallpaperd reads per-output wallpaper
-assignments by stable Wayland output name and watches for changes while
-running. A settingsd assignment overrides that output's Lua image; clearing
-the assignment returns it to the Lua per-output/default configuration. If the
-settings service is unavailable, wallpaperd runs from Lua configuration
-alone.
+## Migrating a Lua configuration
+
+The standalone `plainroot-wallpaperd-migrate` utility reads the old file with
+the constrained config loader and never loads a plugin module or custom Lua
+view. Start with a dry run:
+
+```sh
+plainroot-wallpaperd-migrate --config ~/.config/plainroot/wallpaperd/config.lua
+```
+
+When the report is correct, apply the representable fields:
+
+```sh
+plainroot-wallpaperd-migrate --config ~/.config/plainroot/wallpaperd/config.lua --apply
+```
+
+Edited Settingsd records are preserved by default. Review the dry run before
+using `--replace` to overwrite mapped fields. Unknown plugins, custom views,
+unsupported geometry or analyzer settings, and other unmappable values stop an
+apply unless `--allow-unmapped` is supplied. The utility leaves the Lua file in
+place in every mode. Normal daemon launches are now config-free; keep the old
+file until you have reviewed unmapped items. The explicit compatibility
+runtime remains until its retirement gate passes.
+
+Relative image paths resolve against the Lua file. Default settings are mapped
+to connected outputs and Settingsd's saved default output; explicitly named
+output settings are included even if that output is disconnected. An implicit
+legacy renderer color is not migrated as a user-selected color.
+
+In config-free mode, wallpaperd reads the per-output image, solid color,
+brightness-reactivity, and gain from Settingsd and watches for changes while
+running. `none` means opaque black. Missing or undecodable images remain black
+without changing the saved choice. If Settingsd is unavailable, existing
+assignments remain rendered and unassigned or newly connected outputs stay
+black. With an explicit legacy config, path-only compatibility updates
+continue to override that output's Lua image.
 
 When a Wayland session is available, output discovery can be inspected with:
 
@@ -156,7 +191,8 @@ Layer-shell surface creation can be checked with:
 ```
 
 The surfaces are configured on the background layer and extend beneath other
-layer-shell surfaces. Without an image they present a solid dark color.
+layer-shell surfaces. In config-free mode, an output without an image or solid
+color presents opaque black.
 
 Vulkan presentation can be tested with one frame:
 
@@ -180,11 +216,16 @@ waveform peak, spectrum peak, silence, and underrun state. Press Ctrl-C to
 stop it.
 
 Pass `--debug` to show output lifecycle, image loading, and Vulkan rebuild
-messages:
+messages. Without `--config`, wallpaperd uses typed Settingsd state and renders
+black for unassigned outputs:
 
 ```sh
-./builddir/plainroot-wallpaperd --run --debug --config config.lua
+./builddir/plainroot-wallpaperd --run --debug
 ```
+
+An explicit `--config config.lua` keeps the old Lua/plugin runtime available
+while existing installations migrate. Settingsd wallpaper state is not used
+as a Lua fallback in config-free mode.
 
 Set `PLAINROOT_WALLPAPERD_INSTANCE_ID` to give a development instance its own
 PID, status, and log files under `XDG_RUNTIME_DIR`. Use the same value with
@@ -200,7 +241,7 @@ Without `--headless`, `--run` remains attached to the terminal and debug
 messages are printed to standard error.
 
 ```sh
-./builddir/plainroot-wallpaperd --run --headless --config config.lua
+./builddir/plainroot-wallpaperd --run --headless
 ```
 
 While running with a configuration file, send `SIGHUP` to reload the Lua
@@ -229,13 +270,13 @@ running and `3` when stopped. During startup, the configuration and
 plugin fields are marked unavailable until initialization completes.
 `--stop` is idempotent and waits for graceful termination.
 
-`--run` requires an explicit `--config PATH`. This keeps the
-configuration being inspected clear when multiple configuration files are
-available. The workspace `just run-staged` launcher supplies
-`.stage/etc/plainroot/wallpaperd-config.lua` when it launches `--run` without a
-config argument; an explicit `--config` always takes precedence.
+`--run` needs no configuration file. `just run-staged` and `just debug-session`
+also start config-free by default. Set `PLAINROOT_WALLPAPERD_CONFIG` or pass
+`--config PATH` to use a legacy file explicitly; this compatibility path stays
+until the runtime-retirement acceptance gate passes.
 
-The background color can be configured with a Lua file:
+The legacy background color can still be configured with a Lua file during
+migration:
 
 ```sh
 ./builddir/plainroot-wallpaperd --check-config config.lua

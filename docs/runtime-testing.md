@@ -11,26 +11,30 @@ is skipped outside a desktop session.
 Monitor hotplug and PipeWire reconnect remain hardware/session-dependent. Test
 them manually while running with `--debug`:
 
-1. Validate the configuration:
+1. Start the config-free daemon with Settingsd active:
 
    ```sh
-   ./builddir/plainroot-wallpaperd --check-config \
-     ~/.config/plainroot/wallpaperd/config.lua
+   ./builddir/plainroot-wallpaperd --run --debug
    ```
 
-2. Start the daemon in the foreground:
-
-   ```sh
-   ./builddir/plainroot-wallpaperd --run --debug \
-     --config ~/.config/plainroot/wallpaperd/config.lua
-   ```
+2. In Appearance or with `plainroot-ctl`, set an image, solid color, and
+   `none` assignment. Confirm each state appears, that `none` is opaque black,
+   and that live changes update without restarting wallpaperd. Try a missing
+   image and verify it stays black while retaining the saved assignment.
 
 3. Unplug and reconnect an output; confirm output removal/addition messages
    and resource reconciliation. Some compositors report a connector change
    only after the replacement output is announced.
 
-4. Restart or suspend the PipeWire server; confirm capture reconnects and
-   streaming resumes without stopping wallpaper rendering.
+4. Enable wallpaper brightness-reactivity, then stop and restart PipeWire;
+   static image/color rendering must continue through capture failure and
+   capture must resume without restarting wallpaperd.
+5. Stop and restart Settingsd; existing outputs must retain their last frame
+   during the outage and reload the latest saved assignments after it returns.
+
+The legacy Lua/plugin runtime is still available by passing `--config PATH`.
+Use `--check-config PATH` before testing a legacy file; config-free operation
+does not consult it.
 
 For service integration, inspect the foreground user unit with:
 

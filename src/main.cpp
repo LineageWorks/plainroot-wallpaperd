@@ -12,6 +12,7 @@
 #include "plugins/canvas_theme.hpp"
 #include "plugins/plugin_loader.hpp"
 #include "runtime_control.hpp"
+#include "settings/wallpaper_state.hpp"
 
 #include <plainroot/render/render.h>
 #include <plainroot/settings/client.h>
@@ -27,6 +28,7 @@ extern "C" {
 #include <cstring>
 #include <cerrno>
 #include <csignal>
+#include <cstdint>
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -90,7 +92,7 @@ bool wait_for_wayland_events(wl_display* display, std::string* error) {
 
 struct WallpaperSettingUpdate {
   std::string output_name;
-  std::string wallpaper_path;
+  std::uint64_t revision = 0;
 };
 
 struct WallpaperSettingQueue {
@@ -103,7 +105,17 @@ void wallpaper_setting_changed(void* user_data, const char* output_name,
   if (queue == nullptr || output_name == nullptr || wallpaper_path == nullptr)
     return;
   try {
-    queue->updates.push_back({output_name, wallpaper_path});
+    queue->updates.push_back({output_name, 0});
+  } catch (...) {
+  }
+}
+
+void wallpaper_state_changed(void* user_data, const char* output_name,
+                             std::uint64_t revision) {
+  auto* queue = static_cast<WallpaperSettingQueue*>(user_data);
+  if (queue == nullptr || output_name == nullptr) return;
+  try {
+    queue->updates.push_back({output_name, revision});
   } catch (...) {
   }
 }
@@ -309,6 +321,14 @@ int create_wallpaper_surfaces() {
 int run_renderer(bool continuous, bool debug, bool headless,
                  plainroot::config::WallpaperConfig config,
                  const std::string& config_path) {
+  const bool settings_backed = continuous && config_path.empty();
+  if (settings_backed) {
+    config.defaults.clear_color = {0.0F, 0.0F, 0.0F, 1.0F};
+    config.defaults.image_path.clear();
+    config.defaults.image_enabled = false;
+    config.defaults.audio_reactive = false;
+    config.defaults.audio_gain = 1.0F;
+  }
   std::string detach_error;
   if (headless &&
       !plainroot::wallpaperd::runtime::daemonize(&detach_error)) {
@@ -350,12 +370,27 @@ int run_renderer(bool continuous, bool debug, bool headless,
   bool have_selected_canvas_theme = false;
   const bool settings_available = settings_client != nullptr;
   if (!settings_available) {
-    std::fprintf(stderr,
-                 "plainroot-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
-                 settings_error.data());
+    if (settings_backed) {
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: Settingsd unavailable; unassigned outputs remain black: %s\n",
+                   settings_error.data());
+    } else {
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: settings service unavailable; using Lua wallpaper configuration: %s\n",
+                   settings_error.data());
+    }
   } else {
-    (void)plainroot_settings_client_subscribe_wallpaper_changes_v1(
-        settings_client.get(), wallpaper_setting_changed, &setting_updates);
+    if (settings_backed) {
+      const auto subscribe_result =
+          plainroot_settings_client_subscribe_wallpaper_state_changes_v1(
+              settings_client.get(), wallpaper_state_changed, &setting_updates);
+      if (subscribe_result != PLAINROOT_SETTINGS_RESULT_OK)
+        std::fprintf(stderr,
+                     "plainroot-wallpaperd: unable to subscribe to wallpaper state changes\n");
+    } else {
+      (void)plainroot_settings_client_subscribe_wallpaper_changes_v1(
+          settings_client.get(), wallpaper_setting_changed, &setting_updates);
+    }
     if (plainroot_settings_client_subscribe_changes_v1(
             settings_client.get(), theme_setting_changed,
             &theme_setting_updates) != PLAINROOT_SETTINGS_RESULT_OK)
@@ -368,43 +403,92 @@ int run_renderer(bool continuous, bool debug, bool headless,
       std::fprintf(stderr,
                    "plainroot-wallpaperd: Canvas theme unavailable; using the visualizer fallback palette: %s\n",
                    theme_error.c_str());
-    for (const auto& [global_name, output] : outputs.outputs()) {
-      (void)global_name;
-      if (output.name.empty()) continue;
-      std::array<char, 4096> wallpaper_path{};
-      settings_error.fill('\0');
-      const auto result =
-          plainroot_settings_client_get_wallpaper_for_output_v1(
-              settings_client.get(), output.name.c_str(), wallpaper_path.data(),
-              wallpaper_path.size(), settings_error.data(),
-              settings_error.size());
-      if (result != PLAINROOT_SETTINGS_RESULT_OK) {
-        std::fprintf(stderr,
-                     "plainroot-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
-                     settings_error.data());
-        break;
+    if (settings_backed) {
+      for (const auto& [global_name, output] : outputs.outputs()) {
+        (void)global_name;
+        if (output.name.empty()) continue;
+        plainroot::wallpaperd::settings::WallpaperSnapshot snapshot;
+        std::string wallpaper_error;
+        if (!plainroot::wallpaperd::settings::read_wallpaper_snapshot(
+                settings_client.get(), output.name, &snapshot,
+                &wallpaper_error)) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: cannot read wallpaper state for %s; keeping black: %s\n",
+                       output.name.c_str(), wallpaper_error.c_str());
+          continue;
+        }
+        config.runtime_output_overrides[output.name] =
+            std::move(snapshot.render_settings);
+        debug_log(debug, "loaded Settingsd wallpaper state for %s at revision %llu",
+                  output.name.c_str(),
+                  static_cast<unsigned long long>(snapshot.state.revision));
       }
-      if (wallpaper_path[0] == '\0') continue;
-      auto runtime_settings = config.for_output(output.name);
-      // Persistent appearance settings own the wallpaper path only. Keep the
-      // Lua plugin list and its settings unchanged for this runtime.
-      runtime_settings.image_path = wallpaper_path.data();
-      runtime_settings.image_enabled = true;
-      plainroot::image::Image image_check;
-      std::string image_error;
-      if (!plainroot::image::Image::load_file(runtime_settings.image_path,
-                                            &image_check, &image_error)) {
-        std::fprintf(stderr,
-                     "plainroot-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
-                     output.name.c_str(), image_error.c_str());
-        continue;
+    } else {
+      for (const auto& [global_name, output] : outputs.outputs()) {
+        (void)global_name;
+        if (output.name.empty()) continue;
+        std::array<char, 4096> wallpaper_path{};
+        settings_error.fill('\0');
+        const auto result =
+            plainroot_settings_client_get_wallpaper_for_output_v1(
+                settings_client.get(), output.name.c_str(), wallpaper_path.data(),
+                wallpaper_path.size(), settings_error.data(),
+                settings_error.size());
+        if (result != PLAINROOT_SETTINGS_RESULT_OK) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: unable to read appearance settings; using Lua wallpaper configuration: %s\n",
+                       settings_error.data());
+          break;
+        }
+        if (wallpaper_path[0] == '\0') continue;
+        auto runtime_settings = config.for_output(output.name);
+        // Persistent appearance settings own the wallpaper path only. Keep the
+        // Lua plugin list and its settings unchanged for this runtime.
+        runtime_settings.image_path = wallpaper_path.data();
+        runtime_settings.image_enabled = true;
+        plainroot::image::Image image_check;
+        std::string image_error;
+        if (!plainroot::image::Image::load_file(runtime_settings.image_path,
+                                              &image_check, &image_error)) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: ignoring invalid appearance wallpaper for %s: %s\n",
+                       output.name.c_str(), image_error.c_str());
+          continue;
+        }
+        config.runtime_output_overrides[output.name] =
+            std::move(runtime_settings);
+        debug_log(debug, "appearance wallpaper for %s: %s",
+                  output.name.c_str(), wallpaper_path.data());
       }
-      config.runtime_output_overrides[output.name] =
-          std::move(runtime_settings);
-      debug_log(debug, "appearance wallpaper for %s: %s",
-                output.name.c_str(), wallpaper_path.data());
     }
   }
+  const auto reconnect_settings_client = [&]() {
+    if (settings_client != nullptr || !settings_backed) return;
+    settings_error.fill('\0');
+    settings_client.reset(plainroot_settings_client_create_v1(
+        settings_error.data(), settings_error.size()));
+    if (settings_client == nullptr) {
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: Settingsd connection unavailable; outputs remain black: %s\n",
+                   settings_error.data());
+      return;
+    }
+    if (plainroot_settings_client_subscribe_wallpaper_state_changes_v1(
+            settings_client.get(), wallpaper_state_changed,
+            &setting_updates) != PLAINROOT_SETTINGS_RESULT_OK)
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: unable to subscribe to wallpaper state changes\n");
+    if (plainroot_settings_client_subscribe_changes_v1(
+            settings_client.get(), theme_setting_changed,
+            &theme_setting_updates) != PLAINROOT_SETTINGS_RESULT_OK)
+      std::fprintf(stderr,
+                   "plainroot-wallpaperd: unable to subscribe to theme changes\n");
+    for (const auto& [global_name, output] : outputs.outputs()) {
+      (void)global_name;
+      if (!output.name.empty()) setting_updates.updates.push_back({output.name, 0});
+    }
+    debug_log(debug, "connected to Settingsd; refreshing output assignments");
+  };
   plainroot::wayland::WallpaperSurfaceManager surfaces(outputs);
   surfaces.set_debug(debug);
   if (!surfaces.create_for_all_outputs(&error)) {
@@ -481,11 +565,52 @@ int run_renderer(bool continuous, bool debug, bool headless,
                                             &image_error)) {
         std::fprintf(stderr, "plainroot-wallpaperd: output %s: %s\n",
                      output.name.c_str(), image_error.c_str());
+        if (settings_backed) continue;
         return false;
       }
       target.emplace(global_name, std::move(image));
     }
     return true;
+  };
+  const auto refresh_settings_config = [&outputs, &settings_client,
+                                        settings_backed, debug](
+      const plainroot::config::WallpaperConfig& current,
+      const std::set<std::string>& output_names,
+      plainroot::config::WallpaperConfig* replacement,
+      bool* connected_output_changed) {
+    if (replacement == nullptr || connected_output_changed == nullptr)
+      return;
+    *replacement = current;
+    *connected_output_changed = false;
+    if (!settings_backed || settings_client == nullptr) return;
+    for (const auto& output_name : output_names) {
+      if (output_name.empty()) continue;
+      plainroot::wallpaperd::settings::WallpaperSnapshot snapshot;
+      std::string wallpaper_error;
+      if (!plainroot::wallpaperd::settings::read_wallpaper_snapshot(
+              settings_client.get(), output_name, &snapshot,
+              &wallpaper_error)) {
+        std::fprintf(stderr,
+                     "plainroot-wallpaperd: cannot refresh wallpaper state for %s; keeping last rendered state: %s\n",
+                     output_name.c_str(), wallpaper_error.c_str());
+        continue;
+      }
+      const auto& previous = current.for_output(output_name);
+      const bool changed =
+          !plainroot::wallpaperd::settings::same_render_settings(
+              previous, snapshot.render_settings);
+      const bool connected = std::any_of(
+          outputs.outputs().begin(), outputs.outputs().end(),
+          [&output_name](const auto& entry) {
+            return entry.second.name == output_name;
+          });
+      if (connected && changed) *connected_output_changed = true;
+      replacement->runtime_output_overrides[output_name] =
+          std::move(snapshot.render_settings);
+      debug_log(debug, "refreshed Settingsd wallpaper state for %s at revision %llu",
+                output_name.c_str(),
+                static_cast<unsigned long long>(snapshot.state.revision));
+    }
   };
   if (!load_images(config, &images)) return 1;
   auto renderer = std::make_unique<plainroot::graphics::VulkanRenderer>(
@@ -566,10 +691,32 @@ int run_renderer(bool continuous, bool debug, bool headless,
   if (continuous && config_requires_audio(config, *plugin_runtime)) {
     audio_capture = create_audio_capture(*plugin_runtime, &error);
     if (audio_capture == nullptr) {
-      std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
-      return 1;
+      if (settings_backed) {
+        std::fprintf(stderr,
+                     "plainroot-wallpaperd: audio-reactive wallpaper is disabled until PipeWire is available: %s\n",
+                     error.c_str());
+      } else {
+        std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
+        return 1;
+      }
     }
   }
+  const auto sync_audio_capture_for_settings =
+      [&](const plainroot::config::WallpaperConfig& settings_config) {
+        if (!settings_backed || !continuous) return;
+        if (config_requires_audio(settings_config, *plugin_runtime)) {
+          if (audio_capture != nullptr) return;
+          std::string capture_error;
+          audio_capture = create_audio_capture(*plugin_runtime,
+                                               &capture_error);
+          if (audio_capture == nullptr)
+            std::fprintf(stderr,
+                         "plainroot-wallpaperd: audio-reactive wallpaper remains inactive: %s\n",
+                         capture_error.c_str());
+        } else {
+          audio_capture.reset();
+        }
+      };
   if (continuous) {
     std::string status_error;
     if (!status_file.publish(config_path, plugin_runtime->plugin_ids(),
@@ -590,6 +737,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
     renderer.reset();
     plugin_runtime.reset();
     if (!surfaces.sync(&error)) return false;
+    if (settings_backed) images.clear();
     if (!load_images(config, &images)) {
       if (error.empty()) error = "unable to reload images after output change";
       return false;
@@ -612,6 +760,46 @@ int run_renderer(bool continuous, bool debug, bool headless,
       known_outputs.emplace(global_name, output.name);
     return true;
   };
+  const auto replace_settings_renderer =
+      [&](plainroot::config::WallpaperConfig replacement_config,
+          std::string_view reason) {
+        std::map<std::uint32_t, plainroot::image::Image> replacement_images;
+        if (!load_images(replacement_config, &replacement_images)) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: unable to load wallpaper state after %.*s\n",
+                       static_cast<int>(reason.size()), reason.data());
+          return false;
+        }
+        auto replacement_renderer =
+            std::make_unique<plainroot::graphics::VulkanRenderer>(
+                surfaces, replacement_config, replacement_images);
+        renderer->shutdown();
+        std::string replacement_error;
+        if (!replacement_renderer->initialize(&replacement_error)) {
+          std::string restore_error;
+          if (!renderer->initialize(&restore_error)) {
+            error = "unable to apply wallpaper state after " +
+                    std::string(reason) + ": " + replacement_error +
+                    "; unable to restore the current renderer: " +
+                    restore_error;
+            return false;
+          }
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: unable to apply wallpaper state after %.*s: %s\n",
+                       static_cast<int>(reason.size()), reason.data(),
+                       replacement_error.c_str());
+          return true;
+        }
+        std::swap(config, replacement_config);
+        images.swap(replacement_images);
+        renderer = std::move(replacement_renderer);
+        sync_audio_capture_for_settings(config);
+        debug_log(debug, "applied Settingsd wallpaper changes after %.*s",
+                  static_cast<int>(reason.size()), reason.data());
+        return true;
+      };
+  auto next_settings_refresh = std::chrono::steady_clock::now() +
+                              std::chrono::seconds(5);
   do {
     if (!continuous || surfaces.ready_for_frame()) {
       plainroot_plugin_frame_v1 plugin_frame{
@@ -749,6 +937,20 @@ int run_renderer(bool continuous, bool debug, bool headless,
     }
     if (settings_client != nullptr)
       plainroot_settings_client_dispatch_v1(settings_client.get());
+    if (settings_backed &&
+        std::chrono::steady_clock::now() >= next_settings_refresh) {
+      if (settings_client == nullptr) {
+        reconnect_settings_client();
+      } else {
+        for (const auto& [global_name, output] : outputs.outputs()) {
+          (void)global_name;
+          if (!output.name.empty())
+            setting_updates.updates.push_back({output.name, 0});
+        }
+      }
+      next_settings_refresh = std::chrono::steady_clock::now() +
+                              std::chrono::seconds(5);
+    }
     if (theme_setting_updates.changed && settings_client != nullptr) {
       theme_setting_updates.changed = false;
       plainroot_plugin_canvas_theme_v1 updated_theme{};
@@ -767,19 +969,50 @@ int run_renderer(bool continuous, bool debug, bool headless,
     if (!setting_updates.updates.empty()) {
       auto updates = std::move(setting_updates.updates);
       setting_updates.updates.clear();
+      if (settings_backed) {
+        std::set<std::string> output_names;
+        for (const auto& update : updates)
+          output_names.insert(update.output_name);
+        plainroot::config::WallpaperConfig replacement_config;
+        bool connected_output_changed = false;
+        refresh_settings_config(config, output_names, &replacement_config,
+                                &connected_output_changed);
+        if (connected_output_changed) {
+          if (!replace_settings_renderer(std::move(replacement_config),
+                                         "a Settingsd update"))
+            return 1;
+        } else {
+          config = std::move(replacement_config);
+          sync_audio_capture_for_settings(config);
+        }
+        continue;
+      }
       for (const auto& update : updates) {
         plainroot::config::WallpaperConfig replacement_config = config;
-        if (update.wallpaper_path.empty()) {
+        std::array<char, 4096> wallpaper_path{};
+        settings_error.fill('\0');
+        if (settings_client == nullptr ||
+            plainroot_settings_client_get_wallpaper_for_output_v1(
+                settings_client.get(), update.output_name.c_str(),
+                wallpaper_path.data(), wallpaper_path.size(),
+                settings_error.data(), settings_error.size()) !=
+                PLAINROOT_SETTINGS_RESULT_OK) {
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: unable to refresh appearance wallpaper for %s: %s\n",
+                       update.output_name.c_str(), settings_error.data());
+          continue;
+        }
+        if (wallpaper_path[0] == '\0') {
           replacement_config.runtime_output_overrides.erase(
               update.output_name);
         } else {
           auto runtime_settings = replacement_config.for_output(
               update.output_name);
-          runtime_settings.image_path = update.wallpaper_path;
+          runtime_settings.image_path = wallpaper_path.data();
           runtime_settings.image_enabled = true;
           plainroot::image::Image image_check;
           std::string image_error;
-          if (!plainroot::image::Image::load_file(update.wallpaper_path,
+          if (!plainroot::image::Image::load_file(wallpaper_path.data(),
                                                 &image_check,
                                                 &image_error)) {
             std::fprintf(stderr,
@@ -969,6 +1202,18 @@ int run_renderer(bool continuous, bool debug, bool headless,
     known_outputs.clear();
     for (const auto& [global_name, output] : outputs.outputs())
       known_outputs.emplace(global_name, output.name);
+    if (settings_backed && settings_client != nullptr) {
+      std::set<std::string> output_names;
+      for (const auto& [global_name, output] : outputs.outputs()) {
+        (void)global_name;
+        if (!output.name.empty()) output_names.insert(output.name);
+      }
+      plainroot::config::WallpaperConfig replacement_config;
+      bool connected_output_changed = false;
+      refresh_settings_config(config, output_names, &replacement_config,
+                              &connected_output_changed);
+      config = std::move(replacement_config);
+    }
     debug_log(debug, "Wayland lifecycle change: output revision %llu, surface revision %llu",
               static_cast<unsigned long long>(outputs.revision()),
               static_cast<unsigned long long>(surfaces.revision()));
@@ -977,6 +1222,7 @@ int run_renderer(bool continuous, bool debug, bool headless,
       std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
+    sync_audio_capture_for_settings(config);
     debug_log(debug, "wallpaper resources reconciled for %zu output(s)",
               outputs.outputs().size());
   } while (continuous);
@@ -1057,12 +1303,10 @@ int main(int argc, char** argv) {
     plainroot::config::WallpaperConfig config;
     std::string config_path;
     std::string error;
-    if (!has_argument(argc, argv, "--config")) {
-      std::fprintf(stderr,
-                   "plainroot-wallpaperd: --run requires --config PATH\n");
-      return 2;
-    }
-    if (!load_config_argument(argc, argv, &config, true, &error, &config_path)) {
+    const bool has_config = has_argument(argc, argv, "--config") ||
+        (argc > 2 && argv[2][0] != '-');
+    if (has_config &&
+        !load_config_argument(argc, argv, &config, true, &error, &config_path)) {
       std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
       return 1;
     }
@@ -1109,7 +1353,7 @@ int main(int argc, char** argv) {
 
   std::puts("plainroot-wallpaperd: implementation not started");
   std::puts("use --check-dependencies, --list-outputs, --create-surfaces,");
-  std::puts("--render-frame, --run --config PATH [--headless], --audio-test,");
+  std::puts("--render-frame, --run [--config PATH] [--headless], --audio-test,");
   std::puts("--reload, --status, or --stop");
   return 0;
 }

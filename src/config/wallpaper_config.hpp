@@ -13,6 +13,12 @@ struct WallpaperSettings {
   bool image_enabled = true;
   bool audio_reactive = false;
   float audio_gain = 1.0F;
+  // Preserve which values came from Lua so the migration utility can
+  // distinguish an implicit renderer default from an intentional choice.
+  bool background_configured = false;
+  bool image_configured = false;
+  bool audio_reactive_configured = false;
+  bool audio_gain_configured = false;
 };
 
 struct PluginSpec {

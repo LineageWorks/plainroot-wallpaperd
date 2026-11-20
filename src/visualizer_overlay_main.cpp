@@ -191,8 +191,11 @@ bool read_canvas_theme(plainroot_settings_client* client,
 
 class OverlayRuntime final {
  public:
-  explicit OverlayRuntime(plainroot::audio::VisualizerProcessLock& lock)
-      : surfaces_(outputs_), plugin_host_(surfaces_, lock) {}
+  explicit OverlayRuntime(plainroot::audio::VisualizerProcessLock& lock,
+                          bool debug)
+      : surfaces_(outputs_), plugin_host_(surfaces_, lock), debug_(debug) {
+    outputs_.set_debug(debug_);
+  }
 
   bool initialize(plainroot_settings_client* settings_client,
                   const VisualizerPreferences& preferences,
@@ -315,8 +318,16 @@ class OverlayRuntime final {
   }
 
   bool needs_rebuild() const {
-    if (outputs_.revision() != output_revision_ ||
-        (renderer_ != nullptr && renderer_->needs_recreate()))
+    const auto current_output_revision = outputs_.revision();
+    if (current_output_revision != output_revision_) {
+      if (debug_)
+        std::fprintf(stderr,
+                     "plainroot-audio-visualizer-overlay: output topology changed (%llu -> %llu)\n",
+                     static_cast<unsigned long long>(output_revision_),
+                     static_cast<unsigned long long>(current_output_revision));
+      return true;
+    }
+    if (renderer_ != nullptr && renderer_->needs_recreate())
       return true;
     for (const auto& [handle, info] : surfaces_.plugin_surfaces()) {
       (void)handle;
@@ -340,6 +351,7 @@ class OverlayRuntime final {
   std::unique_ptr<plainroot::graphics::VulkanRenderer> renderer_;
   std::uint64_t output_revision_ = 0;
   bool waiting_for_output_ = false;
+  bool debug_ = false;
 };
 
 }  // namespace
@@ -448,6 +460,7 @@ int main(int argc, char** argv) {
         runtime->needs_rebuild()) {
       runtime.reset();
       retry_lock = true;
+      active_logged = false;
       next_runtime_retry = now;
     }
 
@@ -463,7 +476,8 @@ int main(int argc, char** argv) {
         report_wait("visualizer ownership is unavailable: " + lock_error);
         next_lock_retry = now + std::chrono::seconds(2);
       } else {
-        auto candidate = std::make_unique<OverlayRuntime>(visualizer_lock);
+        auto candidate = std::make_unique<OverlayRuntime>(visualizer_lock,
+                                                          debug);
         std::string runtime_error;
         if (!candidate->initialize(settings_client.get(), preferences,
                                    &runtime_error)) {
@@ -486,6 +500,7 @@ int main(int argc, char** argv) {
         report_wait("rendering failed: " + runtime_error);
         runtime.reset();
         retry_lock = true;
+        active_logged = false;
         next_runtime_retry = std::chrono::steady_clock::now() +
                              std::chrono::seconds(2);
       } else if (debug && !active_logged) {
@@ -504,6 +519,7 @@ int main(int argc, char** argv) {
         report_wait("Wayland connection failed: " + dispatch_error);
         runtime.reset();
         retry_lock = true;
+        active_logged = false;
         next_runtime_retry = std::chrono::steady_clock::now() +
                              std::chrono::seconds(2);
       }

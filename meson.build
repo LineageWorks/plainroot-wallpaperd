@@ -23,6 +23,7 @@ image_dep = dependency('plainroot-image', version: '>= 0.1.0')
 render_dep = dependency('plainroot-render', version: '>= 0.1.0')
 gfx_vulkan_dep = dependency('plainroot-gfx-vulkan', version: '>= 0.1.0')
 settings_client_dep = dependency('plainroot-settings-client', version: '>= 0.1.0')
+wayland_api_dep = dependency('plainroot-wayland', version: '>= 0.1.0')
 audio_visualizer_dep = dependency('plainroot-audio-visualizer', version: '>= 0.1.0')
 canvas_lua_dep = dependency('plainroot-canvas-lua', version: '>= 0.2.0')
 glib_dep = dependency('glib-2.0')
@@ -68,6 +69,7 @@ wallpaperd = executable(
     'src/plugins/canvas_theme.cpp',
     'src/plugins/wayland_plugin_host.cpp',
     'src/scene/audio_reactive_scene.cpp',
+    'src/settings/wallpaper_state.cpp',
     'src/wayland/wayland_outputs.cpp',
     'src/wayland/wallpaper_surfaces.cpp',
     xdg_shell_code,
@@ -77,6 +79,18 @@ wallpaperd = executable(
   dependencies: [wayland_dep, vulkan_dep, audio_dep, config_dep,
                  image_dep, render_dep, gfx_vulkan_dep, settings_client_dep,
                  core_dep, ui_dep, dl_dep],
+  install: true,
+)
+
+wallpaperd_migrate = executable(
+  'plainroot-wallpaperd-migrate',
+  [
+    'src/migrate/main.cpp',
+    'src/migrate/migration_plan.cpp',
+    'src/migrate/migration_apply.cpp',
+    'src/config/wallpaper_config.cpp',
+  ],
+  dependencies: [config_dep, settings_client_dep, wayland_api_dep],
   install: true,
 )
 

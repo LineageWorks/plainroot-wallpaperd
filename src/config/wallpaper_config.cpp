@@ -44,6 +44,7 @@ bool read_settings(ValueView value, WallpaperSettings *settings,
   }
   const auto background = value.get("background");
   if (background.valid()) {
+    settings->background_configured = true;
     if (!is_table(background)) {
       if (error != nullptr) *error = context + ".background must be a table";
       return false;
@@ -58,16 +59,21 @@ bool read_settings(ValueView value, WallpaperSettings *settings,
   }
 
   const auto reactive = value.get("audio_reactive");
-  if (reactive.valid() && !reactive.boolean(&settings->audio_reactive)) {
-    if (error != nullptr) *error = context + ".audio_reactive must be a boolean";
-    return false;
+  if (reactive.valid()) {
+    if (!reactive.boolean(&settings->audio_reactive)) {
+      if (error != nullptr) *error = context + ".audio_reactive must be a boolean";
+      return false;
+    }
+    settings->audio_reactive_configured = true;
   }
   double gain = settings->audio_gain;
   if (!read_number(value, "audio_gain", 0.0, 10.0, &gain, context, error)) return false;
+  settings->audio_gain_configured = value.get("audio_gain").valid();
   settings->audio_gain = static_cast<float>(gain);
 
   const auto image = value.get("image");
   if (image.valid()) {
+    settings->image_configured = true;
     if (image.type() == PLAINROOT_CONFIG_VALUE_BOOLEAN) {
       bool enabled = true;
       image.boolean(&enabled);

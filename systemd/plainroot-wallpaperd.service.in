@@ -6,7 +6,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=@BINDIR@/plainroot-wallpaperd --run --config %h/.config/plainroot/wallpaperd/config.lua
+ExecStart=@BINDIR@/plainroot-wallpaperd --run
 Restart=on-failure
 RestartSec=2s
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
