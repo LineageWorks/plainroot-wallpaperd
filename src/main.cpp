@@ -434,6 +434,7 @@ int run_renderer(bool continuous, bool debug, bool headless) {
 
   auto output_revision = outputs.revision();
   auto surface_revision = surfaces.revision();
+  bool immediate_redraw_pending = false;
   std::map<std::uint32_t, std::string> known_outputs;
   for (const auto& [global_name, output] : outputs.outputs())
     known_outputs.emplace(global_name, output.name);
@@ -485,6 +486,7 @@ int run_renderer(bool continuous, bool debug, bool headless) {
     state = std::move(replacement_state);
     images = std::move(replacement_images);
     renderer = std::move(replacement_renderer);
+    immediate_redraw_pending = true;
     sync_audio_capture(state);
     debug_log(debug, "applied Settingsd wallpaper changes after %.*s",
               static_cast<int>(reason.size()), reason.data());
@@ -494,7 +496,8 @@ int run_renderer(bool continuous, bool debug, bool headless) {
   auto next_settings_refresh = std::chrono::steady_clock::now() +
                                std::chrono::seconds(5);
   do {
-    if (!continuous || surfaces.ready_for_frame()) {
+    const bool immediate_redraw = immediate_redraw_pending;
+    if (!continuous || immediate_redraw || surfaces.ready_for_frame()) {
       plainroot::scene::SceneInput input;
       input.timestamp_ns = static_cast<std::uint64_t>(
           std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -517,10 +520,18 @@ int run_renderer(bool continuous, bool debug, bool headless) {
         return 1;
       }
       if (!continuous || surfaces.request_frame_callbacks()) {
-        if (!renderer->render_frame(&error)) {
+        immediate_redraw_pending = false;
+        std::uint32_t frame_result_flags = 0;
+        if (!renderer->render_frame(&frame_result_flags, &error)) {
           std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
           return 1;
         }
+        if (immediate_redraw)
+          debug_log(debug,
+                    "redrew after Settingsd update (presented=%u flags=0x%08x)",
+                    (frame_result_flags &
+                     PLAINROOT_GFX_VULKAN_FRAME_RESULT_PRESENTED) != 0,
+                    frame_result_flags);
         if (renderer->needs_recreate() && !rebuild_renderer()) {
           std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
           return 1;

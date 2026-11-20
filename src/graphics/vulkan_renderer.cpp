@@ -186,11 +186,20 @@ void VulkanRenderer::shutdown() {
 }
 
 bool VulkanRenderer::render_frame(std::string* error) {
+  return render_frame(nullptr, error);
+}
+
+bool VulkanRenderer::render_frame(std::uint32_t* result_flags,
+                                  std::string* error) {
   if (!renderer_) return false;
   std::array<char, 512> message{};
-  if (plainroot_gfx_vulkan_renderer_render_frame(renderer_.get(), message.data(),
-                                                message.size()))
+  plainroot_gfx_vulkan_frame_result_v1 result{};
+  result.struct_size = sizeof(result);
+  if (plainroot_gfx_vulkan_renderer_render_frame_with_result_v1(
+          renderer_.get(), &result, message.data(), message.size())) {
+    if (result_flags != nullptr) *result_flags = result.flags;
     return true;
+  }
   write_error(error, message.data());
   return false;
 }

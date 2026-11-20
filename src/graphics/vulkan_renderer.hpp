@@ -8,6 +8,7 @@
 #include <plainroot/gfx/vulkan.h>
 #include <plainroot/render/render.h>
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -32,6 +33,7 @@ class VulkanRenderer final {
   bool needs_recreate() const;
   void shutdown();
   bool render_frame(std::string* error);
+  bool render_frame(std::uint32_t* result_flags, std::string* error);
 
  private:
   static int target_count(void* user_data, size_t* count);
