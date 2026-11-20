@@ -68,8 +68,8 @@ Wallpaperd releases the lock after a successful configuration reload removes
 the legacy visualizer. The overlay still reuses the built-in plugin and Lua
 view templates, so this is not the final Lua/plugin-runtime retirement. The
 service is installed but is not automatically enabled. Nested-session checks
-have exercised enable/disable, process restart, view and output changes, and
-selected-output removal/recreation. Source selection, pointer pass-through,
+have exercised enable/disable, process restart, source and view changes, output
+selection, and selected-output removal/recreation. Pointer pass-through,
 user-systemd supervision, and the legacy lock/config-reload handoff still need
 acceptance.
 
