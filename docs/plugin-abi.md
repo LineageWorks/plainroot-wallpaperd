@@ -1,10 +1,10 @@
-# PlainrootDE plugin ABI
+# Legacy visualizer plugin ABI
 
-This document describes the implemented version 1 plugin ABI used by
-`plainroot-wallpaperd`. Its C-compatible header is
-`src/plugins/plugin_api.h`; it is not installed, so this is currently an
-internal development interface rather than a packaged third-party extension
-API. The playerctl integration is out of scope.
+The C-compatible v1 interface in `src/plugins/plugin_api.h` remains internal
+to the standalone visualizer overlay and its tests. The header is uninstalled.
+The overlay constructs the built-in visualizer directly from its descriptor.
+The wallpaper daemon's Lua plugin host has been retired. The original host
+and its configuration and reload behavior are recorded below for reference.
 
 ## Ownership
 

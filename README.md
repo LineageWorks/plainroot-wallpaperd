@@ -11,6 +11,8 @@ The audio visualizer runs separately as `plainroot-audio-visualizer-overlay`.
 It is supervised by its own user systemd unit, reads visualizer preferences
 from Settingsd, captures its selected PipeWire source, and renders the bundled
 Canvas view. Its lifecycle and capture failures do not stop wallpaperd.
+The overlay executable is still built in this repository and uses the
+legacy C plugin interface internally.
 
 ## Build and install
 
@@ -56,7 +58,8 @@ images also render black while leaving the stored assignment intact.
 Appearance and `plainroot-ctl` manage wallpaper brightness reactivity through
 the per-output wallpaper state; wallpaperd captures audio only while a
 connected output requests that effect. Separately, Settingsd stores the visualizer's
-selected source, output, view, gain, and enabled state. PipeWire frames and
+selected source, output, view, gain, and enabled state. Use
+`plainroot-ctl visualizer` to manage those preferences. PipeWire frames and
 visualization data remain local to the overlay process. The overlay's surface
 is transparent and passes pointer input through to applications underneath.
 

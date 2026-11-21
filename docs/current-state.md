@@ -12,17 +12,19 @@ rendering active. The effect only brightens the assigned wallpaper, with a
 maximum boost of 25% over its normal brightness.
 
 `plainroot-settingsd` owns applied wallpaper, brightness-reactivity, and
-visualizer preferences. Appearance and `plainroot-ctl` update those typed
-records. Wallpaperd follows wallpaper changes, preserves an existing frame
-during Settingsd outages, and uses black for newly connected outputs until
-state can be read.
+visualizer preferences. Appearance and `plainroot-ctl` edit wallpaper
+assignments and brightness reactivity. Use `plainroot-ctl visualizer` for
+overlay preferences. Wallpaperd follows wallpaper changes, preserves an
+existing frame during Settingsd outages, and uses black for newly connected
+outputs until state can be read.
 
 `plainroot-audio-visualizer-overlay` is an independent process and user service.
 It reads visualizer selection, theme, and output state from Settingsd, captures
 its selected PipeWire source, and draws a transparent click-through surface.
-Its restart and capture failures do not stop wallpaperd. Lua Canvas views remain
-bundled implementation assets for the overlay; they are not wallpaperd
-configuration or third-party wallpaperd plugins.
+Its restart and capture failures do not stop wallpaperd. The overlay is still
+built in this repository. It uses the built-in visualizer through the internal
+C plugin interface and draws bundled Lua Canvas views. The planned desktop
+plugin package will take ownership of the overlay.
 
 ## Migration
 

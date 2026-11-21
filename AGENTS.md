@@ -8,83 +8,37 @@ shared platform libraries, not the home for general-purpose UI or rendering
 foundations.
 
 `plainroot-render` defines render commands and `plainroot-gfx-vulkan` owns the
-Vulkan backend. `plainroot-config` loads and validates configuration;
-`plainroot-audio` owns PipeWire capture and Cava analysis; `plainroot-image`
-decodes images; and `plainroot-audio-visualizer` transforms analyzer snapshots.
-Wallpaperd owns its daemon lifecycle, Wayland output and layer-shell surface
-management, configuration-to-runtime mapping, scene behavior, and plugin host.
-Interactive application UI belongs in `plainroot-ui` and `plainroot-toolkit`.
+Vulkan backend. Wallpaperd owns its daemon lifecycle, Wayland outputs and
+background surfaces, and rendering of the typed wallpaper state from
+`plainroot-settings-client`. `plainroot-image` decodes images and
+`plainroot-audio` supplies capture for the optional brightness effect.
+
+The standalone visualizer overlay is a separate executable and user service
+built in this repository. It owns audio capture for visualization and uses
+`plainroot-audio-visualizer` and the bundled Canvas Lua views for presentation.
+The planned desktop plugin project will take ownership of the overlay.
 
 ## Current priorities
 
-1. Preserve reliable one-process management of all Wayland outputs.
+1. Preserve reliable rendering across output add/remove, scale changes, and
+   Settingsd outages.
 2. Keep wallpaperd adapters thin and use the shared libraries for rendering,
-   configuration, image decoding, audio capture, and visualization.
-3. Validate configuration and assets before replacing active runtime state.
-   Reload restoration is best-effort because Wayland FIFO presentation limits
-   how old and replacement renderers can overlap.
-4. Keep daemon-specific scenes, output management, and plugin hosting in this
-   repository; put reusable UI and platform behavior in their owning projects.
-5. Maintain focused runtime and library boundaries with tests appropriate to
-   the headless or live-session requirements.
+   image decoding, and audio capture.
+3. Keep legacy config parsing in the explicit migrator. Report unmapped plugin
+   and custom view configuration without executing it.
+4. Keep wallpaper and overlay delivery and failure handling independent.
 
-## Current implementation state
+## Installation and runtime
 
-- The daemon is a single-process Wayland application using layer-shell, the
-  shared Vulkan backend, `plainroot-audio`, constrained Lua configuration via
-  `plainroot-config`, and required Cava DSP support.
-- Wallpaper surfaces occupy the background layer. Plugin views own their
-  layer-shell surfaces and are configured as part of the plugin lifecycle;
-  views are not loaded as separate modules.
-- PipeWire captures the default sink monitor through WirePlumber's
-  `PW_KEY_STREAM_CAPTURE_SINK` and `PW_KEY_STREAM_MONITOR` properties.
-- Cava configuration is applied from plugin settings. `sample_count` selects
-  analyzer resolution up to 2048 bins, while `bar_count` selects the number of
-  rendered bars up to 1024. Cava processing is performed in 4096-frame chunks.
-- The visualizer aggregates complete frequency bands into bars, supports
-  configurable geometry and colors, restores the amplitude-based gradient, and
-  renders on the bottom layer above the wallpaper background.
-- Configuration is loaded through `plainroot-config`, with constrained Lua 5.4
-  execution and typed values; use `include` for shared Lua configuration.
-  Persistent desktop settings belong in the shared settings daemon rather than
-  duplicated application files.
-- Image decoding, platform-neutral render commands, Vulkan rendering, and audio
-  visualization are supplied by their corresponding shared libraries.
-- Output add/remove and PipeWire reconnect paths are implemented and emit
-  debug diagnostics when enabled. Runtime integration still requires a live
-  Wayland compositor and is skipped in headless test environments.
+Meson installs the daemon, standalone visualizer overlay, one-shot migrator,
+documentation, and separate foreground user systemd units. The daemon runs
+inside a graphical Wayland session and uses the shaders supplied by
+`plainroot-gfx-vulkan`.
 
-## Installation state
-
-Meson installs the executable, the sound visualizer plugin, examples,
-developer documentation, and a generated user systemd unit. The shared
-`plainroot-gfx-vulkan` library installs Vulkan SPIR-V shaders and must be
-installed before wallpaperd.
-The service runs in the foreground under systemd and reads
-`%h/.config/plainroot/wallpaperd/config.lua`; it must run inside a graphical
-Wayland user session. Shader lookup is compiled against the configured Meson
-prefix, with development-tree and current-directory fallbacks retained.
-
-## Runtime architecture
-
-The daemon owns one Wayland connection, one graphics runtime, and one audio
-runtime. Each monitor is represented by an output context containing its
-layer-shell surface, swapchain, viewport, scale, and presentation state.
-
-Configuration reload follows this lifecycle:
-
-```text
-watch/request → parse → validate → resolve assets → retire active runtime
-              → prepare replacement plugins and renderer → publish replacement
-```
-
-Wayland FIFO presentation permits only one active FIFO per surface, so the old
-and replacement renderers cannot be held live concurrently on the same
-surfaces. If replacement preparation fails after retirement, wallpaperd tries
-to recreate the prior plugin and renderer runtime. The previous runtime remains
-available only if that restoration succeeds; if restoration also fails, the
-daemon exits with both errors. Report parse and asset errors before retiring
-the active renderer whenever possible.
+Wallpaperd starts without a configuration file. It follows saved per-output
+image, solid color, and brightness reactivity settings. Unassigned or
+unavailable wallpapers display opaque black. When capture is unavailable,
+static wallpaper rendering continues.
 
 ## Boundaries to preserve
 
@@ -117,25 +71,16 @@ Cava's internal capture backend.
 The audio path must handle source selection, format negotiation, silence,
 underruns, PipeWire reconnects, sample-rate changes, and analyzer reset.
 
-### Configuration
+### Configuration and plugins
 
-Use `plainroot-config` for constrained Lua 5.4 loading, typed values, includes,
-and schema validation. Convert its generic value tree into wallpaperd-owned
-runtime models. Validate configuration and referenced assets before renderer
-retirement; after retirement, replacement and restoration follow the FIFO
-constraint described above. Keep application schemas in wallpaperd. Persistent
-desktop-wide preferences belong to the settings daemon.
+Settingsd owns wallpaper and overlay preferences. Appearance and
+`plainroot-ctl` edit wallpaper settings. The overlay preferences are managed
+through `plainroot-ctl visualizer`. Use `plainroot-config` only in the legacy
+migration path.
 
-### Plugins
-
-The internal C-compatible plugin ABI v1 is declared in
-`src/plugins/plugin_api.h` and is not installed as a third-party extension
-contract. It exposes plugin and view descriptors, lifecycle callbacks,
-string-keyed settings, audio snapshots, opaque surface handles, output queries,
-logging, and typed render commands. Do not expose private host objects, raw
-Vulkan handles, Wayland objects, or the Lua runtime. Plugin code validates its
-own settings; schema introspection and structured error records are not part of
-ABI v1. Update `docs/plugin-abi.md` when changing this boundary.
+The remaining C-compatible v1 plugin interface is internal to the overlay and
+its tests. See `docs/plugin-abi.md` for the original host contract. The
+wallpaper daemon does not load plugin modules.
 
 ## Repository structure
 
@@ -144,14 +89,14 @@ Keep daemon-specific responsibilities visibly separated:
 ```text
 src/main.cpp                         daemon lifecycle and event loop
 src/runtime_control.*                process control and IPC
-src/config/                          configuration-to-runtime models
+src/config/, src/migrate/            legacy configuration reader and migrator
 src/scene/                           wallpaperd-owned scene behavior
 src/graphics/                        adapter for shared Vulkan rendering
 src/wayland/                         outputs and layer-shell surfaces
 src/audio/                           adapter for shared audio capture
-src/plugins/                         internal ABI, loader, and built-in plugin
+src/plugins/                         standalone overlay's internal plugin code
 tests/                               unit and runtime integration coverage
-docs/, examples/, config*.lua.example user/developer docs and fixtures
+docs/, examples/                     documentation and fixtures
 ```
 
 General-purpose layout and interactive UI are owned by `plainroot-ui` and
@@ -184,8 +129,6 @@ general project rule and applies to every AI-assisted commit in this project.
 ## Runtime guarantees
 
 Preserve one daemon process for all outputs, compositor-driven output
-reconciliation, configured wallpaper rendering through the shared backend, and
-PipeWire/Cava reconnect handling. Keep reload failures diagnosable and attempt
-to restore the previous configuration after a replacement failure; because of
-the Wayland FIFO surface constraint, do not document reload as uninterrupted
-or fully transactional.
+reconciliation, live wallpaper updates through Settingsd, and static wallpaper
+rendering during PipeWire outages. Keep legacy migration explicit and keep
+the overlay independently supervised.
