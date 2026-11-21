@@ -8,7 +8,8 @@ images or solid colors with Vulkan, and uses opaque black for unassigned or
 unavailable assignments. It does not load Lua configuration or plugin modules.
 It captures PipeWire audio only while a connected output requests the typed
 wallpaper brightness-reactivity effect; capture failure leaves static wallpaper
-rendering active.
+rendering active. The effect only brightens the assigned wallpaper, with a
+maximum boost of 25% over its normal brightness.
 
 `plainroot-settingsd` owns applied wallpaper, brightness-reactivity, and
 visualizer preferences. Appearance and `plainroot-ctl` update those typed
