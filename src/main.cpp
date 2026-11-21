@@ -378,6 +378,7 @@ int run_renderer(bool continuous, bool debug, bool headless) {
   std::unique_ptr<plainroot::audio::PipeWireCapture> audio_capture;
   plainroot::scene::AudioReactiveScene scene;
   auto next_audio_retry = std::chrono::steady_clock::time_point{};
+  auto audio_nonstreaming_since = std::chrono::steady_clock::time_point{};
   const auto sync_audio_capture = [&](const WallpaperState& settings_state) {
     bool audio_needed = false;
     for (const auto& [global_name, output] : outputs.outputs()) {
@@ -389,6 +390,7 @@ int run_renderer(bool continuous, bool debug, bool headless) {
     }
     if (!continuous || !audio_needed) {
       audio_capture.reset();
+      audio_nonstreaming_since = {};
       next_audio_retry = {};
       return;
     }
@@ -407,6 +409,7 @@ int run_renderer(bool continuous, bool debug, bool headless) {
       return;
     }
     audio_capture = std::move(candidate);
+    audio_nonstreaming_since = std::chrono::steady_clock::now();
     next_audio_retry = {};
     debug_log(debug, "started PipeWire capture for wallpaper brightness reactivity");
   };
@@ -549,16 +552,25 @@ int run_renderer(bool continuous, bool debug, bool headless) {
     }
     if (settings_client != nullptr)
       plainroot_settings_client_dispatch_v1(settings_client.get());
-    if (audio_capture != nullptr && !audio_capture->streaming()) {
-      audio_capture.reset();
-      next_audio_retry = std::chrono::steady_clock::now() +
-                         std::chrono::seconds(5);
-      std::fprintf(stderr,
-                   "plainroot-wallpaperd: PipeWire capture stopped; static wallpaper rendering continues\n");
+    const auto now = std::chrono::steady_clock::now();
+    if (audio_capture != nullptr) {
+      if (audio_capture->streaming()) {
+        audio_nonstreaming_since = {};
+      } else {
+        if (audio_nonstreaming_since ==
+            std::chrono::steady_clock::time_point{})
+          audio_nonstreaming_since = now;
+        if (now - audio_nonstreaming_since >= std::chrono::seconds(5)) {
+          audio_capture.reset();
+          audio_nonstreaming_since = {};
+          next_audio_retry = now + std::chrono::seconds(5);
+          std::fprintf(stderr,
+                       "plainroot-wallpaperd: PipeWire capture stayed unavailable for 5 seconds; retrying while static wallpaper rendering continues\n");
+        }
+      }
     }
     if (audio_capture == nullptr) sync_audio_capture(state);
 
-    const auto now = std::chrono::steady_clock::now();
     if (now >= next_settings_refresh) {
       if (settings_client == nullptr) {
         reconnect_settings_client();
