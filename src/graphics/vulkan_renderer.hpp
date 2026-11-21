@@ -6,7 +6,6 @@
 #include "../wayland/wallpaper_surfaces.hpp"
 
 #include <plainroot/gfx/vulkan.h>
-#include <plainroot/render/render.h>
 
 #include <cstdint>
 #include <map>
@@ -27,9 +26,6 @@ class VulkanRenderer final {
 
   bool initialize(std::string* error);
   bool update_scene(const scene::SceneFrame& frame, std::string* error);
-  bool update_commands(const render::CommandListV2& commands,
-                       std::string* error);
-  bool reconcile(std::string* error);
   bool needs_recreate() const;
   void shutdown();
   bool render_frame(std::string* error);

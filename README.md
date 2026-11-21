@@ -11,8 +11,8 @@ The audio visualizer runs separately as `plainroot-audio-visualizer-overlay`.
 It is supervised by its own user systemd unit, reads visualizer preferences
 from Settingsd, captures its selected PipeWire source, and renders the bundled
 Canvas view. Its lifecycle and capture failures do not stop wallpaperd.
-The overlay executable is still built in this repository and uses the
-legacy C plugin interface internally.
+The overlay executable and its unit are built and installed by the
+[`plainroot-plugins` project](../plainroot-plugins/README.md).
 
 ## Build and install
 
@@ -21,9 +21,7 @@ this project after its sibling libraries are available through pkg-config.
 Wallpaperd uses `plainroot-core`, `plainroot-image`, `plainroot-render`,
 `plainroot-gfx-vulkan`, `plainroot-settings-client`, `plainroot-wayland`, and
 `plainroot-audio` for the typed wallpaper brightness-reactivity effect.
-The migration utility additionally uses `plainroot-config`; the separate
-visualizer overlay uses `plainroot-audio`, `plainroot-audio-visualizer`,
-`plainroot-canvas-lua`, and `plainroot-ui`.
+The migration utility additionally uses `plainroot-config`.
 
 ```sh
 meson setup builddir --prefix=/usr/local
@@ -32,15 +30,13 @@ meson test -C builddir --print-errorlogs
 meson install -C builddir
 ```
 
-Installation provides the wallpaper daemon, the visualizer overlay, the
-one-shot migration utility, and separate user systemd units. Install the
-workspace libraries and shared shaders with the same prefix first. Enable the
-services independently:
+Installation provides the wallpaper daemon, the one-shot migration utility,
+and the wallpaper user systemd unit. Install the workspace libraries and
+shared shaders with the same prefix first.
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user enable --now plainroot-wallpaperd.service
-systemctl --user enable --now plainroot-audio-visualizer.service
 ```
 
 The wallpaper unit runs in the foreground under systemd. It retries its
@@ -115,8 +111,8 @@ meson test -C builddir --print-errorlogs
 ```
 
 Deterministic tests cover typed state mapping, migration parsing and rollback,
-dry-run fixtures, visualizer plugin internals, Canvas theme resolution, and the
-retired CLI surface. The live `runtime integration` test is opt-in to avoid creating a
+dry-run fixtures, and the retired CLI surface. The live `runtime integration`
+test is opt-in to avoid creating a
 wallpaper surface on the desktop running the build. It also runs the audio
 capture diagnostic when PipeWire is available and skips that diagnostic when
 it is not. Run the test only from an

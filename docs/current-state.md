@@ -21,10 +21,10 @@ outputs until state can be read.
 `plainroot-audio-visualizer-overlay` is an independent process and user service.
 It reads visualizer selection, theme, and output state from Settingsd, captures
 its selected PipeWire source, and draws a transparent click-through surface.
-Its restart and capture failures do not stop wallpaperd. The overlay is still
-built in this repository. It uses the built-in visualizer through the internal
-C plugin interface and draws bundled Lua Canvas views. The planned desktop
-plugin package will take ownership of the overlay.
+Its restart and capture failures do not stop wallpaperd. `plainroot-plugins`
+builds and installs the overlay and its user service. The overlay uses the
+built-in visualizer through a private C adapter and draws bundled Lua Canvas
+views.
 
 ## Migration
 
@@ -67,12 +67,12 @@ development sessions.
 The wallpaperd executable depends on Wayland, Vulkan, image/render libraries,
 Settings Client, core utilities, and `plainroot-audio` for the typed wallpaper
 brightness-reactivity effect. Lua config parsing is linked only into the
-migration utility. Audio visualization and Canvas Lua are used only by the
-separate overlay.
+migration utility. The separate overlay owns the audio visualization and Canvas
+Lua dependencies.
 
 Meson tests cover configuration parsing for migration, migration dry-run
-fixtures and apply/rollback, wallpaper brightness scene behavior, the overlay's
-built-in plugin behavior, Canvas theme resolution, CLI retirement, and dependency checks. The
+fixtures and apply/rollback, wallpaper brightness scene behavior, CLI
+retirement, and dependency checks. The
 live runtime integration is opt-in and
 should run only inside an isolated nested Wayland/Settingsd session. See
 [`runtime-testing.md`](runtime-testing.md).

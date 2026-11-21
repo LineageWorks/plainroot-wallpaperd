@@ -44,10 +44,8 @@ For manual wallpaper checks in the same isolated session:
    wallpaperd stops its PipeWire capture. If PipeWire stops while enabled,
    static wallpaper rendering should continue and capture should retry.
 
-The spectrum/bar visualizer is a separate service and should be checked independently:
-change its selected source and view in Appearance, toggle it, stop PipeWire,
-and restart the overlay process. Wallpaperd must remain active and the overlay
-must recover when its service dependency returns.
+The [plainroot-plugins project](../../plainroot-plugins/README.md) documents
+the separate spectrum visualizer checks.
 
 Useful wallpaperd process commands are:
 

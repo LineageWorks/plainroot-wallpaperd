@@ -4,8 +4,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
-#include <utility>
+#include <iterator>
 
 namespace plainroot::graphics {
 namespace {
@@ -103,79 +102,6 @@ bool VulkanRenderer::update_scene(const scene::SceneFrame& frame,
   return false;
 }
 
-bool VulkanRenderer::update_commands(
-    const render::CommandListV2& commands, std::string* error) {
-  if (!renderer_) return false;
-  size_t count = 0;
-  if (!target_count(this, &count)) {
-    write_error(error, "unable to enumerate Vulkan render targets");
-    return false;
-  }
-
-  for (size_t index = 0; index < count; ++index) {
-    plainroot_gfx_vulkan_target_v1 target{};
-    target.struct_size = sizeof(target);
-    if (!get_target(this, index, &target)) {
-      write_error(error, "unable to read Vulkan render target");
-      return false;
-    }
-
-    render::CommandListV2 target_commands;
-    if (!target_commands.valid()) {
-      write_error(error, "unable to allocate target render commands");
-      return false;
-    }
-    for (size_t command_index = 0; command_index < commands.size();
-         ++command_index) {
-      render::CommandV2 command{};
-      if (!commands.get(command_index, &command)) {
-        write_error(error, "unable to read render command");
-        return false;
-      }
-
-      const bool matches_target =
-          command.base.user_tag != nullptr
-              ? command.base.user_tag == target.user_tag
-              : target.user_tag == nullptr &&
-                    (command.base.target_id == 0 ||
-                     command.base.target_id == target.target_id);
-      if (matches_target) {
-        command.base.target_id = target.target_id;
-        command.base.user_tag = target.user_tag;
-        if (!target_commands.emit(command)) {
-          write_error(error, "unable to copy render command for target");
-          return false;
-        }
-      }
-    }
-
-    plainroot_gfx_vulkan_frame_v2 frame{};
-    frame.struct_size = sizeof(frame);
-    frame.target_id = target.target_id;
-    frame.target_generation = target.generation;
-    frame.user_tag = target.user_tag;
-    frame.scale = 1.0F;
-    frame.commands = target_commands.native_handle();
-    std::array<char, 512> message{};
-    if (!plainroot_gfx_vulkan_renderer_submit_frame_v2(
-            renderer_.get(), &frame, message.data(), message.size())) {
-      write_error(error, message.data());
-      return false;
-    }
-  }
-  return true;
-}
-
-bool VulkanRenderer::reconcile(std::string* error) {
-  if (!renderer_) return false;
-  std::array<char, 512> message{};
-  if (plainroot_gfx_vulkan_renderer_reconcile(renderer_.get(), message.data(),
-                                             message.size()))
-    return true;
-  write_error(error, message.data());
-  return false;
-}
-
 bool VulkanRenderer::needs_recreate() const {
   return renderer_ &&
          plainroot_gfx_vulkan_renderer_needs_recreate(renderer_.get()) != 0;
@@ -207,7 +133,7 @@ bool VulkanRenderer::render_frame(std::uint32_t* result_flags,
 int VulkanRenderer::target_count(void* user_data, size_t* count) {
   if (user_data == nullptr || count == nullptr) return 0;
   const auto& surfaces = static_cast<VulkanRenderer*>(user_data)->surfaces_;
-  *count = surfaces.surfaces().size() + surfaces.plugin_surfaces().size();
+  *count = surfaces.surfaces().size();
   return 1;
 }
 
@@ -215,50 +141,23 @@ int VulkanRenderer::get_target(void* user_data, size_t index,
                                plainroot_gfx_vulkan_target_v1* target) {
   if (target == nullptr || target->struct_size < sizeof(*target)) return 0;
   auto& surfaces = static_cast<VulkanRenderer*>(user_data)->surfaces_;
-  const auto regular_count = surfaces.surfaces().size();
-  if (index < regular_count) {
-    auto item = surfaces.surfaces().begin();
-    std::advance(item, static_cast<std::ptrdiff_t>(index));
-    target->target_id = item->first;
-    target->user_tag = nullptr;
-    const auto output = surfaces.outputs().outputs().find(item->first);
-    target->target_name = output == surfaces.outputs().outputs().end()
-                              ? ""
-                              : output->second.name.c_str();
-    target->width = item->second.width;
-    target->height = item->second.height;
-    target->generation = item->second.generation;
-    target->flags = (item->second.configured
-                         ? static_cast<std::uint32_t>(
-                               PLAINROOT_GFX_VULKAN_TARGET_CONFIGURED)
-                         : 0U) |
-                    (item->second.closed
-                         ? static_cast<std::uint32_t>(
-                               PLAINROOT_GFX_VULKAN_TARGET_CLOSED)
-                         : 0U);
-    return 1;
-  }
-  index -= regular_count;
-  if (index >= surfaces.plugin_surfaces().size()) return 0;
-  auto item = surfaces.plugin_surfaces().begin();
+  if (index >= surfaces.surfaces().size()) return 0;
+  auto item = surfaces.surfaces().begin();
   std::advance(item, static_cast<std::ptrdiff_t>(index));
-  const auto& info = item->second;
-  target->target_id = info.output_global_name;
-  target->user_tag = info.handle;
-  const auto output = surfaces.outputs().outputs().find(info.output_global_name);
+  target->target_id = item->first;
+  target->user_tag = nullptr;
+  const auto output = surfaces.outputs().outputs().find(item->first);
   target->target_name = output == surfaces.outputs().outputs().end()
                             ? ""
                             : output->second.name.c_str();
-  target->width = info.width;
-  target->height = info.height;
-  target->generation = surfaces.revision();
-  target->flags = static_cast<std::uint32_t>(
-                      PLAINROOT_GFX_VULKAN_TARGET_TRANSPARENT) |
-                  (info.configured
+  target->width = item->second.width;
+  target->height = item->second.height;
+  target->generation = item->second.generation;
+  target->flags = (item->second.configured
                        ? static_cast<std::uint32_t>(
                              PLAINROOT_GFX_VULKAN_TARGET_CONFIGURED)
                        : 0U) |
-                  (info.closed
+                  (item->second.closed
                        ? static_cast<std::uint32_t>(
                              PLAINROOT_GFX_VULKAN_TARGET_CLOSED)
                        : 0U);
@@ -270,18 +169,11 @@ int VulkanRenderer::create_surface(
     const plainroot_gfx_vulkan_target_v1* target, VkSurfaceKHR* surface) {
   if (target == nullptr || surface == nullptr) return 0;
   auto& manager = static_cast<VulkanRenderer*>(user_data)->surfaces_;
-  wl_surface* wayland_surface = nullptr;
-  if ((target->flags & PLAINROOT_GFX_VULKAN_TARGET_TRANSPARENT) != 0) {
-    const auto plugin = manager.plugin_surfaces().find(target->user_tag);
-    if (plugin != manager.plugin_surfaces().end())
-      wayland_surface = plugin->second.surface;
-  } else {
-    wayland_surface =
-        manager.surface_object(static_cast<std::uint32_t>(target->target_id));
-  }
+  auto* wayland_surface =
+      manager.surface_object(static_cast<std::uint32_t>(target->target_id));
   if (wayland_surface == nullptr) return 0;
-  VkWaylandSurfaceCreateInfoKHR create_info{
-      VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR};
+  VkWaylandSurfaceCreateInfoKHR create_info{};
+  create_info.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
   create_info.display = manager.outputs().display();
   create_info.surface = wayland_surface;
   return vkCreateWaylandSurfaceKHR(instance, &create_info, nullptr, surface) ==

@@ -14,9 +14,8 @@ background surfaces, and rendering of the typed wallpaper state from
 `plainroot-audio` supplies capture for the optional brightness effect.
 
 The standalone visualizer overlay is a separate executable and user service
-built in this repository. It owns audio capture for visualization and uses
+built by `plainroot-plugins`. It owns audio capture for visualization and uses
 `plainroot-audio-visualizer` and the bundled Canvas Lua views for presentation.
-The planned desktop plugin project will take ownership of the overlay.
 
 ## Current priorities
 
@@ -30,8 +29,8 @@ The planned desktop plugin project will take ownership of the overlay.
 
 ## Installation and runtime
 
-Meson installs the daemon, standalone visualizer overlay, one-shot migrator,
-documentation, and separate foreground user systemd units. The daemon runs
+Meson installs the daemon, one-shot migrator, documentation, and a
+foreground user systemd unit. The daemon runs
 inside a graphical Wayland session and uses the shaders supplied by
 `plainroot-gfx-vulkan`.
 
@@ -78,9 +77,8 @@ Settingsd owns wallpaper and overlay preferences. Appearance and
 through `plainroot-ctl visualizer`. Use `plainroot-config` only in the legacy
 migration path.
 
-The remaining C-compatible v1 plugin interface is internal to the overlay and
-its tests. See `docs/plugin-abi.md` for the original host contract. The
-wallpaper daemon does not load plugin modules.
+The C-compatible v1 plugin interface lives in `plainroot-plugins` and is
+internal to the overlay and its tests.
 
 ## Repository structure
 
@@ -94,7 +92,6 @@ src/scene/                           wallpaperd-owned scene behavior
 src/graphics/                        adapter for shared Vulkan rendering
 src/wayland/                         outputs and layer-shell surfaces
 src/audio/                           adapter for shared audio capture
-src/plugins/                         standalone overlay's internal plugin code
 tests/                               unit and runtime integration coverage
 docs/, examples/                     documentation and fixtures
 ```
