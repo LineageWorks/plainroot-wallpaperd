@@ -498,9 +498,11 @@ int run_renderer(bool continuous, bool debug, bool headless) {
 
   auto next_settings_refresh = std::chrono::steady_clock::now() +
                                std::chrono::seconds(5);
+  bool awaiting_frame = false;
   do {
     const bool immediate_redraw = immediate_redraw_pending;
-    if (!continuous || immediate_redraw || surfaces.ready_for_frame()) {
+    if (!continuous || immediate_redraw || !awaiting_frame ||
+        surfaces.ready_for_frame()) {
       plainroot::scene::SceneInput input;
       input.timestamp_ns = static_cast<std::uint64_t>(
           std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -529,11 +531,14 @@ int run_renderer(bool continuous, bool debug, bool headless) {
           std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());
           return 1;
         }
+        // A skipped render leaves the frame request pending for the next
+        // surface commit. Keep polling so fresh audio can produce that commit.
+        awaiting_frame =
+            (frame_result_flags & PLAINROOT_GFX_VULKAN_FRAME_RESULT_PRESENTED) != 0;
         if (immediate_redraw)
           debug_log(debug,
                     "redrew after Settingsd update (presented=%u flags=0x%08x)",
-                    (frame_result_flags &
-                     PLAINROOT_GFX_VULKAN_FRAME_RESULT_PRESENTED) != 0,
+                    awaiting_frame ? 1U : 0U,
                     frame_result_flags);
         if (renderer->needs_recreate() && !rebuild_renderer()) {
           std::fprintf(stderr, "plainroot-wallpaperd: %s\n", error.c_str());

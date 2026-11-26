@@ -99,14 +99,15 @@ bool WallpaperSurfaceManager::request_frame_callbacks() {
 }
 
 bool WallpaperSurfaceManager::ready_for_frame() const {
+  // Clean outputs can hold an uncommitted callback while a dirty one presents.
   for (const auto& [global_name, state] : states_) {
     (void)state;
     const auto surface = surfaces_.find(global_name);
     if (surface != surfaces_.end() && !surface->second.closed &&
-        !surface->second.frame_ready)
-      return false;
+        surface->second.frame_ready)
+      return true;
   }
-  return !states_.empty();
+  return false;
 }
 
 bool WallpaperSurfaceManager::create_for_output(std::uint32_t global_name,
