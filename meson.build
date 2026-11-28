@@ -90,6 +90,7 @@ config_tests = executable(
   'plainroot-wallpaperd-config-tests',
   ['tests/config_test.cpp', 'src/config/wallpaper_config.cpp'],
   dependencies: [config_dep],
+  build_by_default: get_option('build_tests'),
 )
 
 test('configuration parsing', config_tests)
@@ -97,6 +98,7 @@ test('configuration parsing', config_tests)
 scene_tests = executable(
   'plainroot-wallpaperd-scene-tests',
   ['tests/scene_test.cpp', 'src/scene/audio_reactive_scene.cpp'],
+  build_by_default: get_option('build_tests'),
 )
 test('scene effects', scene_tests)
 
@@ -104,6 +106,7 @@ migration_apply_tests = executable(
   'plainroot-wallpaperd-migration-apply-tests',
   ['tests/migration_apply_test.cpp', 'src/migrate/migration_apply.cpp'],
   dependencies: [settings_client_dep],
+  build_by_default: get_option('build_tests'),
 )
 test('migration conflict and rollback', migration_apply_tests)
 
@@ -112,6 +115,7 @@ migration_read_config_tests = executable(
   ['tests/migration_read_config_test.cpp', 'src/migrate/migration_plan.cpp',
    'src/config/wallpaper_config.cpp'],
   dependencies: [config_dep, settings_client_dep, wayland_api_dep],
+  build_by_default: get_option('build_tests'),
 )
 test('migration dry-run parsing and unmapped values',
      migration_read_config_tests)
